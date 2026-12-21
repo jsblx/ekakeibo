@@ -26,6 +26,12 @@ Copy `.env.example` to `.env` and fill in:
 2. Always add a summary of changes as part of the PR description. If there are any breaking changes, make sure to highlight them
 3. No need to include a test plan in the description, unless the tests are part of the changes (unit, integration, e2e tests)
 
+## Guardrails
+
+- Read [AGENTS.md](AGENTS.md) before making changes: product purpose, boundaries, hard rules, and what needs the owner's decision.
+- Check your diff against [REVIEWS.md](REVIEWS.md) before opening a PR. Items marked (B) block a merge.
+- Auth, sheet schema, new dependencies, CI or deploy settings, and anything that writes to the sheet need the owner's decision first.
+
 ## Architecture
 
 **Frontend-only PWA.** No backend server. React 19 + TypeScript + Vite, with **Google Sheets API v4 as the database**. Authentication is Google OAuth 2.0 via `@react-oauth/google`. Deployed on Vercel.
