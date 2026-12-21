@@ -15,7 +15,7 @@ Use only yarn, and NOT npm
 
 ## Environment Setup
 
-Copy `.env.example` to `.env` and fill in:
+Create a `.env` file (the repo has no `.env.example`) with:
 
 - `VITE_GOOGLE_CLIENT_ID` — Google OAuth 2.0 Client ID (Web application type)
 - `VITE_SHEET_ID` — Google Sheet ID used as the database
@@ -23,13 +23,12 @@ Copy `.env.example` to `.env` and fill in:
 ## Change management
 
 1. Use conventional commits when creating commits
-2. Always add a summary of changes as part of the PR description. If there are any breaking changes, make sure to highlight them
-3. No need to include a test plan in the description, unless the tests are part of the changes (unit, integration, e2e tests)
+2. The PR description follows `.github/pull_request_template.md`, with intention, what changed (breaking changes highlighted), risk score and a high-level test plan
 
 ## Guardrails
 
 - Read [AGENTS.md](AGENTS.md) before making changes: product purpose, boundaries, hard rules, and what needs the owner's decision.
-- Check your diff against [REVIEWS.md](REVIEWS.md) before opening a PR. Items marked (B) block a merge.
+- Check your diff against [REVIEW.md](REVIEW.md) before opening a PR. Items marked (B) block a merge.
 - Auth, sheet schema, new dependencies, CI or deploy settings, and anything that writes to the sheet need the owner's decision first.
 
 ## Architecture
@@ -39,7 +38,7 @@ Copy `.env.example` to `.env` and fill in:
 ### Data Flow
 
 ```
-App.tsx (manages accessToken in localStorage)
+App.tsx (manages accessToken in sessionStorage)
   → useSheetData hook (TanStack Query, 5-min stale time)
     → Google Sheets API v4 (Bearer token)
       → Raw string[][] response
@@ -47,11 +46,11 @@ App.tsx (manages accessToken in localStorage)
           → Typed models → Component rendering
 ```
 
-The sheet schema and column mappings live in `src/config/sheets.ts`.
+Tab names live in `src/config/sheets.ts`. Pages find columns by header name, so the header strings in the page-level parse functions are part of the schema too.
 
 ### Authentication
 
-- Token + expiry stored in `localStorage`
+- Token + expiry stored in `sessionStorage` (keys `gauth_token` and `gauth_expiry`)
 - `AuthGate.tsx` handles silent re-auth on mount
 - `App.tsx` auto-clears the token 60s before expiry via `useEffect`
 - No token = `AuthGate` renders the Google sign-in button
@@ -62,7 +61,8 @@ The sheet schema and column mappings live in `src/config/sheets.ts`.
 | ------------------ | ------------------------------------------------------------------------------------ |
 | `Budgets.tsx`      | Favorites (localStorage), drag-and-drop reorder, category filter, progress bars      |
 | `CashFlow.tsx`     | Month navigation, category grouping, income/expense classification, hide-zero toggle |
-| `Transactions.tsx` | Virtual scrolling (`@tanstack/react-virtual`) for large lists, search/filter/sort    |
+| `Transactions.tsx` | Virtual scrolling (`@tanstack/react-virtual`) for large lists, search/filter         |
+| `Notes.tsx`        | Add and delete notes (the only page that writes to the sheet), search                |
 | `Dashboard.tsx`    | Placeholder — not yet implemented                                                    |
 
 Navigation uses URL query params (`?page=budgets`).
@@ -75,14 +75,14 @@ Navigation uses URL query params (`?page=budgets`).
 
 ### State Management
 
-- Auth: `useState` in `App.tsx` + `localStorage`
+- Auth: `useState` in `App.tsx` + `sessionStorage`
 - Server data: TanStack Query (caching, background refetch)
 - Favorites/pinning: `localStorage`
 - UI state (filters, search, sort): local component state
 
 ## Key Files
 
-- `src/config/sheets.ts` — Sheet ID and column mappings
+- `src/config/sheets.ts` — Sheet ID and tab names
 - `src/theme/tokens.css` — All design tokens
 - `src/hooks/useSheetData.ts` — TanStack Query wrapper for Sheets API
 - `vite.config.ts` — Vite + PWA plugin config

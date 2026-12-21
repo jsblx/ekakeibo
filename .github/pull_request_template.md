@@ -1,28 +1,17 @@
-## Summary
+## Intention
 
-<!-- What changed and why, in a few bullets. -->
+<!-- Why this change, in one or two sentences: how does it help the person see or reflect on their money? -->
+
+## What changed
+
+<!-- Short bullets. Mark a breaking change BREAKING and say what the owner must do, for example sheet edits. -->
 
 -
 
-## Breaking changes
+## Risk score
 
-- [ ] None
-- [ ] Yes, described here (what breaks, what the owner must do, for example edit a sheet tab):
+<!-- Low, Medium or High, plus one sentence saying why. Levels are in REVIEW.md. -->
 
-## Purpose check
+## How it was tested
 
-- [ ] No backend, API route or new data store
-- [ ] No analytics, tracking or new third-party hosts
-- [ ] Nothing that pushes the user to spend
-- [ ] No auth, sheet schema, dependency, CI or deploy change, or the owner approved it
-
-## Tests run
-
-- [ ] `yarn lint`
-- [ ] `yarn test --run`
-- [ ] `yarn test:e2e:docker` (UI changes only; snapshots updated only on purpose, in Docker)
-
-## Screenshots
-
-- [ ] Not a UI change
-- [ ] UI changed: screenshots added below (mobile and desktop)
+<!-- One or two lines: kind of testing (automated, quick manual check, UI screenshots), and anything not tested and why. -->

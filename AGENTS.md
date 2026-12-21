@@ -3,9 +3,9 @@
 Entry point for any AI agent working in this repository. Read this first, then:
 
 - [CLAUDE.md](CLAUDE.md): commands, data flow, styling, change management, documentation rules
-- [CODEBASE.md](CODEBASE.md): project structure, sheet tabs and columns, page behavior (outdated on token storage, OAuth scope, sheet writes, the Notes page, the component tree and npm commands)
+- [CODEBASE.md](CODEBASE.md): project structure, sheet tabs and columns, page behavior
 - [PLAN.md](PLAN.md): original design intent (historical; parts were never built or have changed)
-- [REVIEWS.md](REVIEWS.md): what your change will be reviewed against
+- [REVIEW.md](REVIEW.md): what your change will be reviewed against
 
 If a document and the code disagree, follow the code and mention the mismatch in the PR.
 
@@ -31,10 +31,10 @@ It is not:
 ## Hard rules
 
 - Use yarn only, not npm, to install packages or run scripts. Do not edit `package-lock.json`; `yarn.lock` is the lockfile CI uses.
-- Do not commit `.env` files or secrets, including real sheet IDs, tokens, or financial data in fixtures and screenshots.
-- Do not log the access token, put it in a URL, or persist it anywhere except the existing handling in `src/App.tsx`. That code keeps the token and its expiry in `sessionStorage` under `gauth_token` and `gauth_expiry`; keep the handling where it is, so the token has one owner.
-- Use conventional commits.
-- The PR description follows `.github/pull_request_template.md`: a summary of changes, with any breaking changes highlighted. A test plan is only needed when tests are part of the change, as CLAUDE.md says.
+- Do not commit `.env` files or secrets, including real sheet IDs, tokens, or financial data in fixtures and screenshots, because git history keeps them after they are removed.
+- Do not log the access token, put it in a URL, or persist it anywhere except the existing handling in `src/App.tsx`, since it grants read and write access to the user's spreadsheets. That code keeps the token and its expiry in `sessionStorage` under `gauth_token` and `gauth_expiry`; keep the handling where it is, so the token has one owner.
+- Use conventional commits, so the history shows what kind of change each one is.
+- The PR description follows `.github/pull_request_template.md`: intention, what changed (breaking changes highlighted), risk score and a high-level test plan. This tells the owner why the change exists and how closely to check it. The risk levels are in REVIEW.md.
 
 ## Before you finish
 
