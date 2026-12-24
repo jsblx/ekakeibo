@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**Working under `v2/`? Read [v2/AGENTS.md](v2/AGENTS.md) instead.** This file describes V1 in `v1/`, and most of its rules (no server, Google Sheets, yarn) do not hold for V2.
+
 Entry point for any AI agent working in this repository. Read this first, then:
 
 - [CLAUDE.md](CLAUDE.md): commands, data flow, styling, change management, documentation rules

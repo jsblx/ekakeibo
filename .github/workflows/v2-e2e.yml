@@ -1,0 +1,67 @@
+name: v2-e2e
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['v2/**']
+  push:
+    branches: [main]
+    paths: ['v2/**']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: v2
+
+jobs:
+  e2e:
+    name: V2 Playwright Tests
+    runs-on: ubuntu-latest
+    services:
+      # Thrown away with the job. The same version as in scripts/local-settings.ts.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: v2/.node-version
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Apply the migrations
+        run: pnpm db:migrate
+
+      - name: Playwright tests
+        run: pnpm test:e2e
+
+      - name: Keep the screenshots and the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-playwright
+          path: |
+            v2/test-results/
+            v2/playwright-report/
+          retention-days: 7

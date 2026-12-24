@@ -1,0 +1,101 @@
+# AGENTS.md for V2
+
+The rules for everything under `v2/`. The files with the same names at the top of the repository describe V1. Here, this file and [REVIEW.md](REVIEW.md) replace their rules on architecture, data, tools and commands. Still valid from there: conventional commits, the pull request template, no secrets in git, no analytics or tracking, and nothing that pushes the person to spend.
+
+Rules marked **(O)** are decisions of the owner: never change one without asking the owner first. The others are working rules that carry those decisions out; change one only in a pull request that says why.
+
+## Goal
+
+**(O)** The milestone is a working app, running locally, that can do at least everything V1 can. It need not look the same or be built the same way.
+
+**(O)** V1 stays as it is: never change a file in `v1/`, and never import from it.
+
+## Stack
+
+**(O)**
+
+- React 19.3, React Router in framework mode, client rendered (`ssr: false`), TanStack Query, TanStack Virtual
+- TypeScript 6. Not 7: typescript-eslint does not support it yet.
+- Vite 8, Vitest, Playwright
+- Hono for the small server
+- PostgreSQL with plain SQL migrations
+- pnpm only, never npm or yarn. V2 has its own `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`.
+
+**(O)** Adding, removing or replacing a package needs the owner's decision. Install with `--ignore-scripts`.
+
+Node runs the TypeScript in `server/` and `scripts/` directly. So use only syntax that can be stripped (no enums, no parameter properties), and write the `.ts` ending in imports.
+
+## Installable app
+
+- **(O)** A progressive web app that can be installed on phones and desktops.
+- **(O)** A new version is offered with a prompt and never applied without asking.
+- **(O)** No financial data in offline caches. The service worker stores only the build files and leaves `/api` alone; API answers are sent with `Cache-Control: no-store`. This also rules out keeping the TanStack Query cache in `localStorage` or IndexedDB.
+
+## Speed
+
+- **(O)** Every long list and every table is virtualized with TanStack Virtual.
+- **(O)** Large sets are paged or queried in the database, which also filters, sorts and sums them, not loaded whole into the browser.
+- **(O)** Scrolling and typing stay smooth on a phone.
+
+## Look
+
+- **(O)** Mobile first, with a desktop layout (from 769px).
+- **(O)** Keep the green colour scheme of V1, not dark blue. Colours come only from `app/styles/tokens.css`.
+- CSS Modules. `style` only for computed layout, such as virtual row positions.
+- Text has a contrast of at least 4.5:1. Sage, tan and warning are too light for text.
+- Touch targets are at least 44px high.
+
+## Money
+
+- **(O)** CAD, PHP and USD first, more later. Adding one must not need a change in the tables.
+- **(O)** Each account has exactly one currency, and every amount is shown with its currency.
+- Never add up amounts in different currencies as if they were one. Converting them first needs a rate and a date that the person can see.
+- Never use floating point for money: exact numbers in PostgreSQL, and no `number` arithmetic on decimal amounts in TypeScript.
+
+## Database
+
+- **(O)** Plain PostgreSQL. Nothing tied to Supabase or any one host: no host-specific extensions, roles, functions or client libraries.
+- Tables go into the schema `ekakeibo`.
+- A change is a new file in `migrations/`, named like `0002_what_it_does.sql`. Never edit one that is on `main`; the runner refuses it. Each file runs in a transaction, so nothing that cannot, such as `create index concurrently`.
+- SQL values are always parameters, never put into the text of a query.
+
+## Who sees what
+
+- **(O)** People belong to households or groups. Each account has an owner.
+- **(O)** Members see only what is shared with them. On that, they may set categories and add notes, and nothing else.
+
+## Security
+
+**(O)** Build it to be safe on the open internet, even while it only runs locally.
+
+- **(O)** The server checks access on every request. Hiding something in the client is not a check.
+- **(O)** Row level security is a second barrier on every table with personal data. The server must connect with a role that neither owns the tables nor is a superuser, because PostgreSQL skips the rules for those.
+- **(O)** Sign-in is with Google, only for listed accounts, set up at the deploy step.
+- **(O)** Sessions are short and can be revoked. Keep them in an `HttpOnly`, `Secure`, `SameSite` cookie, never where scripts can read them.
+- **(O)** Rate limits, and a log of sign-ins.
+- **(O)** Security tests block a merge: for every kind of data, a test that a stranger, a member without the share and a signed-out visitor get nothing.
+- **(O)** Local development uses a test-only sign-in that no deployed build can contain. It is left out of the build itself, not switched off by a setting, and a test on the build output proves it.
+
+## Data in this repository
+
+**(O)** The repository is public. Only made-up data: never real financial data or personal names, not in code, tests, seeds, screenshots or commit messages.
+
+## Hosting
+
+**(O)** AWS is preferred for the owner, and Vercel must stay possible for others. Either is set up only at the deploy step; until then, add no deploy settings, and nothing that works on only one of them.
+
+## Not built yet
+
+The shell has no sign-in, sessions, access checks, row level security, separate database role, rate limits, sign-in log or Content-Security-Policy. Until sign-in and access checks exist, the server listens only on this computer and there is no data. Remove an item here when it is built.
+
+## Before you finish
+
+Run these in `v2/`. If one could not run, say so; do not report it as passed.
+
+```bash
+pnpm check
+pnpm test:db     # needs "pnpm dev" running, or TEST_DATABASE_URL
+pnpm test:e2e
+```
+
+For a change that can be seen, look at the phone and desktop screenshots in `test-results/`. They are not committed.
