@@ -13,5 +13,10 @@ export default defineConfig([
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
   },
   { files: ['app/**/*.{ts,tsx}'], extends: [reactHooks.configs.flat.recommended] },
+  {
+    // The test-only sign-in must not get into a build. tests/unit/build-output.test.ts checks the result.
+    files: ['server/**/*.ts', 'app/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { patterns: ['**/local/**', '**/scripts/**', '**/tests/**'] }] },
+  },
   { files: ['service-worker/**/*.js'], languageOptions: { globals: globals.serviceworker } },
 ])

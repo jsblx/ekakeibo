@@ -13,14 +13,16 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
   ],
   webServer: {
-    command: 'pnpm build && pnpm start',
+    // The tests of the screens use the build with sample data, served here. The others start the
+    // normal build, which is made first, by themselves.
+    command: 'pnpm build && V2_BUILD_DIR=build/sample pnpm build:sample && node build/sample/server/main.js',
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
       PORT: String(port),
-      // The shell must work without a database, so nothing needs to listen here.
-      DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://nobody@127.0.0.1:1/none',
+      // The screens must work without a database, so nothing listens here.
+      DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
     },
   },
 })

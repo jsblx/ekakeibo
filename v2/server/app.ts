@@ -1,16 +1,37 @@
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
+import { addApiRoutes } from './api.ts'
+import { DatabaseUnavailable, type Database } from './database.ts'
+import { Refusal } from './request.ts'
+import type { SignInMethod } from './sign-in.ts'
 
 export interface AppOptions {
   /** Resolves when the database answers, rejects when it does not. */
   checkDatabase: () => Promise<void>
   /** Folder with the built client. Left out in development, where Vite serves it. */
   clientDir?: string
+  /** Everything behind sign-in. Without it there are only the health check and the client. */
+  database?: Database
+  /** Without it, nobody can sign in. */
+  signInMethod?: SignInMethod
+  /** How many proxies of our own are in front of the server. */
+  trustedProxies?: number
 }
 
-export function createApp({ checkDatabase, clientDir }: AppOptions) {
+/** PostgreSQL error codes for a change that somebody else's change at the same moment made impossible. */
+const CONFLICTS = new Set(['23503', '23505', '40001', '40P01'])
+
+export function createApp({ checkDatabase, clientDir, database, signInMethod, trustedProxies = 0 }: AppOptions) {
   const app = new Hono()
+
+  app.onError((error, c) => {
+    if (error instanceof Refusal) return c.json({ error: error.code }, error.status)
+    console.error(`${c.req.method} ${c.req.path} failed:`, error.message)
+    if (error instanceof DatabaseUnavailable) return c.json({ error: 'unavailable' }, 503)
+    if (CONFLICTS.has((error as { code?: string }).code ?? '')) return c.json({ error: 'conflict' }, 409)
+    return c.json({ error: 'internal' }, 500)
+  })
 
   app.use(secureHeaders())
 
@@ -29,6 +50,12 @@ export function createApp({ checkDatabase, clientDir }: AppOptions) {
       return c.json({ server: 'ok', database: 'unreachable' }, 503)
     }
   })
+
+  if (database) {
+    const context = { database, trustedProxies }
+    addApiRoutes(app, context, signInMethod?.url ?? null)
+    signInMethod?.addRoutes(app, context)
+  }
 
   // Without this, an unknown API path would fall through to index.html with status 200.
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))

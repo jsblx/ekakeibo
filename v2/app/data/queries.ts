@@ -17,6 +17,8 @@ function useSource(): DataSource {
 // The old result stays while a new search runs, so that the list does not flash at every key.
 const read = { networkMode: 'always', placeholderData: keepPreviousData } as const
 
+export const useSavesNotes = () => useSource().savesNotes
+
 export function useAccounts() {
   const source = useSource()
   return useQuery({ ...read, queryKey: ['data', 'accounts'], queryFn: () => source.listAccounts() })

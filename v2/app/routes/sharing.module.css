@@ -1,0 +1,72 @@
+.section {
+  margin-bottom: var(--space-8);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+}
+
+.heading h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+
+.list {
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* The buttons go below the text where there is no room beside it. */
+.main {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.group {
+  margin-bottom: var(--space-4);
+}
+
+.group .list .row {
+  margin-left: var(--space-4);
+}
+
+.empty {
+  color: var(--color-text-muted);
+}
+
+.problem {
+  margin-bottom: var(--space-4);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

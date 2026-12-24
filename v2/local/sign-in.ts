@@ -1,0 +1,73 @@
+import { timingSafeEqual } from 'node:crypto'
+import type { Context } from 'hono'
+import { html } from 'hono/html'
+import { signIn, type SignInMethod, type SignInOutcome } from '../server/sign-in.ts'
+
+const URL_PATH = '/api/local-sign-in'
+
+const MESSAGES: Record<Exclude<SignInOutcome, 'signed_in'>, { status: 403 | 429; text: string }> = {
+  not_listed: { status: 403, text: 'This address is not on the list. Add it with "pnpm people allow".' },
+  refused: { status: 403, text: 'The address or the code is wrong.' },
+  rate_limited: { status: 429, text: 'Too many attempts. Try again in 15 minutes.' },
+}
+
+function sameText(a: string, b: string) {
+  const [left, right] = [Buffer.from(a), Buffer.from(b)]
+  return left.length === right.length && timingSafeEqual(left, right)
+}
+
+/**
+ * TEST-ONLY SIGN-IN: takes the visitor's word for who they are. Nothing in server/ or app/ may
+ * import this folder, so it is not in what "pnpm build" makes; tests/unit/build-output.test.ts
+ * proves that. With `code`, which "pnpm phone" always gives, the visitor also has to type the code
+ * from the terminal.
+ */
+export function localSignIn({ code }: { code?: string } = {}): SignInMethod {
+  const page = (c: Context, status: 200 | 403 | 429, problem = '') =>
+    c.html(
+      html`<!doctype html>
+        <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>Test-only sign-in</title>
+            <style>
+              body { max-width: 24rem; margin: 15vh auto; padding: 0 16px; background: #f7f4f0; color: #2d2d2d; font: 16px/1.5 system-ui, sans-serif; }
+              label, input, button { display: block; width: 100%; box-sizing: border-box; }
+              input, button { min-height: 44px; margin: 4px 0 16px; padding: 0 12px; border: 1px solid #6b7a3e; border-radius: 8px; font: inherit; }
+              button { background: #6b7a3e; color: #fff; font-weight: 600; }
+            </style>
+          </head>
+          <body>
+            <h1>Test-only sign-in</h1>
+            <p>For local development. A deployed app does not have this page.</p>
+            ${problem ? html`<p role="alert"><strong>${problem}</strong></p>` : ''}
+            <form method="post" action="${URL_PATH}">
+              <label>Email address <input name="email" type="email" required autocomplete="off" /></label>
+              ${code ? html`<label>Code from the terminal <input name="code" required autocomplete="off" /></label>` : ''}
+              <button>Sign in</button>
+            </form>
+          </body>
+        </html>`,
+      status,
+    )
+
+  return {
+    url: URL_PATH,
+    addRoutes(app, context) {
+      app.get(URL_PATH, (c) => page(c, 200))
+      app.post(URL_PATH, async (c) => {
+        const form = await c.req.parseBody()
+        const text = (name: string) => (typeof form[name] === 'string' ? form[name] : '')
+        const outcome = await signIn(
+          c,
+          context,
+          { email: text('email') },
+          () => !code || sameText(text('code').trim().toUpperCase(), code),
+        )
+        if (outcome === 'signed_in') return c.redirect('/', 303)
+        return page(c, MESSAGES[outcome].status, MESSAGES[outcome].text)
+      })
+    },
+  }
+}

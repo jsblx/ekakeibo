@@ -1,35 +1,21 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { serve } from '@hono/node-server'
-import { createApp } from './app.ts'
-import { createPool } from './database.ts'
+import { listen } from './listen.ts'
 
-const connectionString = process.env.DATABASE_URL
-if (!connectionString) throw new Error('DATABASE_URL is not set.')
-
-const apiOnly = process.argv.includes('--api-only')
-const clientDir = path.resolve(import.meta.dirname, '../build/client')
-if (!apiOnly && !existsSync(path.join(clientDir, 'index.html'))) {
-  throw new Error('No built app found. Run "pnpm build" first.')
+// The deployed server. "pnpm build" bundles it into build/server/, next to the client. Nobody can
+// sign in here yet: sign-in with Google is added at the deploy step.
+const clientDir = path.resolve(import.meta.dirname, '../client')
+if (!existsSync(path.join(clientDir, 'index.html'))) {
+  throw new Error('No built app found. Run "pnpm build" and then "pnpm start".')
 }
 
-const pool = createPool(connectionString)
-const app = createApp({
-  checkDatabase: async () => {
-    await pool.query('select 1')
-  },
-  clientDir: apiOnly ? undefined : clientDir,
-})
+const trustedProxies = Number(process.env.TRUSTED_PROXIES ?? 0)
+if (!Number.isInteger(trustedProxies) || trustedProxies < 0) throw new Error('TRUSTED_PROXIES must be a whole number.')
 
-// Only this computer can connect unless HOST says otherwise.
-const hostname = process.env.HOST ?? '127.0.0.1'
-const server = serve({ fetch: app.fetch, hostname, port: Number(process.env.PORT ?? 4273) }, (info) => {
-  console.log(`Server listening on http://${hostname}:${info.port}`)
+await listen({
+  clientDir,
+  trustedProxies,
+  // Only this computer can connect unless HOST says otherwise.
+  hostname: process.env.HOST ?? '127.0.0.1',
+  port: Number(process.env.PORT ?? 4273),
 })
-
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    server.close()
-    void pool.end().finally(() => process.exit(0))
-  })
-}

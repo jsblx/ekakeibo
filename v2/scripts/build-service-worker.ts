@@ -4,7 +4,7 @@ import path from 'node:path'
 
 // React Router writes index.html at the very end of its build, so this runs as a step after it.
 const root = path.resolve(import.meta.dirname, '..')
-const clientDir = path.join(root, 'build/client')
+const clientDir = path.resolve(root, process.env.V2_BUILD_DIR ?? 'build', 'client')
 const template = await readFile(path.join(root, 'service-worker/sw.js'), 'utf8')
 
 const entries = await readdir(clientDir, { recursive: true, withFileTypes: true })
@@ -13,7 +13,7 @@ const files = entries
   .map((entry) => path.relative(clientDir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
   .filter((file) => file !== 'sw.js' && !file.startsWith('.'))
   .sort()
-if (!files.includes('index.html')) throw new Error('build/client/index.html is missing.')
+if (!files.includes('index.html')) throw new Error('index.html is missing in the built client.')
 
 // Any changed byte gives a new version, and with it the update prompt.
 const hash = createHash('sha256').update(template)

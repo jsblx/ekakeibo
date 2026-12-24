@@ -9,6 +9,7 @@ export default defineConfig({
   server: {
     port: settings.webPort,
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${settings.apiPort}` },
+    // xfwd passes on the address of the visitor.
+    proxy: { '/api': { target: `http://127.0.0.1:${settings.apiPort}`, xfwd: true } },
   },
 })

@@ -60,5 +60,5 @@ Items marked **(B)** block a merge. Skip groups that the change does not touch.
 - [ ] **(B)** No test or check is removed, skipped or weakened to get a pass.
 - [ ] New logic has a unit test, new SQL a database test, and a new page a Playwright test on phone and desktop.
 - [ ] **(B)** Package changes have the owner's approval and come with the matching `pnpm-lock.yaml`.
-- [ ] **(B)** Workflow changes have the owner's approval. V2 workflows are named `v2-*.yml` and are triggered only by `v2/**`.
-- [ ] All `v2-*` checks passed on the pull request, or it says why they could not run. GitHub does not enforce this by itself, because these checks are not required checks.
+- [ ] **(B)** Workflow changes have the owner's approval. V2 workflows are named `v2-*.yml` and run their jobs only for changes to V2. `v2-checks.yml` has no path filter on pull requests, because its checks have to report on every one.
+- [ ] All `v2-*` checks passed on the pull request, or it says why they could not run. GitHub enforces only the checks set as required in the branch settings: `V2 Database Tests` and `V2 Lint, Types & Unit Tests` are meant to be, `V2 Playwright Tests` cannot be, because it does not report without changes to V2.
