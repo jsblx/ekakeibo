@@ -1,0 +1,90 @@
+.button,
+.quietButton,
+.dangerButton,
+.iconButton {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-olive);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.button {
+  background-color: var(--color-olive);
+  color: var(--color-surface);
+}
+
+.quietButton {
+  background: none;
+  color: var(--color-text);
+}
+
+.dangerButton {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger);
+  color: var(--color-surface);
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--color-text-muted);
+}
+
+.button:disabled,
+.quietButton:disabled,
+.dangerButton:disabled,
+.iconButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* 16px: a smaller size makes some phones zoom in on focus. */
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.error {
+  color: var(--color-text);
+  font-weight: 600;
+}

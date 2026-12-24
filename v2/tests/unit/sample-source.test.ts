@@ -1,0 +1,145 @@
+import { describe, expect, test } from 'vitest'
+import { addAmounts, totalsByCurrency } from '../../app/data/money.ts'
+import { createSampleSource, PAGE_SIZE } from '../../app/data/sample/source.ts'
+import type { DataSource, NewNote, Transaction, TransactionFilter } from '../../app/data/types.ts'
+
+// A fixed day, so that the made-up data is the same in every run.
+const TODAY = '2030-06-15'
+const source = () => createSampleSource({ today: TODAY })
+
+async function allTransactions(data: DataSource, filter: TransactionFilter = {}) {
+  const found: Transaction[] = []
+  let cursor: string | undefined
+  do {
+    const page = await data.listTransactions({ ...filter, cursor })
+    expect(page.items.length).toBeLessThanOrEqual(PAGE_SIZE)
+    found.push(...page.items)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return found
+}
+
+describe('transactions', () => {
+  test('come in pages, newest first, each exactly once, none in the future', async () => {
+    const data = source()
+    const first = await data.listTransactions({})
+    expect(first.items).toHaveLength(PAGE_SIZE)
+    const all = await allTransactions(data)
+    expect(all).toHaveLength(first.total)
+    expect(new Set(all.map((t) => t.id)).size).toBe(all.length)
+    expect(all.map((t) => t.date)).toEqual(all.map((t) => t.date).sort().reverse())
+    expect(all[0]!.date <= TODAY).toBe(true)
+  })
+
+  test('are summed over everything that matches, for each currency apart', async () => {
+    const data = source()
+    const { totals } = await data.listTransactions({})
+    expect(totals.map((total) => total.currency)).toEqual(['CAD', 'PHP', 'USD'])
+    expect(totals).toEqual(totalsByCurrency((await allTransactions(data)).map((t) => t.money)))
+  })
+
+  test('are filtered by description, account and category together', async () => {
+    const data = source()
+    const found = await allTransactions(data, { search: '  GROCER ', accountId: 'chequing', item: 'Groceries' })
+    expect(found.length).toBeGreaterThan(0)
+    for (const t of found) {
+      expect(t.description.toLowerCase()).toContain('grocer')
+      expect(t).toMatchObject({ accountId: 'chequing', item: 'Groceries', money: { currency: 'CAD' } })
+    }
+  })
+
+  test("are in their account's currency", async () => {
+    const data = source()
+    const currencyOf = new Map((await data.listAccounts()).map((a) => [a.id, a.currency]))
+    for (const t of await allTransactions(data)) expect(t.money.currency).toBe(currencyOf.get(t.accountId))
+  })
+})
+
+describe('budgets and cash flow', () => {
+  test('agree with the transactions of the month', async () => {
+    const data = source()
+    const spent = (await allTransactions(data, { item: 'Groceries', accountId: 'chequing' }))
+      .filter((t) => t.date.startsWith('2030-06'))
+      .map((t) => t.money.amount)
+    const sum = addAmounts('0.00', ...spent)
+
+    const budget = (await data.listBudgets({})).lines.find((line) => line.id === 'CAD:Food:Groceries')!
+    const flow = (await data.getCashFlow({ month: '2030-06' })).lines.find((line) => line.id === budget.id)!
+    expect(flow.money).toEqual({ amount: sum, currency: 'CAD' })
+    expect(budget.used).toBe(sum.replace('-', ''))
+  })
+
+  test('give the part of a yearly budget up to this month', async () => {
+    const { lines } = await source().listBudgets({ search: 'gifts' })
+    // 700.00 for the year, in the sixth month.
+    expect(lines).toEqual([expect.objectContaining({ period: 'yearly', budgetToDate: '350.00' })])
+  })
+
+  test('have one line for each item and currency', async () => {
+    const data = source()
+    for (const { lines } of [await data.listBudgets({}), await data.getCashFlow({ month: '2030-05' })]) {
+      expect(new Set(lines.map((line) => line.id)).size).toBe(lines.length)
+    }
+  })
+
+  test('never add one currency to another', async () => {
+    const data = source()
+    const { totals, lines } = await data.listBudgets({ search: 'groceries' })
+    expect(lines.map((line) => line.currency).sort()).toEqual(['CAD', 'PHP'])
+    expect(totals.map((total) => total.currency)).toEqual(['CAD', 'PHP'])
+    for (const total of totals) {
+      expect(total.budgetToDate).toBe(lines.find((line) => line.currency === total.currency)!.budgetToDate)
+    }
+
+    const flow = await data.getCashFlow({ month: '2030-05' })
+    for (const total of flow.totals) {
+      const amounts = flow.lines.filter((l) => l.money.currency === total.currency).map((l) => l.money.amount)
+      expect(total.net).toBe(addAmounts(...amounts))
+      expect(addAmounts(total.income, total.spending)).toBe(total.net)
+    }
+    expect(flow.firstMonth).toBe('2028-07')
+  })
+})
+
+describe('notes', () => {
+  const note: NewNote = {
+    date: TODAY,
+    description: '  Lunch to pay back  ',
+    item: 'Dining out',
+    money: { amount: '-12.50', currency: 'PHP' },
+  }
+
+  test('can be added and deleted', async () => {
+    const data = source()
+    const before = (await data.listNotes({})).total
+    const added = await data.addNote(note)
+    const page = await data.listNotes({ search: 'pay back' })
+    expect(page.items).toEqual([{ ...added, description: 'Lunch to pay back' }])
+
+    await data.deleteNote(added.id)
+    expect((await data.listNotes({})).total).toBe(before)
+    await expect(data.deleteNote(added.id)).rejects.toThrow('no longer exists')
+  })
+
+  test('do not skip one when a note of the first page is deleted before the second is asked for', async () => {
+    const data = source()
+    const first = await data.listNotes({})
+    const expected = (await data.listNotes({ cursor: first.nextCursor! })).items
+    await data.deleteNote(first.items[0]!.id)
+    expect((await data.listNotes({ cursor: first.nextCursor! })).items).toEqual(expected)
+  })
+
+  test.each<[string, Partial<NewNote>]>([
+    ['a date that does not exist', { date: '2030-02-30' }],
+    ['an empty description', { description: '   ' }],
+    ['an unknown category', { item: 'Yachts' }],
+    ['an unknown currency', { money: { amount: '1.00', currency: 'XXX' } }],
+    ['too many decimals', { money: { amount: '1.005', currency: 'CAD' } }],
+    ['an amount that is no number', { money: { amount: 'ten', currency: 'CAD' } }],
+  ])('refuse %s', async (_name, change) => {
+    const data = source()
+    const before = (await data.listNotes({})).total
+    await expect(data.addNote({ ...note, ...change })).rejects.toThrow()
+    expect((await data.listNotes({})).total).toBe(before)
+  })
+})

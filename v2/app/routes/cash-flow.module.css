@@ -1,0 +1,19 @@
+.months {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.month {
+  min-width: 140px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+.stale {
+  opacity: 0.6;
+}

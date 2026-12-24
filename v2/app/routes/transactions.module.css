@@ -1,0 +1,14 @@
+.count {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+.more {
+  width: 100%;
+  margin-top: var(--space-3);
+}

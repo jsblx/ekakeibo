@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { watchForUpdate } from '../service-worker.ts'
+import controls from './Controls.module.css'
 import styles from './Notice.module.css'
 
 /** Offers a new version of the app. It is never applied without asking. */
@@ -16,10 +17,10 @@ export function UpdatePrompt() {
   return (
     <div className={styles.notice} role="status">
       <span>A new version is ready.</span>
-      <button type="button" className={styles.button} onClick={applyUpdate}>
+      <button type="button" className={controls.button} onClick={applyUpdate}>
         Update
       </button>
-      <button type="button" className={styles.quietButton} onClick={() => setApplyUpdate(null)}>
+      <button type="button" className={controls.quietButton} onClick={() => setApplyUpdate(null)}>
         Later
       </button>
     </div>

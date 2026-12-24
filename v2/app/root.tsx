@@ -6,6 +6,8 @@ import { ConnectionNotice } from './components/ConnectionNotice.tsx'
 import { EmptyPage } from './components/EmptyPage.tsx'
 import { Nav } from './components/Nav.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
+import { DataContext } from './data/queries.ts'
+import { createSampleSource } from './data/sample/source.ts'
 import styles from './root.module.css'
 import './styles/global.css'
 
@@ -42,13 +44,18 @@ function Shell({ children }: { children?: ReactNode }) {
 
 export default function App() {
   const [queryClient] = useState(() => new QueryClient())
+  // The one place that says where the data comes from.
+  const [source] = useState(() => createSampleSource())
   return (
     <QueryClientProvider client={queryClient}>
-      <Shell>
-        <UpdatePrompt />
-        <ConnectionNotice />
-        <Outlet />
-      </Shell>
+      <DataContext value={source}>
+        <Shell>
+          <UpdatePrompt />
+          <ConnectionNotice />
+          <p className={styles.sample}>Made-up sample data. Changes are lost when the page reloads.</p>
+          <Outlet />
+        </Shell>
+      </DataContext>
     </QueryClientProvider>
   )
 }
