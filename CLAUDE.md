@@ -4,9 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
+The current app lives in `v1/`; run all commands from that folder.
+
 ```bash
 yarn dev           # Start dev server at http://localhost:5173
-yarn build         # Production build (outputs to /dist)
+yarn build         # Production build (outputs to v1/dist)
 yarn lint          # ESLint checks
 yarn preview       # Preview production build locally
 ```
@@ -15,7 +17,7 @@ Use only yarn, and NOT npm
 
 ## Environment Setup
 
-Create a `.env` file (the repo has no `.env.example`) with:
+Create a `v1/.env` file (the repo has no `.env.example`) with:
 
 - `VITE_GOOGLE_CLIENT_ID` — Google OAuth 2.0 Client ID (Web application type)
 - `VITE_SHEET_ID` — Google Sheet ID used as the database
@@ -46,7 +48,7 @@ App.tsx (manages accessToken in sessionStorage)
           → Typed models → Component rendering
 ```
 
-Tab names live in `src/config/sheets.ts`. Pages find columns by header name, so the header strings in the page-level parse functions are part of the schema too.
+Tab names live in `v1/src/config/sheets.ts`. Pages find columns by header name, so the header strings in the page-level parse functions are part of the schema too.
 
 ### Authentication
 
@@ -70,7 +72,7 @@ Navigation uses URL query params (`?page=budgets`).
 ### Styling
 
 - **CSS Modules** for component scoping
-- **CSS Custom Properties** defined in `src/theme/tokens.css` — all Japandi design tokens (colors, spacing, typography) live here
+- **CSS Custom Properties** defined in `v1/src/theme/tokens.css` — all Japandi design tokens (colors, spacing, typography) live here
 - Theme: sage green (`#87A878`), muted tans, clean sans-serif typography
 
 ### State Management
@@ -82,12 +84,12 @@ Navigation uses URL query params (`?page=budgets`).
 
 ## Key Files
 
-- `src/config/sheets.ts` — Sheet ID and tab names
-- `src/theme/tokens.css` — All design tokens
-- `src/hooks/useSheetData.ts` — TanStack Query wrapper for Sheets API
-- `vite.config.ts` — Vite + PWA plugin config
-- `CODEBASE.md` — Deeper architecture notes
-- `PLAN.md` — Original design specs and color tokens
+- `v1/src/config/sheets.ts` — Sheet ID and tab names
+- `v1/src/theme/tokens.css` — All design tokens
+- `v1/src/hooks/useSheetData.ts` — TanStack Query wrapper for Sheets API
+- `v1/vite.config.ts` — Vite + PWA plugin config
+- `v1/CODEBASE.md` — Deeper architecture notes
+- `v1/PLAN.md` — Original design specs and color tokens
 
 ## AI Strategy
 

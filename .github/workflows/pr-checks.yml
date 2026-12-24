@@ -1,13 +1,44 @@
 name: pr-checks
 
+# No path filter here: Lint and Unit & Component Tests are required checks, and a
+# workflow skipped by a path filter never reports, so the PR would wait forever.
+# A job skipped by its own `if` does report, and counts as passed.
 on:
   pull_request:
     branches: [main]
 
 jobs:
+  changes:
+    name: Detect v1 changes
+    runs-on: ubuntu-latest
+    outputs:
+      v1: ${{ steps.diff.outputs.v1 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR merge commit and its parents; the first parent is the base branch
+          fetch-depth: 2
+
+      - name: Compare with the base branch
+        id: diff
+        run: |
+          status=0
+          git diff --quiet HEAD^1 HEAD -- v1 .github/workflows/pr-checks.yml || status=$?
+          case "$status" in
+            0) echo "v1=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "v1=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
   lint:
     name: Lint
+    needs: changes
+    # Skip only on a clear "false": if detection failed, run the checks
+    if: ${{ !cancelled() && needs.changes.outputs.v1 != 'false' }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v1
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +58,13 @@ jobs:
 
   test:
     name: Unit & Component Tests
+    needs: changes
+    # Skip only on a clear "false": if detection failed, run the checks
+    if: ${{ !cancelled() && needs.changes.outputs.v1 != 'false' }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v1
     steps:
       - uses: actions/checkout@v4
 
