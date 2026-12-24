@@ -3,10 +3,15 @@ name: deploy-to-production
 on:
   push:
     branches: [main]
+    paths: ['v1/**']
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: v1
 
 jobs:
   test:
@@ -64,7 +69,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: playwright-report/
+          path: v1/playwright-report/
           retention-days: 7
 
   deploy:
