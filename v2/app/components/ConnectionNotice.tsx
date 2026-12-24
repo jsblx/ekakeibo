@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchHealth } from '../health.ts'
+import { fetchHealth } from '../data/health.ts'
 import styles from './Notice.module.css'
 
 const TEXT = {

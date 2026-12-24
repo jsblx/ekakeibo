@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ConnectionNotice } from '../../app/components/ConnectionNotice.tsx'
 import { Nav } from '../../app/components/Nav.tsx'
-import { fetchHealth } from '../../app/health.ts'
+import { fetchHealth } from '../../app/data/health.ts'
 
 afterEach(() => {
   cleanup()

@@ -1,8 +1,14 @@
 /* The page itself scrolls, so that phones can hide their address bar. */
 .content {
-  max-width: 740px;
+  max-width: 1040px;
   margin: 0 auto;
   padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) calc(88px + env(safe-area-inset-bottom));
+}
+
+.sample {
+  margin-bottom: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 
 @media (min-width: 769px) {

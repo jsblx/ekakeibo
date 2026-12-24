@@ -1,0 +1,139 @@
+/**
+ * Made-up data for trying the app. The repository is public: nothing here may come from a real
+ * person or account. The same day always gives the same records.
+ */
+import { addMonths } from '../dates.ts'
+import { fromMinorUnits, negate } from '../money.ts'
+import type { Account, Item, Kind, Note, Transaction } from '../types.ts'
+
+export const ACCOUNTS: Account[] = [
+  { id: 'chequing', name: 'Everyday Chequing', currency: 'CAD' },
+  { id: 'savings', name: 'Rainy Day Savings', currency: 'CAD' },
+  { id: 'peso', name: 'Peso Savings', currency: 'PHP' },
+  { id: 'wallet', name: 'Pocket Wallet', currency: 'PHP' },
+  { id: 'travel', name: 'Travel Card', currency: 'USD' },
+]
+
+interface Rule extends Item {
+  accountId: string
+  kind: Kind
+  /** How often in a month. */
+  times: number
+  /** Smallest and largest amount, in cents. */
+  range: [number, number]
+  descriptions: string[]
+  /** The budget in cents, for a month or a year. */
+  budget?: { cents: bigint; period: 'monthly' | 'yearly' }
+}
+
+const monthly = (cents: bigint) => ({ cents, period: 'monthly' }) as const
+const yearly = (cents: bigint) => ({ cents, period: 'yearly' }) as const
+
+const rule = (
+  accountId: string,
+  category: string,
+  item: string,
+  times: number,
+  range: [number, number],
+  descriptions: string[],
+  budget?: Rule['budget'],
+): Rule => ({ accountId, category, item, kind: category === 'Income' ? 'income' : 'spending', times, range, descriptions, budget })
+
+export const RULES: Rule[] = [
+  rule('chequing', 'Income', 'Salary', 2, [210_000, 225_000], ['Pay deposit'], monthly(430_000n)),
+  rule('chequing', 'Income', 'Side work', 1, [15_000, 60_000], ['Weekend project', 'Tutoring'], monthly(30_000n)),
+  rule('savings', 'Income', 'Interest', 1, [900, 2_400], ['Monthly interest']),
+  rule('chequing', 'Housing', 'Rent', 1, [165_000, 165_000], ['Apartment rent'], monthly(165_000n)),
+  rule('chequing', 'Housing', 'Utilities', 2, [4_000, 9_500], ['Power bill', 'Water bill'], monthly(16_000n)),
+  rule('chequing', 'Housing', 'Internet', 1, [7_500, 7_500], ['Home internet'], monthly(7_500n)),
+  rule('chequing', 'Food', 'Groceries', 9, [2_500, 11_000], ['Corner grocery', 'Farm market', 'Bulk store'], monthly(60_000n)),
+  rule('chequing', 'Food', 'Dining out', 7, [1_500, 7_500], ['Noodle bar', 'Pizza night', 'Brunch'], monthly(25_000n)),
+  rule('chequing', 'Food', 'Coffee', 12, [350, 900], ['Coffee stand', 'Bakery coffee'], monthly(7_000n)),
+  rule('chequing', 'Transport', 'Transit', 9, [325, 1_100], ['Bus fare', 'Train fare'], monthly(9_000n)),
+  rule('chequing', 'Transport', 'Fuel', 3, [3_500, 7_000], ['Fuel stop'], monthly(18_000n)),
+  rule('chequing', 'Health', 'Pharmacy', 2, [800, 4_500], ['Pharmacy'], yearly(60_000n)),
+  rule('chequing', 'Health', 'Fitness', 1, [4_500, 4_500], ['Gym membership'], monthly(4_500n)),
+  rule('chequing', 'Leisure', 'Streaming', 2, [900, 1_900], ['Film service', 'Music service'], monthly(3_000n)),
+  rule('chequing', 'Leisure', 'Hobbies', 3, [1_200, 8_000], ['Art supplies', 'Book shop', 'Garden centre'], yearly(180_000n)),
+  rule('chequing', 'Leisure', 'Gifts', 1, [2_000, 9_000], ['Birthday present', 'Flowers'], yearly(70_000n)),
+  rule('peso', 'Income', 'Rental income', 1, [1_800_000, 1_800_000], ['Room rental'], monthly(1_800_000n)),
+  rule('peso', 'Family', 'Family support', 2, [400_000, 600_000], ['Family transfer'], monthly(1_100_000n)),
+  rule('peso', 'Housing', 'Utilities', 2, [90_000, 250_000], ['Power bill', 'Water bill'], monthly(400_000n)),
+  rule('wallet', 'Food', 'Groceries', 8, [45_000, 220_000], ['Wet market', 'Supermarket'], monthly(1_000_000n)),
+  rule('wallet', 'Food', 'Dining out', 7, [15_000, 90_000], ['Food stall', 'Family lunch'], monthly(350_000n)),
+  rule('wallet', 'Transport', 'Transit', 10, [1_500, 18_000], ['Jeepney fare', 'Tricycle fare'], monthly(100_000n)),
+  rule('travel', 'Income', 'Freelance', 1, [20_000, 90_000], ['Design invoice'], monthly(50_000n)),
+  rule('travel', 'Travel', 'Lodging', 1, [9_000, 26_000], ['Guest house', 'City hostel'], yearly(240_000n)),
+  rule('travel', 'Travel', 'Meals away', 3, [900, 4_500], ['Airport meal', 'Diner'], yearly(120_000n)),
+  rule('travel', 'Leisure', 'Software', 2, [500, 2_200], ['Photo storage', 'Editing app'], monthly(3_500n)),
+]
+
+const NOTE_TEXTS = [
+  'Split the dinner bill',
+  'Lent cash for the bus',
+  'Deposit for the bike repair',
+  'Paid ahead for the workshop',
+  'Refund still to come',
+  'Shared market run',
+]
+
+/** How many months of transactions there are, the current one included. */
+const MONTHS = 24
+
+/** A small repeatable random number generator (mulberry32), from 0 up to 1. */
+function randomNumbers(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function makeRecords(today: string): { transactions: Transaction[]; notes: Note[] } {
+  const random = randomNumbers(20)
+  const upTo = (count: number) => Math.floor(random() * count)
+  const accounts = new Map(ACCOUNTS.map((account) => [account.id, account]))
+  const transactions: Transaction[] = []
+  const notes: Note[] = []
+
+  for (let back = MONTHS - 1; back >= 0; back--) {
+    const month = addMonths(today.slice(0, 7), -back)
+    // In the current month nothing lies after today.
+    const lastDay = back === 0 ? Number(today.slice(8)) : 28
+    const day = () => `${month}-${String(1 + upTo(lastDay)).padStart(2, '0')}`
+
+    for (const { accountId, item, category, kind, times, range, descriptions } of RULES) {
+      const account = accounts.get(accountId)!
+      for (let i = 0; i < times; i++) {
+        const [low, high] = range
+        const amount = fromMinorUnits(BigInt(low + upTo(high - low + 1)), 2)
+        transactions.push({
+          id: `t${String(transactions.length).padStart(6, '0')}`,
+          date: day(),
+          description: descriptions[upTo(descriptions.length)]!,
+          item,
+          category,
+          accountId,
+          accountName: account.name,
+          money: { amount: kind === 'income' ? amount : negate(amount), currency: account.currency },
+        })
+      }
+    }
+
+    for (let i = 0; i < 6; i++) {
+      const rule = RULES[upTo(RULES.length)]!
+      notes.push({
+        id: `n${String(notes.length).padStart(6, '0')}`,
+        date: day(),
+        description: NOTE_TEXTS[upTo(NOTE_TEXTS.length)]!,
+        item: rule.item,
+        money: {
+          amount: negate(fromMinorUnits(BigInt(500 + upTo(20_000)), 2)),
+          currency: accounts.get(rule.accountId)!.currency,
+        },
+      })
+    }
+  }
+  return { transactions, notes }
+}

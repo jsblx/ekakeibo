@@ -1,0 +1,48 @@
+.amount,
+.of {
+  display: block;
+  white-space: nowrap;
+}
+
+.of {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.track {
+  flex: 1;
+  min-width: 48px;
+  height: 8px;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--color-nude) 50%, var(--color-surface));
+  border-radius: var(--radius-full);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+}
+
+.good {
+  background-color: var(--color-positive);
+}
+
+.warning {
+  background-color: var(--color-warning);
+}
+
+.bad {
+  background-color: var(--color-danger);
+}
+
+.percent {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
