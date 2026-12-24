@@ -79,7 +79,7 @@ export default function Transactions() {
             label="Transactions"
             columns={COLUMNS}
             entries={entries}
-            emptyText="No transactions match."
+            emptyText={search || accountId || item ? 'No transactions match.' : 'No transactions yet.'}
             // Not again by itself after a failure, or it would ask without end.
             onEndReached={hasNextPage && !isFetchNextPageError ? loadMore : undefined}
           />

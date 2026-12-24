@@ -11,6 +11,23 @@
   font-size: 13px;
 }
 
+.person {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
+}
+
+.person a {
+  min-width: 0;
+  min-height: 44px;
+  overflow: hidden;
+  color: var(--color-olive);
+  font-weight: 600;
+  line-height: 44px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (min-width: 769px) {
   .shell {
     display: flex;

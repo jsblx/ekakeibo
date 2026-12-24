@@ -1,11 +1,12 @@
 name: v2-checks
 
-# These checks run only when v2/ changes. Do not make them required checks in the branch settings
-# as they are: on a pull request without v2/ changes they never report, and it would wait forever.
+# No path filter on pull requests: V2 Database Tests and V2 Lint, Types & Unit Tests hold the
+# security tests and are meant to be required checks. A workflow skipped by a path filter never
+# reports, so the PR would wait forever. A job skipped by its own `if` does report, and counts as
+# passed.
 on:
   pull_request:
     branches: [main]
-    paths: ['v2/**']
   push:
     branches: [main]
     paths: ['v2/**']
@@ -13,14 +14,40 @@ on:
 permissions:
   contents: read
 
-defaults:
-  run:
-    working-directory: v2
-
 jobs:
+  changes:
+    name: Detect v2 changes
+    # A push gets here only with v2 changes. Without a result from this job, the checks run.
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    outputs:
+      v2: ${{ steps.diff.outputs.v2 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR merge commit and its parents; the first parent is the base branch
+          fetch-depth: 2
+
+      - name: Compare with the base branch
+        id: diff
+        run: |
+          status=0
+          git diff --quiet HEAD^1 HEAD -- v2 '.github/workflows/v2-*.yml' || status=$?
+          case "$status" in
+            0) echo "v2=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "v2=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
   checks:
     name: V2 Lint, Types & Unit Tests
+    needs: changes
+    # Skip only on a clear "false": if detection failed, run the checks
+    if: ${{ !cancelled() && needs.changes.outputs.v2 != 'false' }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +73,13 @@ jobs:
 
   database:
     name: V2 Database Tests
+    needs: changes
+    # Skip only on a clear "false": if detection failed, run the checks
+    if: ${{ !cancelled() && needs.changes.outputs.v2 != 'false' }}
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2
     services:
       # Thrown away with the job. The same version as in scripts/local-settings.ts.
       postgres:

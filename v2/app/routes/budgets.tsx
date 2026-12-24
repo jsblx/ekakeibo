@@ -100,7 +100,7 @@ export default function Budgets() {
       {data ? (
         <>
           <Summary cards={cards} />
-          <DataList label="Budgets" columns={COLUMNS} entries={entries} emptyText="No budgets match." />
+          <DataList label="Budgets" columns={COLUMNS} entries={entries} emptyText={search ? 'No budgets match.' : 'No budgets yet.'} />
         </>
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />

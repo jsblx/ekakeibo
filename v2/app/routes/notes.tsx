@@ -6,12 +6,13 @@ import { AddNoteDialog, DeleteNoteDialog } from '../components/NoteDialogs.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { formatDay } from '../data/dates.ts'
 import { formatMoney } from '../data/money.ts'
-import { useNotes } from '../data/queries.ts'
+import { useNotes, useSavesNotes } from '../data/queries.ts'
 import type { Note } from '../data/types.ts'
 import styles from './transactions.module.css'
 
 export default function Notes() {
   const { text, setText, search } = useSearch()
+  const savesNotes = useSavesNotes()
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Note | null>(null)
   const { data, isError, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, refetch } =
@@ -64,9 +65,11 @@ export default function Notes() {
   return (
     <>
       <PageHeader title="Notes">
-        <button type="button" className={controls.button} onClick={() => setAdding(true)}>
-          Add note
-        </button>
+        {savesNotes && (
+          <button type="button" className={controls.button} onClick={() => setAdding(true)}>
+            Add note
+          </button>
+        )}
       </PageHeader>
       <Toolbar>
         <SearchField label="Search notes" value={text} onChange={setText} />
@@ -80,7 +83,7 @@ export default function Notes() {
             label="Notes"
             columns={columns}
             entries={entries}
-            emptyText="No notes match."
+            emptyText={search ? 'No notes match.' : 'No notes yet.'}
             onEndReached={hasNextPage && !isFetchNextPageError ? loadMore : undefined}
           />
           {isFetchNextPageError && (

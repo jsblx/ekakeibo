@@ -1,13 +1,18 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState, type ReactNode } from 'react'
+import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
 import type { Route } from './+types/root'
 import { ConnectionNotice } from './components/ConnectionNotice.tsx'
 import { EmptyPage } from './components/EmptyPage.tsx'
 import { Nav } from './components/Nav.tsx'
+import { SignIn } from './components/SignIn.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
+import { createPersonClient } from './data/person-client.ts'
 import { DataContext } from './data/queries.ts'
 import { createSampleSource } from './data/sample/source.ts'
+import { createServerSource, createUnavailableSource } from './data/server-source.ts'
+import type { Person } from './data/sharing-types.ts'
+import { PersonContext, SESSION_KEY, useSession } from './data/sharing.ts'
 import styles from './root.module.css'
 import './styles/global.css'
 
@@ -42,20 +47,73 @@ function Shell({ children }: { children?: ReactNode }) {
   )
 }
 
+// Fixed while building ("--mode sample"), so the normal build has no sample data in it.
+const isSample = import.meta.env.MODE === 'sample'
+
 export default function App() {
   const [queryClient] = useState(() => new QueryClient())
-  // The one place that says where the data comes from.
+  return (
+    <QueryClientProvider client={queryClient}>{isSample ? <SampleApp /> : <SessionGate />}</QueryClientProvider>
+  )
+}
+
+function SampleApp() {
   const [source] = useState(() => createSampleSource())
   return (
+    <DataContext value={source}>
+      <Shell>
+        <UpdatePrompt />
+        <ConnectionNotice />
+        <p className={styles.sample}>Made-up sample data. Changes are lost when the page reloads.</p>
+        <Outlet />
+      </Shell>
+    </DataContext>
+  )
+}
+
+function SessionGate() {
+  const { data, isFetched } = useSession()
+  // Not isError: that is false again during every later attempt, and the app would be torn down.
+  if (!data && !isFetched) return <Shell />
+  if (data && !data.person) {
+    return (
+      <SignIn url={data.signInUrl}>
+        <UpdatePrompt />
+        <ConnectionNotice />
+      </SignIn>
+    )
+  }
+  // The key makes everything loaded for one person go away with them.
+  return <Workspace key={data?.person?.id ?? 'unknown'} person={data?.person ?? null} />
+}
+
+/** The app for one person, or without a person while the server cannot be asked who it is. */
+function Workspace({ person }: { person: Person | null }) {
+  const sessionClient = useQueryClient()
+  const [queryClient] = useState(() =>
+    createPersonClient(person, () => void sessionClient.invalidateQueries({ queryKey: SESSION_KEY })),
+  )
+  const [source] = useState(() => (person ? createServerSource() : createUnavailableSource()))
+  const session = useMemo(
+    () => ({ person, refresh: () => sessionClient.invalidateQueries({ queryKey: SESSION_KEY }) }),
+    [person, sessionClient],
+  )
+  return (
     <QueryClientProvider client={queryClient}>
-      <DataContext value={source}>
-        <Shell>
-          <UpdatePrompt />
-          <ConnectionNotice />
-          <p className={styles.sample}>Made-up sample data. Changes are lost when the page reloads.</p>
-          <Outlet />
-        </Shell>
-      </DataContext>
+      <PersonContext value={session}>
+        <DataContext value={source}>
+          <Shell>
+            {person && (
+              <p className={styles.person}>
+                <Link to="/sharing">{person.name} · Accounts and sharing</Link>
+              </p>
+            )}
+            <UpdatePrompt />
+            <ConnectionNotice />
+            <Outlet />
+          </Shell>
+        </DataContext>
+      </PersonContext>
     </QueryClientProvider>
   )
 }

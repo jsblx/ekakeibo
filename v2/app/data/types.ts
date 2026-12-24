@@ -114,6 +114,8 @@ export interface TransactionPage extends Page<Transaction> {
  * Filtering, sorting, paging and summing happen behind it, as a database will do them.
  */
 export interface DataSource {
+  /** False while there is nowhere to save notes. The page then does not offer to add one. */
+  savesNotes: boolean
   listAccounts(): Promise<Account[]>
   listItems(): Promise<Item[]>
   listBudgets(query: { search?: string }): Promise<BudgetList>

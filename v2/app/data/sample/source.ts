@@ -77,6 +77,8 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
   }
 
   return {
+    savesNotes: true,
+
     listAccounts: () => Promise.resolve(ACCOUNTS),
 
     listItems: () => Promise.resolve(items),
