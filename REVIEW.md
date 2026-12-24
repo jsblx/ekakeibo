@@ -1,5 +1,7 @@
 # REVIEW.md
 
+**For changes under `v2/`, use [v2/REVIEW.md](v2/REVIEW.md) instead.** It says which sections of this file also hold there.
+
 This is the review guideline for human and AI reviewers. Anthropic's hosted Code Review reads a root file with exactly this name, so keep the name and location.
 
 Items are checked from the diff, except those under 'Checked on the PR page', which need the PR itself. Skip groups the diff does not touch. Background is in [AGENTS.md](AGENTS.md).

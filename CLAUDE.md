@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**This file describes V1 in `v1/`. For work under `v2/`, follow [v2/AGENTS.md](v2/AGENTS.md) instead**: V2 has a server, PostgreSQL and pnpm.
+
 ## Commands
 
 The current app lives in `v1/`; run all commands from that folder.

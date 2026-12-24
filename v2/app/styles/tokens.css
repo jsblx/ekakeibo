@@ -1,0 +1,33 @@
+/* The green scheme of V1. Every colour in the app comes from here. */
+:root {
+  --color-sage: #87a878;
+  --color-olive: #6b7a3e;
+  --color-nude: #d4c0a8;
+  --color-tan: #b8a898;
+
+  --color-bg: #f7f4f0;
+  --color-surface: #ffffff;
+  --color-text: #2d2d2d;
+  --color-text-muted: #6f655e; /* a little darker than V1, to stay readable on --color-bg */
+  --color-border: #b8a898;
+
+  --color-positive: #87a878;
+  --color-warning: #c9a84c;
+  --color-danger: #b05e5e;
+
+  /* System fonts: no request to another host, and nothing to load on a phone. */
+  --font-body: system-ui, sans-serif;
+  --font-display: Georgia, 'Times New Roman', serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-md: 8px;
+  --radius-full: 999px;
+
+  --shadow-card: 0 1px 4px color-mix(in srgb, var(--color-text) 8%, transparent);
+}

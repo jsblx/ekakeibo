@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { ConnectionNotice } from '../../app/components/ConnectionNotice.tsx'
+import { Nav } from '../../app/components/Nav.tsx'
+import { fetchHealth } from '../../app/health.ts'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('the navigation marks the current page', () => {
+  const router = createMemoryRouter([{ path: '*', element: <Nav /> }], { initialEntries: ['/cash-flow'] })
+  render(<RouterProvider router={router} />)
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Budgets',
+    'Cash Flow',
+    'Transactions',
+    'Notes',
+  ])
+  expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Cash Flow')
+})
+
+describe('connection notice', () => {
+  const renderNotice = (fetchStub: () => Promise<Response>) => {
+    vi.stubGlobal('fetch', vi.fn(fetchStub))
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <ConnectionNotice />
+      </QueryClientProvider>,
+    )
+    return client
+  }
+
+  test('says when the database cannot be reached', async () => {
+    renderNotice(() => Promise.resolve(Response.json({ database: 'unreachable' }, { status: 503 })))
+    expect((await screen.findByRole('status')).textContent).toContain('database cannot be reached')
+  })
+
+  test('says when there is no connection', async () => {
+    renderNotice(() => Promise.reject(new TypeError('Failed to fetch')))
+    expect((await screen.findByRole('status')).textContent).toContain('offline')
+  })
+
+  test('stays away when all is well', async () => {
+    const client = renderNotice(() => Promise.resolve(Response.json({ database: 'ok' })))
+    await vi.waitFor(() => expect(client.getQueryData(['health'])).toBe('ok'))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  test('takes an answer that is not from the server as no connection', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>Hotel Wi-Fi</html>')))
+    expect(await fetchHealth()).toBe('server-unreachable')
+  })
+})

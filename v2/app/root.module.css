@@ -1,0 +1,19 @@
+/* The page itself scrolls, so that phones can hide their address bar. */
+.content {
+  max-width: 740px;
+  margin: 0 auto;
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) calc(88px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 769px) {
+  .shell {
+    display: flex;
+    min-height: 100dvh;
+  }
+
+  .content {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-8);
+  }
+}
