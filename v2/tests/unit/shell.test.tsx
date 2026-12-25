@@ -25,6 +25,7 @@ test('the navigation marks the current page', () => {
     'Projects',
     'Categories',
     'Import',
+    'Export',
     'More',
   ])
   expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Cash Flow')

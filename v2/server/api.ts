@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import type { AccountDetails, Group, Invitation, SessionInfo } from '../app/data/sharing-types.ts'
 import { addBookRoutes } from './books.ts'
 import { hashToken, type PersonScope } from './database.ts'
+import { addExportRoutes } from './export.ts'
 import { addImportRoutes } from './imports.ts'
 import { normalizeEmail, readBody, requireAmount, requireCurrency, requireId, requireName } from './input.ts'
 import { addProjectRoutes } from './projects.ts'
@@ -307,4 +308,5 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   addReportRoutes(app, routes)
   addProjectRoutes(app, routes)
   addImportRoutes(app, routes)
+  addExportRoutes(app, routes)
 }

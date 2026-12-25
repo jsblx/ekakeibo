@@ -12,6 +12,7 @@ export default [
   route('projects/:project', 'routes/project.tsx'),
   route('categories', 'routes/categories.tsx'),
   route('import', 'routes/import.tsx'),
+  route('export', 'routes/export.tsx'),
   route('category-rules', 'routes/category-rules.tsx'),
   route('more', 'routes/more.tsx'),
   route('sharing', 'routes/sharing.tsx'),

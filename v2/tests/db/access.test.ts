@@ -5,6 +5,7 @@ import { REPORTS, type RatiosReport } from '../../app/data/report-types.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
 import type { BudgetList, CashFlow, Note, Page, TransactionPage } from '../../app/data/types.ts'
 import type { ReviewedRow, SavedImport } from '../../app/data/import-types.ts'
+import { readWorkbook } from '../read-xlsx.ts'
 import { createTestApp, emailOf, join, Visitor, type Method, type TestApp } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
@@ -203,6 +204,7 @@ describe.each([
     ['POST', 'category-rules', { words: 'x', categoryId: category }],
     ['PATCH', `category-rules/${rule}`, { words: 'x', categoryId: category }],
     ['DELETE', `category-rules/${rule}`],
+    ['GET', `export?currency=CAD&today=${TODAY}`],
   ]
 
   test('a signed-out visitor gets nothing from any route', async () => {
@@ -290,6 +292,27 @@ describe.each([
     expect(await shared.get('category-rules')).toEqual([])
     expect((await shared.get<Page<SavedImport>>('imports')).items).toEqual([])
     expect((await shared.get<CategoryDetails[]>('categories')).map(({ id, uses }) => [id, uses])).toEqual([[category, null]])
+  })
+
+  /** All tabs of the files in both currencies, without their column names. */
+  async function exportedBy(visitor: Visitor) {
+    const books = await Promise.all(
+      ['CAD', 'PHP'].map(async (currency) => {
+        const response = await visitor.request('GET', `export?currency=${currency}&today=${TODAY}`)
+        expect(response.status).toBe(200)
+        return readWorkbook(Buffer.from(await response.arrayBuffer()))
+      }),
+    )
+    return JSON.stringify(books.flatMap((book) => Object.values(book).flatMap((rows) => rows.slice(1))))
+  }
+
+  test('an export holds nothing of the books of another, also not what is shared', async () => {
+    // It is there to be found.
+    const ofOwner = await exportedBy(owner)
+    for (const text of ['Groceries', 'Corner grocery', 'Ask about this', '-12.50', '-3.00', 'Private savings']) {
+      expect(ofOwner).toContain(text)
+    }
+    for (const visitor of [shared, member, stranger]) expect(await exportedBy(visitor)).toBe('[]')
   })
 
   test('nobody but the owner can change the books', async () => {

@@ -33,21 +33,35 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object) {
-  let response: Response
+async function request(path: string, init: RequestInit) {
   try {
-    response = await fetch(`/api/${path}`, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    })
+    return await fetch(`/api/${path}`, init)
   } catch {
     throw new ApiError(0)
   }
+}
+
+const refusal = (status: number, answer: unknown) => new ApiError(status, (answer as { error?: string } | null)?.error)
+
+export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object) {
+  const response = await request(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
   if (response.status === 204) return undefined as T
   // An answer that is not JSON does not come from our server, but for example from hotel Wi-Fi.
   const answer = (await response.json().catch(() => null)) as T | { error?: string } | null
-  if (!response.ok) throw new ApiError(response.status, (answer as { error?: string } | null)?.error)
+  if (!response.ok) throw refusal(response.status, answer)
   if (answer === null) throw new ApiError(0)
   return answer as T
+}
+
+/** A file from our server, of this type and no other. */
+export async function apiFile(path: string, type: string): Promise<Blob> {
+  const response = await request(path, {})
+  if (!response.ok) throw refusal(response.status, await response.json().catch(() => null))
+  if (response.headers.get('Content-Type') !== type) throw new ApiError(0)
+  // The connection can also break half way through the file.
+  return response.blob().catch(() => Promise.reject(new ApiError(0)))
 }
