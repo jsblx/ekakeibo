@@ -93,6 +93,35 @@ async function requireOwnCategory(query: Query, me: string, category: string | n
   if (!rowCount) throw notFound()
 }
 
+/** The budgets of the person $1 with their figures as of `today`, sorted by category. */
+export async function readBudgetLines(
+  query: Query,
+  personId: string,
+  today: string,
+  { search = '', categoryIds = [] }: { search?: string; categoryIds?: string[] } = {},
+): Promise<BudgetLine[]> {
+  const [month, year] = [budgetPeriod('monthly', today), budgetPeriod('yearly', today)]
+  const { rows } = await query<Omit<BudgetLine, 'accrued' | 'budgetToDate' | 'remaining'>>(
+    `select b.id, c.id as "categoryId", c.item, c.category, c.kind, b.period, b.currency,
+       b.amount::text as budget,
+       (select coalesce(sum(t.amount), 0) from ekakeibo.transactions t
+          join ekakeibo.accounts a on a.id = t.account_id and a.currency = b.currency
+        where t.category_id = b.category_id and t.owner_id = $1
+          and t.date >= case b.period when 'monthly' then $4::date else $5::date end
+          and t.date < $6::date)::text as used
+     from ekakeibo.budgets b join ekakeibo.categories c on c.id = b.category_id
+     where b.owner_id = $1
+       and ($2 = '' or position(lower($2) in lower(c.item)) > 0)
+       and (cardinality($3::uuid[]) = 0 or c.id = any ($3::uuid[]))
+     order by lower(c.category), c.category, lower(c.item), b.currency, b.id`,
+    [personId, search, categoryIds, month.from, year.from, month.to],
+  )
+  return rows.map((line): BudgetLine => ({
+    ...line,
+    ...budgetFigures(line, line.kind === 'spending' ? negate(line.used) : line.used, today),
+  }))
+}
+
 export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
   // --- Categories ---
 
@@ -306,28 +335,9 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     const search = readSearch(c)
     const { ids } = readCategoryFilter(c)
     const today = requireDate(c.req.query('today'))
-    const [month, year] = [budgetPeriod('monthly', today), budgetPeriod('yearly', today)]
-    const lines = await asPerson(c, async ({ personId, query }) => {
-      const { rows } = await query<Omit<BudgetLine, 'accrued' | 'budgetToDate' | 'remaining'>>(
-        `select b.id, c.id as "categoryId", c.item, c.category, c.kind, b.period, b.currency,
-           b.amount::text as budget,
-           (select coalesce(sum(t.amount), 0) from ekakeibo.transactions t
-              join ekakeibo.accounts a on a.id = t.account_id and a.currency = b.currency
-            where t.category_id = b.category_id and t.owner_id = $1
-              and t.date >= case b.period when 'monthly' then $4::date else $5::date end
-              and t.date < $6::date)::text as used
-         from ekakeibo.budgets b join ekakeibo.categories c on c.id = b.category_id
-         where b.owner_id = $1
-           and ($2 = '' or position(lower($2) in lower(c.item)) > 0)
-           and (cardinality($3::uuid[]) = 0 or c.id = any ($3::uuid[]))
-         order by lower(c.category), c.category, lower(c.item), b.currency, b.id`,
-        [personId, search, ids, month.from, year.from, month.to],
-      )
-      return rows.map((line): BudgetLine => ({
-        ...line,
-        ...budgetFigures(line, line.kind === 'spending' ? negate(line.used) : line.used, today),
-      }))
-    })
+    const lines = await asPerson(c, ({ personId, query }) =>
+      readBudgetLines(query, personId, today, { search, categoryIds: ids }),
+    )
     return c.json({ lines, totals: budgetTotals(lines) } satisfies BudgetList)
   })
 

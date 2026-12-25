@@ -1,0 +1,10 @@
+.text {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 65ch;
+  margin-bottom: var(--space-4);
+}
+
+.choice {
+  max-width: 240px;
+}
