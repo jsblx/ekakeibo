@@ -1,0 +1,102 @@
+.frame {
+  --name: 132px;
+  max-height: 78dvh;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: max-content;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.body {
+  position: relative;
+  width: calc(var(--name) + var(--count) * var(--cell));
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--name) repeat(var(--count), var(--cell));
+  align-items: stretch;
+  height: 48px;
+}
+
+.placed {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.name,
+.cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  background-color: var(--color-surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-tan) 45%, transparent);
+}
+
+.name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: 1px solid var(--color-border);
+  font-weight: 600;
+}
+
+.label,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sum,
+.head .name,
+.head .cell {
+  background-color: color-mix(in srgb, var(--color-nude) 18%, var(--color-surface));
+}
+
+.heading .name {
+  width: var(--name);
+  background-color: color-mix(in srgb, var(--color-nude) 35%, var(--color-surface));
+}
+
+.heading {
+  background-color: color-mix(in srgb, var(--color-nude) 35%, var(--color-surface));
+}
+
+.total .cell,
+.total .name {
+  background-color: color-mix(in srgb, var(--color-sage) 16%, var(--color-surface));
+  font-weight: 700;
+}
+
+@media (min-width: 769px) {
+  .frame {
+    --name: 180px;
+  }
+}

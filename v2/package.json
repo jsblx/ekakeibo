@@ -12,6 +12,7 @@
     "dev:no-db": "node scripts/dev.ts --no-db",
     "phone": "node scripts/dev.ts --phone",
     "db:migrate": "node scripts/migrate.ts",
+    "db:seed": "node scripts/seed.ts",
     "db:stop": "node scripts/db-stop.ts",
     "people": "node scripts/people.ts",
     "build": "react-router build && node scripts/build-service-worker.ts && node scripts/build-server.ts",

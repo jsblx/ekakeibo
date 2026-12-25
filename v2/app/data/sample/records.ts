@@ -6,15 +6,17 @@ import { addMonths } from '../dates.ts'
 import { fromMinorUnits, negate } from '../money.ts'
 import type { Account, Item, Kind, Note, Transaction } from '../types.ts'
 
+const mine = { ownerId: 'me', isMine: true }
+
 export const ACCOUNTS: Account[] = [
-  { id: 'chequing', name: 'Everyday Chequing', currency: 'CAD' },
-  { id: 'savings', name: 'Rainy Day Savings', currency: 'CAD' },
-  { id: 'peso', name: 'Peso Savings', currency: 'PHP' },
-  { id: 'wallet', name: 'Pocket Wallet', currency: 'PHP' },
-  { id: 'travel', name: 'Travel Card', currency: 'USD' },
+  { ...mine, id: 'chequing', name: 'Everyday Chequing', currency: 'CAD' },
+  { ...mine, id: 'savings', name: 'Rainy Day Savings', currency: 'CAD' },
+  { ...mine, id: 'peso', name: 'Peso Savings', currency: 'PHP' },
+  { ...mine, id: 'wallet', name: 'Pocket Wallet', currency: 'PHP' },
+  { ...mine, id: 'travel', name: 'Travel Card', currency: 'USD' },
 ]
 
-interface Rule extends Item {
+export interface Rule extends Item {
   accountId: string
   kind: Kind
   /** How often in a month. */
@@ -80,6 +82,15 @@ const NOTE_TEXTS = [
 /** How many months of transactions there are, the current one included. */
 const MONTHS = 24
 
+/** What was on each account before the first transaction, in cents. */
+export const OPENING: Record<string, bigint> = {
+  chequing: 180_000n,
+  savings: 950_000n,
+  peso: 4_500_000n,
+  wallet: 60_000_000n,
+  travel: 120_000n,
+}
+
 /** A small repeatable random number generator (mulberry32), from 0 up to 1. */
 function randomNumbers(seed: number) {
   return () => {
@@ -90,20 +101,23 @@ function randomNumbers(seed: number) {
   }
 }
 
-export function makeRecords(today: string): { transactions: Transaction[]; notes: Note[] } {
+/** Without the balance, which needs all of them in order. */
+type SampleTransaction = Omit<Transaction, 'balance'>
+
+export function makeRecords(today: string, monthCount = MONTHS): { transactions: SampleTransaction[]; notes: Note[] } {
   const random = randomNumbers(20)
   const upTo = (count: number) => Math.floor(random() * count)
   const accounts = new Map(ACCOUNTS.map((account) => [account.id, account]))
-  const transactions: Transaction[] = []
+  const transactions: SampleTransaction[] = []
   const notes: Note[] = []
 
-  for (let back = MONTHS - 1; back >= 0; back--) {
+  for (let back = monthCount - 1; back >= 0; back--) {
     const month = addMonths(today.slice(0, 7), -back)
     // In the current month nothing lies after today.
     const lastDay = back === 0 ? Number(today.slice(8)) : 28
     const day = () => `${month}-${String(1 + upTo(lastDay)).padStart(2, '0')}`
 
-    for (const { accountId, item, category, kind, times, range, descriptions } of RULES) {
+    for (const { accountId, item, kind, times, range, descriptions } of RULES) {
       const account = accounts.get(accountId)!
       for (let i = 0; i < times; i++) {
         const [low, high] = range
@@ -112,8 +126,9 @@ export function makeRecords(today: string): { transactions: Transaction[]; notes
           id: `t${String(transactions.length).padStart(6, '0')}`,
           date: day(),
           description: descriptions[upTo(descriptions.length)]!,
+          categoryId: item,
           item,
-          category,
+          isMine: true,
           accountId,
           accountName: account.name,
           money: { amount: kind === 'income' ? amount : negate(amount), currency: account.currency },
@@ -132,6 +147,9 @@ export function makeRecords(today: string): { transactions: Transaction[]; notes
           amount: negate(fromMinorUnits(BigInt(500 + upTo(20_000)), 2)),
           currency: accounts.get(rule.accountId)!.currency,
         },
+        accountName: null,
+        authorName: null,
+        canDelete: true,
       })
     }
   }

@@ -1,0 +1,568 @@
+import type { Context, Hono } from 'hono'
+import { budgetFigures, budgetPeriod } from '../app/data/budget-figures.ts'
+import type { CategoryDetails } from '../app/data/books-types.ts'
+import { isDate, monthEnd } from '../app/data/dates.ts'
+import { negate } from '../app/data/money.ts'
+import { budgetTotals, cashFlowTotals } from '../app/data/totals.ts'
+import type {
+  BudgetLine,
+  BudgetList,
+  CashFlow,
+  CashFlowLine,
+  Favourite,
+  FavouriteList,
+  Flow,
+  Note,
+  Page,
+  Transaction,
+  TransactionPage,
+} from '../app/data/types.ts'
+import type { PersonRoutes } from './api.ts'
+import type { Query } from './database.ts'
+import {
+  optionalUuid,
+  readBody,
+  readSearch,
+  requireAmount,
+  requireCurrency,
+  requireDate,
+  requireDescription,
+  requireId,
+  requireMonth,
+  requireName,
+  requireOneOf,
+  requireUuid,
+} from './input.ts'
+import { notFound, Refusal } from './request.ts'
+
+export const PAGE_SIZE = 100
+/** Categories are read all at once, to choose from. V1 read no more than 1000 rows of them. */
+const MOST_CATEGORIES = 1000
+const MOST_FAVOURITES = 200
+
+/** The ids of the accounts that the person $1 sees: their own and those shared with them. */
+export const VISIBLE_ACCOUNTS = `
+  select own.id from ekakeibo.accounts own where own.owner_id = $1
+  union select s.account_id from ekakeibo.account_shares s where s.person_id = $1`
+
+/** The owners whose categories the person $1 sees. */
+const VISIBLE_OWNERS = `select $1::uuid union select s.owner_id from ekakeibo.account_shares s where s.person_id = $1`
+
+/** What the filter for categories sends for records without one. */
+const NO_CATEGORY = 'none'
+
+interface Cursor {
+  date: string | null
+  seq: string | null
+}
+
+/** Names the last record of the page before, so that a new or deleted one does not repeat or skip another. */
+export function readCursor(c: Context): Cursor {
+  const cursor = c.req.query('cursor')
+  if (cursor === undefined) return { date: null, seq: null }
+  const [, date = '', seq = ''] = /^(\d{4}-\d{2}-\d{2})\|(\d{1,18})$/.exec(cursor) ?? []
+  if (!isDate(date)) throw new Refusal(400, 'invalid_cursor')
+  return { date: requireDate(date), seq }
+}
+
+/** Of one record more than a page, which only shows that there is a next page. */
+export function toPage<T>(rows: (T & { seq: string; date: string })[], total: number): Page<T> {
+  const items = rows.slice(0, PAGE_SIZE)
+  const last = items.at(-1)
+  return {
+    // The place in the database stays out of the records; the cursor has what is needed of it.
+    items: items.map((item) => ({ ...item, seq: undefined })),
+    nextCursor: rows.length > PAGE_SIZE && last ? `${last.date}|${last.seq}` : null,
+    total,
+  }
+}
+
+function readIds(c: Context, name: string) {
+  const ids = c.req.queries(name) ?? []
+  return ids.slice(0, MOST_CATEGORIES)
+}
+
+function readCategoryFilter(c: Context) {
+  const ids = readIds(c, 'category')
+  return { ids: ids.filter((id) => id !== NO_CATEGORY).map(requireUuid), none: ids.includes(NO_CATEGORY) }
+}
+
+async function requireOwnCategory(query: Query, me: string, category: string | null) {
+  if (!category) return
+  const { rowCount } = await query('select 1 from ekakeibo.categories where id = $2 and owner_id = $1', [me, category])
+  if (!rowCount) throw notFound()
+}
+
+export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
+  // --- Categories ---
+
+  app.get('/api/categories', async (c) => {
+    const categories = await asPerson(c, async ({ personId, query }) => {
+      const { rows } = await query<CategoryDetails>(
+        `select c.id, c.owner_id as "ownerId", c.owner_id = $1 as "isMine", c.code, c.item, c.category, c.kind,
+           case when c.owner_id = $1
+             then (select count(*) from ekakeibo.transactions t where t.category_id = c.id)::int end as uses
+         from ekakeibo.categories c where c.owner_id in (${VISIBLE_OWNERS})
+         order by c.owner_id <> $1, lower(c.category), lower(c.item), c.id`,
+        [personId],
+      )
+      return rows
+    })
+    return c.json(categories)
+  })
+
+  async function readCategory(c: Context) {
+    const body = await readBody(c)
+    return [
+      requireName(body.code),
+      requireName(body.item),
+      requireName(body.category),
+      requireOneOf(body.kind, ['income', 'spending'], 'invalid_kind'),
+    ]
+  }
+
+  async function refuseKnownCode(query: Query, me: string, code: string, except: string | null) {
+    const { rowCount } = await query(
+      `select 1 from ekakeibo.categories
+       where owner_id = $1 and lower(code) = lower($2) and id is distinct from $3::uuid`,
+      [me, code, except],
+    )
+    if (rowCount) throw new Refusal(409, 'code_taken')
+  }
+
+  app.post('/api/categories', async (c) => {
+    const values = await readCategory(c)
+    const id = await asPerson(c, async ({ personId, query }) => {
+      const { rows: known } = await query<{ count: number }>(
+        'select count(*)::int as count from ekakeibo.categories where owner_id = $1',
+        [personId],
+      )
+      if (known[0]!.count >= MOST_CATEGORIES) throw new Refusal(409, 'too_many')
+      await refuseKnownCode(query, personId, values[0]!, null)
+      const { rows } = await query<{ id: string }>(
+        `insert into ekakeibo.categories (owner_id, code, item, category, kind)
+         values ($1, $2, $3, $4, $5) returning id`,
+        [personId, ...values],
+      )
+      return rows[0]!.id
+    })
+    return c.json({ id }, 201)
+  })
+
+  app.patch('/api/categories/:category', async (c) => {
+    const category = requireId(c, 'category')
+    const values = await readCategory(c)
+    await asPerson(c, async ({ personId, query }) => {
+      await requireOwnCategory(query, personId, category)
+      await refuseKnownCode(query, personId, values[0]!, category)
+      await query(
+        `update ekakeibo.categories set code = $3, item = $4, category = $5, kind = $6
+         where id = $2 and owner_id = $1`,
+        [personId, category, ...values],
+      )
+    })
+    return c.body(null, 204)
+  })
+
+  // Its transactions and notes stay, without a category. Its budgets go.
+  app.delete('/api/categories/:category', (c) => {
+    const category = requireId(c, 'category')
+    return changeOne(c, 'delete from ekakeibo.categories where id = $2 and owner_id = $1', (me) => [me, category])
+  })
+
+  // --- Transactions ---
+
+  app.get('/api/transactions', async (c) => {
+    const search = readSearch(c)
+    const accounts = readIds(c, 'account').map(requireUuid)
+    const categories = readCategoryFilter(c)
+    const asked = c.req.query('currency')
+    const currency = asked === undefined ? null : requireCurrency(asked)
+    const cursor = readCursor(c)
+    const page = await asPerson(c, async ({ personId, query }): Promise<TransactionPage> => {
+      const matching = `
+        from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
+        where t.account_id = any (array(${VISIBLE_ACCOUNTS}))
+          and ($2 = '' or position(lower($2) in lower(t.description)) > 0)
+          and (cardinality($3::uuid[]) = 0 or t.account_id = any ($3::uuid[]))
+          and ((cardinality($4::uuid[]) = 0 and not $5::boolean)
+            or t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))
+          and ($6::text is null or a.currency = $6::text)`
+      const filter = [personId, search, accounts, categories.ids, categories.none, currency]
+      const { rows: sums } = await query<Flow & { count: number; net: string }>(
+        `select a.currency, count(*)::int as count, sum(t.amount)::text as net,
+           coalesce(sum(t.amount) filter (where t.amount > 0), 0)::text as "in",
+           coalesce(sum(t.amount) filter (where t.amount < 0), 0)::text as "out"
+         ${matching} group by a.currency order by a.currency`,
+        filter,
+      )
+      const { rows } = await query<Transaction & { seq: string; currency: string; amount: string }>(
+        // The balance is made from everything on the account, not only from what matches.
+        `with page as materialized (
+           select t.*, a.name as account_name, a.currency ${matching}
+             and ($7::date is null or (t.date, t.seq) < ($7::date, $8::bigint))
+           order by t.date desc, t.seq desc limit ${PAGE_SIZE + 1}
+         ), balances as (
+           select x.id, a.opening_balance
+             + sum(x.amount) over (partition by x.account_id order by x.date, x.seq) as balance
+           from ekakeibo.transactions x join ekakeibo.accounts a on a.id = x.account_id
+           where x.account_id = any (array(select page.account_id from page))
+         )
+         select page.id, page.seq::text, page.date::text, page.description, page.category_id as "categoryId",
+           c.item, page.account_id as "accountId", page.account_name as "accountName",
+           page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine"
+         from page join balances b on b.id = page.id
+         left join ekakeibo.categories c on c.id = page.category_id
+         order by page.date desc, page.seq desc`,
+        [...filter, cursor.date, cursor.seq],
+      )
+      return {
+        ...toPage<Transaction>(
+          rows.map(({ currency: of, amount, ...row }) => ({ ...row, money: { amount, currency: of } })),
+          sums.reduce((count, sum) => count + sum.count, 0),
+        ),
+        totals: sums.map((sum) => ({ amount: sum.net, currency: sum.currency })),
+        flows: sums.map((sum) => ({ currency: sum.currency, in: sum.in, out: sum.out })),
+      }
+    })
+    return c.json(page)
+  })
+
+  /** Checks what belongs together: the account is one's own, and so is the category. */
+  async function transactionValues(query: Query, me: string, body: Record<string, unknown>) {
+    const account = requireUuid(body.accountId)
+    const category = optionalUuid(body.categoryId)
+    const { rows } = await query<{ currency: string }>(
+      'select currency from ekakeibo.accounts where id = $2 and owner_id = $1',
+      [me, account],
+    )
+    if (!rows[0]) throw notFound()
+    await requireOwnCategory(query, me, category)
+    return [
+      account,
+      category,
+      requireDate(body.date),
+      requireDescription(body.description),
+      requireAmount(body.amount, rows[0].currency),
+    ]
+  }
+
+  app.post('/api/transactions', async (c) => {
+    const body = await readBody(c)
+    const id = await asPerson(c, async ({ personId, query }) => {
+      const values = await transactionValues(query, personId, body)
+      const { rows } = await query<{ id: string }>(
+        `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount)
+         values ($1, $2, $3, $4, $5, $6) returning id`,
+        [personId, ...values],
+      )
+      return rows[0]!.id
+    })
+    return c.json({ id }, 201)
+  })
+
+  app.patch('/api/transactions/:transaction', async (c) => {
+    const transaction = requireId(c, 'transaction')
+    const body = await readBody(c)
+    await asPerson(c, async ({ personId, query }) => {
+      const mine = await query('select 1 from ekakeibo.transactions where id = $2 and owner_id = $1', [
+        personId,
+        transaction,
+      ])
+      if (!mine.rowCount) throw notFound()
+      const { rowCount } = await query(
+        `update ekakeibo.transactions
+         set account_id = $3, category_id = $4, date = $5, description = $6, amount = $7
+         where id = $2 and owner_id = $1`,
+        [personId, transaction, ...(await transactionValues(query, personId, body))],
+      )
+      if (!rowCount) throw notFound()
+    })
+    return c.body(null, 204)
+  })
+
+  app.delete('/api/transactions/:transaction', (c) => {
+    const transaction = requireId(c, 'transaction')
+    return changeOne(c, 'delete from ekakeibo.transactions where id = $2 and owner_id = $1', (me) => [me, transaction])
+  })
+
+  // The one change that is also open to those the account is shared with.
+  app.put('/api/transactions/:transaction/category', async (c) => {
+    const transaction = requireId(c, 'transaction')
+    const category = optionalUuid((await readBody(c)).categoryId)
+    await asPerson(c, async ({ query }) => {
+      const { rows } = await query<{ done: boolean }>('select ekakeibo.set_transaction_category($1, $2) as done', [
+        transaction,
+        category,
+      ])
+      if (!rows[0]?.done) throw notFound()
+    })
+    return c.body(null, 204)
+  })
+
+  // --- Budgets ---
+
+  app.get('/api/budgets', async (c) => {
+    const search = readSearch(c)
+    const { ids } = readCategoryFilter(c)
+    const today = requireDate(c.req.query('today'))
+    const [month, year] = [budgetPeriod('monthly', today), budgetPeriod('yearly', today)]
+    const lines = await asPerson(c, async ({ personId, query }) => {
+      const { rows } = await query<Omit<BudgetLine, 'accrued' | 'budgetToDate' | 'remaining'>>(
+        `select b.id, c.id as "categoryId", c.item, c.category, c.kind, b.period, b.currency,
+           b.amount::text as budget,
+           (select coalesce(sum(t.amount), 0) from ekakeibo.transactions t
+              join ekakeibo.accounts a on a.id = t.account_id and a.currency = b.currency
+            where t.category_id = b.category_id and t.owner_id = $1
+              and t.date >= case b.period when 'monthly' then $4::date else $5::date end
+              and t.date < $6::date)::text as used
+         from ekakeibo.budgets b join ekakeibo.categories c on c.id = b.category_id
+         where b.owner_id = $1
+           and ($2 = '' or position(lower($2) in lower(c.item)) > 0)
+           and (cardinality($3::uuid[]) = 0 or c.id = any ($3::uuid[]))
+         order by lower(c.category), c.category, lower(c.item), b.currency, b.id`,
+        [personId, search, ids, month.from, year.from, month.to],
+      )
+      return rows.map((line): BudgetLine => ({
+        ...line,
+        ...budgetFigures(line, line.kind === 'spending' ? negate(line.used) : line.used, today),
+      }))
+    })
+    return c.json({ lines, totals: budgetTotals(lines) } satisfies BudgetList)
+  })
+
+  const PERIODS = ['monthly', 'yearly'] as const
+
+  app.post('/api/budgets', async (c) => {
+    const body = await readBody(c)
+    const category = requireUuid(body.categoryId)
+    const currency = requireCurrency(body.currency)
+    const amount = requireAmount(body.amount, currency, { negative: false })
+    const period = requireOneOf(body.period, PERIODS, 'invalid_period')
+    const id = await asPerson(c, async ({ personId, query }) => {
+      await requireOwnCategory(query, personId, category)
+      const { rows } = await query<{ id: string }>(
+        `insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period)
+         values ($1, $2, $3, $4, $5) on conflict (category_id, currency) do nothing returning id`,
+        [personId, category, currency, amount, period],
+      )
+      if (!rows[0]) throw new Refusal(409, 'budget_exists')
+      return rows[0].id
+    })
+    return c.json({ id }, 201)
+  })
+
+  app.patch('/api/budgets/:budget', async (c) => {
+    const budget = requireId(c, 'budget')
+    const body = await readBody(c)
+    await asPerson(c, async ({ personId, query }) => {
+      const { rows } = await query<{ currency: string }>(
+        'select currency from ekakeibo.budgets where id = $2 and owner_id = $1',
+        [personId, budget],
+      )
+      if (!rows[0]) throw notFound()
+      await query('update ekakeibo.budgets set amount = $3, period = $4 where id = $2 and owner_id = $1', [
+        personId,
+        budget,
+        requireAmount(body.amount, rows[0].currency, { negative: false }),
+        requireOneOf(body.period, PERIODS, 'invalid_period'),
+      ])
+    })
+    return c.body(null, 204)
+  })
+
+  app.delete('/api/budgets/:budget', (c) => {
+    const budget = requireId(c, 'budget')
+    return changeOne(c, 'delete from ekakeibo.budgets where id = $2 and owner_id = $1', (me) => [me, budget])
+  })
+
+  // --- Cash flow ---
+
+  app.get('/api/cash-flow', async (c) => {
+    const month = requireMonth(c.req.query('month'))
+    const search = readSearch(c)
+    const categories = readCategoryFilter(c)
+    const hideZero = c.req.query('hideZero') === 'true'
+    const flow = await asPerson(c, async ({ personId, query }): Promise<CashFlow> => {
+      const { rows } = await query<Omit<CashFlowLine, 'money'> & { amount: string; currency: string }>(
+        `with visible as materialized (
+           select a.id, a.currency from ekakeibo.accounts a where a.id in (${VISIBLE_ACCOUNTS})
+         ), moved as (
+           -- Without a category, the sign has to say whether it is income or spending.
+           select t.category_id, t.category_id is null and t.amount < 0 as is_out, v.currency, sum(t.amount) as amount
+           from ekakeibo.transactions t join visible v on v.id = t.account_id
+           where t.date >= $2::date and t.date < $3::date
+           group by 1, 2, 3
+         ), idle as (
+           -- Categories in which nothing happened, in each currency that they are used or planned in.
+           select t.category_id, v.currency from ekakeibo.transactions t join visible v on v.id = t.account_id
+           where not $4 and t.category_id is not null
+           union
+           select b.category_id, b.currency from ekakeibo.budgets b where not $4 and b.owner_id = $1
+           union
+           -- Never used so far: in the currency of the oldest account.
+           select c.id, a.currency from ekakeibo.categories c
+           cross join lateral (
+             select own.currency from ekakeibo.accounts own where own.owner_id = $1
+             order by own.created_at, own.id limit 1
+           ) a
+           where not $4 and c.owner_id = $1
+             and not exists (select from ekakeibo.transactions t where t.category_id = c.id)
+             and not exists (select from ekakeibo.budgets b where b.category_id = c.id)
+         ), lines as (
+           select * from moved where not $4 or amount <> 0
+           union all
+           select i.category_id, false, i.currency, 0 from idle i
+           where not exists (select from moved m where m.category_id = i.category_id and m.currency = i.currency)
+         )
+         select coalesce(l.category_id::text, case when l.is_out then 'none-out' else 'none-in' end)
+             || ' ' || l.currency as id,
+           l.category_id as "categoryId", coalesce(c.item, 'No category') as item,
+           coalesce(c.category, 'Uncategorized') as category,
+           coalesce(c.kind, case when l.is_out then 'spending' else 'income' end) as kind,
+           case when c.owner_id <> $1 then p.display_name end as "ownerName",
+           l.currency, l.amount::text
+         from lines l
+         left join ekakeibo.categories c on c.id = l.category_id
+         left join ekakeibo.people p on p.id = c.owner_id
+         where ($5 = '' or position(lower($5) in lower(coalesce(c.item, 'No category'))) > 0)
+           and ((cardinality($6::uuid[]) = 0 and not $7::boolean)
+             or l.category_id = any ($6::uuid[]) or ($7::boolean and l.category_id is null))
+         -- "kind" is the column selected above: income first, then spending.
+         order by kind, lower(coalesce(c.category, 'Uncategorized')), coalesce(c.category, 'Uncategorized'),
+           lower(c.item), c.owner_id <> $1, l.currency, 1`,
+        [personId, `${month}-01`, monthEnd(month), hideZero, search, categories.ids, categories.none],
+      )
+      const { rows: first } = await query<{ month: string | null }>(
+        `select to_char(min(date), 'YYYY-MM') as month from ekakeibo.transactions
+         where account_id = any (array(${VISIBLE_ACCOUNTS}))`,
+        [personId],
+      )
+      const lines = rows.map(({ amount, currency, ...line }) => ({ ...line, money: { amount, currency } }))
+      return { lines, totals: cashFlowTotals(lines), firstMonth: first[0]?.month ?? month }
+    })
+    return c.json(flow)
+  })
+
+  // --- Notes ---
+
+  app.get('/api/notes', async (c) => {
+    const search = readSearch(c)
+    const cursor = readCursor(c)
+    const page = await asPerson(c, async ({ personId, query }) => {
+      const matching = `
+        from ekakeibo.notes n
+        where (n.owner_id = $1 or n.account_id = any (array(${VISIBLE_ACCOUNTS})))
+          and ($2 = '' or position(lower($2) in lower(n.description)) > 0)`
+      const { rows: count } = await query<{ total: number }>(`select count(*)::int as total ${matching}`, [
+        personId,
+        search,
+      ])
+      const { rows } = await query<Note & { seq: string; amount: string; currency: string }>(
+        `with page as materialized (
+           select n.* ${matching} and ($3::date is null or (n.date, n.seq) < ($3::date, $4::bigint))
+           order by n.date desc, n.seq desc limit ${PAGE_SIZE + 1}
+         )
+         select page.id, page.seq::text, page.date::text, page.description, c.item, page.amount::text,
+           page.currency, a.name as "accountName",
+           case when page.author_id <> $1 then coalesce(p.display_name, 'Somebody who left') end as "authorName",
+           $1 in (page.owner_id, page.author_id) as "canDelete"
+         from page
+         left join ekakeibo.accounts a on a.id = page.account_id
+         left join ekakeibo.categories c on c.id = page.category_id
+         left join ekakeibo.people p on p.id = page.author_id
+         order by page.date desc, page.seq desc`,
+        [personId, search, cursor.date, cursor.seq],
+      )
+      return toPage<Note>(
+        rows.map(({ amount, currency, ...row }) => ({ ...row, money: { amount, currency } })),
+        count[0]!.total,
+      )
+    })
+    return c.json(page)
+  })
+
+  app.post('/api/notes', async (c) => {
+    const body = await readBody(c)
+    const account = optionalUuid(body.accountId)
+    const category = optionalUuid(body.categoryId)
+    const date = requireDate(body.date)
+    const description = requireDescription(body.description)
+    const currency = requireCurrency(body.currency)
+    const amount = requireAmount(body.amount, currency)
+    const id = await asPerson(c, async ({ personId, query }) => {
+      let owner = personId
+      if (account) {
+        const { rows } = await query<{ owner: string; currency: string }>(
+          `select owner_id as owner, currency from ekakeibo.accounts where id = $2 and id in (${VISIBLE_ACCOUNTS})`,
+          [personId, account],
+        )
+        if (!rows[0]) throw notFound()
+        if (rows[0].currency !== currency) throw new Refusal(400, 'invalid_currency')
+        owner = rows[0].owner
+      }
+      // On a shared account, the categories are those of its owner.
+      await requireOwnCategory(query, owner, category)
+      const { rows } = await query<{ id: string }>(
+        `insert into ekakeibo.notes (author_id, owner_id, account_id, category_id, date, description, amount, currency)
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+        [personId, owner, account, category, date, description, amount, currency],
+      )
+      return rows[0]!.id
+    })
+    return c.json({ id }, 201)
+  })
+
+  app.delete('/api/notes/:note', (c) => {
+    const note = requireId(c, 'note')
+    return changeOne(
+      c,
+      `delete from ekakeibo.notes where id = $2
+         and (owner_id = $1 or (author_id = $1 and account_id in (${VISIBLE_ACCOUNTS})))`,
+      (me) => [me, note],
+    )
+  })
+
+  // --- Favourites ---
+
+  const LISTS: readonly FavouriteList[] = ['budgets', 'cash-flow']
+
+  app.get('/api/favourites/:list', async (c) => {
+    const list = requireOneOf(c.req.param('list'), LISTS, 'invalid_list')
+    const favourites = await asPerson(c, async ({ personId, query }) => {
+      const { rows } = await query<Favourite>(
+        `select f.category_id as "categoryId", f.currency from ekakeibo.favourites f
+         where f.person_id = $1 and f.list = $2
+           -- One on a category that is no longer shared stays away until it is shared again.
+           and f.category_id in (select c.id from ekakeibo.categories c where c.owner_id in (${VISIBLE_OWNERS}))
+         order by f.position`,
+        [personId, list],
+      )
+      return rows
+    })
+    return c.json(favourites)
+  })
+
+  // The whole list at once, so that adding, removing and moving are one kind of change.
+  app.put('/api/favourites/:list', async (c) => {
+    const list = requireOneOf(c.req.param('list'), LISTS, 'invalid_list')
+    const { favourites } = await readBody(c)
+    if (!Array.isArray(favourites) || favourites.length > MOST_FAVOURITES) throw new Refusal(400, 'invalid_body')
+    const wanted = (favourites as unknown[]).map((favourite) => {
+      const { categoryId, currency } = (favourite ?? {}) as Record<string, unknown>
+      return { category: requireUuid(categoryId), currency: requireCurrency(currency) }
+    })
+    await asPerson(c, async ({ personId, query }) => {
+      await query('delete from ekakeibo.favourites where person_id = $1 and list = $2', [personId, list])
+      await query(
+        `insert into ekakeibo.favourites (person_id, list, category_id, currency, position)
+         select $1, $2, w.category_id, w.currency, min(w.position)::int
+         from unnest($3::uuid[], $4::text[]) with ordinality as w (category_id, currency, position)
+         join ekakeibo.categories c on c.id = w.category_id and c.owner_id in (${VISIBLE_OWNERS})
+         group by w.category_id, w.currency`,
+        [personId, list, wanted.map((one) => one.category), wanted.map((one) => one.currency)],
+      )
+    })
+    return c.body(null, 204)
+  })
+}

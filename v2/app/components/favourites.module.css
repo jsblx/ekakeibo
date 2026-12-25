@@ -1,0 +1,17 @@
+.filled {
+  fill: var(--color-olive);
+  stroke: var(--color-olive);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-3);
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+}

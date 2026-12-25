@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { subtract } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
 import type { BudgetLine, DataSource } from '../../app/data/types.ts'
 import Budgets from '../../app/routes/budgets.tsx'
@@ -20,16 +21,22 @@ afterEach(() => {
 async function showLine(kind: BudgetLine['kind'], used: string, budgetToDate: string) {
   const line: BudgetLine = {
     id: 'line',
+    categoryId: 'category',
     item: 'Sample item',
     category: 'Sample category',
     kind,
     period: 'monthly',
     currency: 'CAD',
+    budget: budgetToDate,
+    accrued: budgetToDate,
     used,
     budgetToDate,
+    remaining: subtract(budgetToDate, used),
   }
   const source = {
-    listBudgets: () => Promise.resolve({ lines: [line], categoryTotals: {}, totals: [] }),
+    listBudgets: () => Promise.resolve({ lines: [line], totals: [] }),
+    listCategories: () => Promise.resolve([]),
+    listFavourites: () => Promise.resolve([]),
   } as Partial<DataSource> as DataSource
   render(
     <QueryClientProvider client={new QueryClient()}>

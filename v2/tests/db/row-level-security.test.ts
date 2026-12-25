@@ -15,6 +15,8 @@ let stranger: Visitor
 let group: string
 let sharedAccount: string
 let privateAccount: string
+let category: string
+let project: string
 
 beforeAll(async () => {
   t = await createTestApp()
@@ -29,6 +31,29 @@ beforeAll(async () => {
   privateAccount = await owner.make('POST', 'accounts', { name: 'Private', currency: 'CAD' })
   await owner.make('PUT', `accounts/${sharedAccount}/shares/${group}/${shared.id}`)
   await owner.make('POST', `groups/${group}/invitations`, { email: 'someone@example.com' })
+
+  category = await owner.make('POST', 'categories', {
+    code: 'Outflow:Groceries',
+    item: 'Groceries',
+    category: 'Food',
+    kind: 'spending',
+  })
+  const record = { categoryId: category, date: '2030-06-10', description: 'Corner grocery', amount: '-12.50' }
+  for (const accountId of [sharedAccount, privateAccount]) {
+    await owner.make('POST', 'transactions', { ...record, accountId })
+    await owner.make('POST', 'notes', { ...record, accountId, currency: 'CAD' })
+  }
+  await owner.make('POST', 'notes', { ...record, currency: 'CAD' })
+  await owner.make('POST', 'budgets', { categoryId: category, currency: 'CAD', amount: '100', period: 'monthly' })
+  await owner.make('PUT', 'favourites/budgets', { favourites: [{ categoryId: category, currency: 'CAD' }] })
+  project = await owner.make('POST', 'projects', { name: 'House', currency: 'CAD', otherCurrency: 'PHP' })
+  await owner.make('POST', `projects/${project}/entries`, {
+    date: '2030-06-10',
+    description: 'Roof tiles',
+    amount: '10.00',
+    rate: '41.25',
+    rateDate: '2030-06-10',
+  })
 })
 afterAll(() => t?.drop())
 
@@ -45,7 +70,8 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
   }
 }
 
-const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares']
+const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'favourites', 'projects', 'project_entries']
+const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS]
 const INTERNAL = ['allowed_emails', 'sessions', 'sign_in_log', 'rate_limits']
 
 test('every table has row level security, and is known here', async () => {
@@ -76,6 +102,22 @@ describe('reading without any condition', () => {
 
   test.each(TABLES.filter((table) => table !== 'people'))('a stranger gets nothing from %s', async (table) => {
     expect((await run(stranger, `select * from ekakeibo.${table}`)).rows).toEqual([])
+  })
+
+  test.each(BOOKS)('the owner has something in %s, and a member without the share gets nothing', async (table) => {
+    expect((await run(owner, `select * from ekakeibo.${table}`)).rows).not.toEqual([])
+    expect((await run(member, `select * from ekakeibo.${table}`)).rows).toEqual([])
+  })
+
+  test('a member gets of the books what is on the shared account, and the names of the categories', async () => {
+    for (const table of ['transactions', 'notes']) {
+      const { rows } = await run(shared, `select account_id from ekakeibo.${table}`)
+      expect(rows, table).toEqual([{ account_id: sharedAccount }])
+    }
+    expect((await run(shared, 'select id from ekakeibo.categories')).rows).toEqual([{ id: category }])
+    for (const table of ['budgets', 'favourites', 'projects', 'project_entries']) {
+      expect((await run(shared, `select * from ekakeibo.${table}`)).rows, table).toEqual([])
+    }
   })
 
   test('a stranger sees only themself among the people', async () => {
@@ -114,6 +156,13 @@ describe('changing without any condition', () => {
       `update ekakeibo.groups set name = 'Taken'`,
       'delete from ekakeibo.groups',
       'delete from ekakeibo.invitations',
+      `update ekakeibo.categories set item = 'Taken'`,
+      `update ekakeibo.transactions set description = 'Taken'`,
+      'update ekakeibo.transactions set category_id = null',
+      'update ekakeibo.budgets set amount = 1',
+      `update ekakeibo.projects set name = 'Taken'`,
+      'update ekakeibo.project_entries set amount = 1',
+      ...BOOKS.map((table) => `delete from ekakeibo.${table}`),
     ]) {
       expect((await run(visitor, text)).rowCount, text).toBe(0)
     }
@@ -133,6 +182,39 @@ describe('changing without any condition', () => {
         `insert into ekakeibo.invitations (group_id, email, invited_by) values ($1, 'x@example.com', $2)`,
         [group, member.id],
       ],
+      [
+        `insert into ekakeibo.categories (owner_id, code, item, category, kind) values ($1, 'X', 'X', 'X', 'income')`,
+        [owner.id],
+      ],
+      [
+        `insert into ekakeibo.transactions (owner_id, account_id, date, description, amount)
+         values ($1, $2, '2030-01-01', 'X', 1)`,
+        [owner.id, sharedAccount],
+      ],
+      [
+        `insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, 'PHP', 1, 'monthly')`,
+        [owner.id, category],
+      ],
+      // In the name of the owner, and on an account that is not shared with this member.
+      ...[owner.id, member.id].map((author): [string, unknown[]] => [
+        `insert into ekakeibo.notes (author_id, owner_id, account_id, date, description, amount, currency)
+         values ($1, $2, $3, '2030-01-01', 'X', 1, 'CAD')`,
+        [author, owner.id, sharedAccount],
+      ]),
+      [
+        `insert into ekakeibo.favourites (person_id, list, category_id, currency, position) values ($1, 'budgets', $2, 'PHP', 1)`,
+        [owner.id, category],
+      ],
+      [
+        `insert into ekakeibo.favourites (person_id, list, category_id, currency, position) values ($1, 'budgets', $2, 'PHP', 1)`,
+        [member.id, category],
+      ],
+      [`insert into ekakeibo.projects (owner_id, name, currency, other_currency) values ($1, 'X', 'CAD', 'PHP')`, [owner.id]],
+      [
+        `insert into ekakeibo.project_entries (owner_id, project_id, date, description, amount, in_other, rate, rate_date)
+         values ($1, $2, '2030-01-01', 'X', 1, false, 1, '2030-01-01')`,
+        [owner.id, project],
+      ],
     ] as [string, unknown[]][]) {
       await expect(run(member, text, values), text).rejects.toThrow('row-level security')
     }
@@ -144,6 +226,38 @@ describe('changing without any condition', () => {
         [privateAccount, member.id, group, shared.id],
       ),
     ).rejects.toThrow('foreign key')
+    for (const [text, values] of [
+      [
+        `insert into ekakeibo.transactions (owner_id, account_id, date, description, amount)
+         values ($1, $2, '2030-01-01', 'X', 1)`,
+        [member.id, sharedAccount],
+      ],
+      [
+        `insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, 'PHP', 1, 'monthly')`,
+        [member.id, category],
+      ],
+      [
+        `insert into ekakeibo.project_entries (owner_id, project_id, date, description, amount, in_other, rate, rate_date)
+         values ($1, $2, '2030-01-01', 'X', 1, false, 1, '2030-01-01')`,
+        [member.id, project],
+      ],
+    ] as [string, unknown[]][]) {
+      await expect(run(member, text, values), text).rejects.toThrow('foreign key')
+    }
+  })
+
+  test('the function for the category works only on what the person sees, and only with a category of its owner', async () => {
+    const { rows: known } = await t.owner.query<{ id: string; account_id: string }>(
+      'select id, account_id from ekakeibo.transactions',
+    )
+    const idOn = (account: string) => known.find((row) => row.account_id === account)!.id
+    const set = async (visitor: Visitor | null, account: string, to: string | null) =>
+      (await run(visitor, 'select ekakeibo.set_transaction_category($1, $2) as done', [idOn(account), to])).rows[0]!.done
+    expect(await set(shared, sharedAccount, category)).toBe(true)
+    expect(await set(shared, sharedAccount, null)).toBe(true)
+    expect(await set(shared, sharedAccount, project)).toBe(false)
+    expect(await set(shared, privateAccount, null)).toBe(false)
+    for (const visitor of [member, stranger, null]) expect(await set(visitor, sharedAccount, null)).toBe(false)
   })
 
   test.each([
@@ -151,6 +265,11 @@ describe('changing without any condition', () => {
     `update ekakeibo.group_members set role = 'manager'`,
     'update ekakeibo.accounts set owner_id = ekakeibo.current_person()',
     `update ekakeibo.accounts set currency = 'USD'`,
+    'update ekakeibo.transactions set owner_id = ekakeibo.current_person()',
+    'update ekakeibo.categories set owner_id = ekakeibo.current_person()',
+    `update ekakeibo.notes set description = 'X'`,
+    `update ekakeibo.budgets set currency = 'USD'`,
+    `update ekakeibo.projects set currency = 'USD'`,
     `update ekakeibo.people set email = 'x@example.com'`,
     `insert into ekakeibo.allowed_emails (email) values ('x@example.com')`,
     'alter table ekakeibo.accounts disable row level security',

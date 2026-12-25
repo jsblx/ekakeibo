@@ -1,0 +1,33 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  list-style: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  font-size: 14px;
+}
+
+.active {
+  background-color: var(--color-olive);
+  border-color: var(--color-olive);
+  color: var(--color-surface);
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--color-text-muted);
+}
+
+.stale {
+  opacity: 0.6;
+}

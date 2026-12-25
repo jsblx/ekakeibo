@@ -1,7 +1,9 @@
+import { budgetFigures } from '../budget-figures.ts'
 import { isDate, today as todayHere } from '../dates.ts'
-import { addAmounts, CURRENCIES, decimalsOf, fromMinorUnits, isAmount, negate, totalsByCurrency } from '../money.ts'
-import type { BudgetLine, BudgetTotal, CashFlowLine, DataSource, Item, Page } from '../types.ts'
-import { ACCOUNTS, makeRecords, RULES } from './records.ts'
+import { addAmounts, CURRENCIES, decimalsOf, fromMinorUnits, isAmount, negate, signOf, totalsByCurrency } from '../money.ts'
+import { budgetTotals, cashFlowTotals } from '../totals.ts'
+import type { BudgetLine, CashFlowLine, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
+import { ACCOUNTS, makeRecords, OPENING, RULES } from './records.ts'
 
 export const PAGE_SIZE = 100
 
@@ -31,24 +33,22 @@ function pageOf<T extends Dated>(sorted: T[], cursor?: string): Page<T> {
 const byCategory = <T extends Item>(a: T & { id: string }, b: T & { id: string }) =>
   a.category.localeCompare(b.category) || a.item.localeCompare(b.item) || a.id.localeCompare(b.id)
 
-function groupByCategory<T extends Item>(lines: T[]): [string, T[]][] {
-  const groups = new Map<string, T[]>()
-  for (const line of lines) groups.set(line.category, [...(groups.get(line.category) ?? []), line])
-  return [...groups]
-}
+/** Income first. */
+const byKind = (a: { kind: Kind }, b: { kind: Kind }) => a.kind.localeCompare(b.kind)
 
-function budgetTotals(lines: BudgetLine[]): BudgetTotal[] {
-  const totals = new Map<string, BudgetTotal>()
-  for (const { kind, currency, used, budgetToDate } of lines) {
-    const key = `${kind} ${currency}`
-    const sum = totals.get(key) ?? { kind, currency, used: '0', budgetToDate: '0' }
-    totals.set(key, {
-      ...sum,
-      used: addAmounts(sum.used, used),
-      budgetToDate: addAmounts(sum.budgetToDate, budgetToDate),
+/** Without a filter, everything is chosen. */
+const chosen = (ids: string[] | undefined, id: string | null) => !ids?.length || ids.includes(id ?? 'none')
+
+function withBalances(newestFirst: Omit<Transaction, 'balance'>[]): Transaction[] {
+  const balances = new Map(ACCOUNTS.map(({ id }) => [id, fromMinorUnits(OPENING[id] ?? 0n, 2)]))
+  return newestFirst
+    .toReversed()
+    .map((transaction) => {
+      const balance = addAmounts(balances.get(transaction.accountId)!, transaction.money.amount)
+      balances.set(transaction.accountId, balance)
+      return { ...transaction, balance }
     })
-  }
-  return [...totals.values()].sort((a, b) => a.kind.localeCompare(b.kind) * -1 || a.currency.localeCompare(b.currency))
+    .reverse()
 }
 
 /**
@@ -57,20 +57,27 @@ function budgetTotals(lines: BudgetLine[]): BudgetTotal[] {
  */
 export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const records = makeRecords(today)
-  const transactions = records.transactions.sort(newestFirst)
+  const transactions = withBalances(records.transactions.sort(newestFirst))
   let notes = records.notes.sort(newestFirst)
   let noteNumber = notes.length
   const currencyOf = new Map(ACCOUNTS.map((account) => [account.id, account.currency]))
-  const items = [...new Map(RULES.map(({ item, category }) => [item, { item, category }])).values()].sort(
-    (a, b) => a.category.localeCompare(b.category) || a.item.localeCompare(b.item),
-  )
+  // The name of the item is also its id here.
+  const categories = [
+    ...new Map(
+      RULES.map(({ item, category, kind }): [string, Category] => [
+        item,
+        { id: item, ownerId: 'me', isMine: true, code: `${kind === 'income' ? 'Inflow' : 'Outflow'}:${item}`, item, category, kind },
+      ]),
+    ).values(),
+  ].sort((a, b) => a.category.localeCompare(b.category) || a.item.localeCompare(b.item))
+  const favourites = new Map<string, Favourite[]>()
 
   /** The sum for each item and currency, of the transactions in the months that start with `period`. */
   function sumsFor(period: string) {
     const sums = new Map<string, string>()
-    for (const { date, item, category, money } of transactions) {
+    for (const { date, item, money } of transactions) {
       if (!date.startsWith(period)) continue
-      const key = `${money.currency}:${category}:${item}`
+      const key = `${money.currency}:${item}`
       sums.set(key, addAmounts(sums.get(key) ?? '0.00', money.amount))
     }
     return sums
@@ -78,61 +85,67 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
 
   return {
     savesNotes: true,
+    savesBooks: false,
 
     listAccounts: () => Promise.resolve(ACCOUNTS),
 
-    listItems: () => Promise.resolve(items),
+    listCategories: () => Promise.resolve(categories),
 
-    listBudgets({ search }) {
-      const thisMonth = sumsFor(today.slice(0, 7))
-      const thisYear = sumsFor(today.slice(0, 4))
-      const monthNumber = BigInt(today.slice(5, 7))
-      const lines = RULES.flatMap(({ accountId, item, category, kind, budget }): BudgetLine[] => {
-        if (!budget || !matches(item, search)) return []
+    listBudgets({ search, categoryIds }) {
+      const sums = { monthly: sumsFor(today.slice(0, 7)), yearly: sumsFor(today.slice(0, 4)) }
+      const lines = RULES.flatMap(({ accountId, item, category, kind, budget: plan }): BudgetLine[] => {
+        if (!plan || !matches(item, search) || !chosen(categoryIds, item)) return []
         const currency = currencyOf.get(accountId)!
-        const id = `${currency}:${category}:${item}`
-        const sum = (budget.period === 'monthly' ? thisMonth : thisYear).get(id) ?? '0.00'
-        const cents = budget.period === 'monthly' ? budget.cents : (budget.cents * monthNumber) / 12n
-        const used = kind === 'spending' ? negate(sum) : sum
-        return [{ id, item, category, kind, currency, period: budget.period, budgetToDate: fromMinorUnits(cents, 2), used }]
+        const sum = sums[plan.period].get(`${currency}:${item}`) ?? '0.00'
+        const budget = { budget: fromMinorUnits(plan.cents, 2), period: plan.period, currency }
+        return [
+          {
+            id: `${currency}:${category}:${item}`,
+            categoryId: item,
+            item,
+            category,
+            kind,
+            ...budget,
+            ...budgetFigures(budget, kind === 'spending' ? negate(sum) : sum, today),
+          },
+        ]
       }).sort(byCategory)
-      const categoryTotals = Object.fromEntries(
-        groupByCategory(lines).map(([category, group]) => [category, budgetTotals(group)]),
-      )
-      return Promise.resolve({ lines, categoryTotals, totals: budgetTotals(lines) })
+      return Promise.resolve({ lines, totals: budgetTotals(lines) })
     },
 
-    getCashFlow({ month, search }) {
+    getCashFlow({ month, search, categoryIds, hideZero }) {
       const sums = sumsFor(month)
       const lines = RULES.flatMap(({ accountId, item, category, kind }): CashFlowLine[] => {
         const currency = currencyOf.get(accountId)!
+        const amount = sums.get(`${currency}:${item}`) ?? '0.00'
+        if (!matches(item, search) || !chosen(categoryIds, item) || (hideZero && signOf(amount) === 0)) return []
         const id = `${currency}:${category}:${item}`
-        const amount = sums.get(id)
-        // Without a transaction there is no currency to show a zero in, so the line is left out.
-        if (amount === undefined || !matches(item, search)) return []
-        return [{ id, item, category, kind, money: { amount, currency } }]
-      }).sort(byCategory)
-      const categoryTotals = Object.fromEntries(
-        groupByCategory(lines).map(([category, group]) => [category, totalsByCurrency(group.map((line) => line.money))]),
-      )
-      const totals = totalsByCurrency(lines.map((line) => line.money)).map(({ currency, amount: net }) => {
-        const sumOf = (kind: CashFlowLine['kind']) =>
-          addAmounts(
-            '0.00',
-            ...lines.filter((l) => l.kind === kind && l.money.currency === currency).map((l) => l.money.amount),
-          )
-        return { currency, income: sumOf('income'), spending: sumOf('spending'), net }
-      })
+        return [{ id, categoryId: item, item, category, ownerName: null, kind, money: { amount, currency } }]
+      }).sort((a, b) => byKind(a, b) || byCategory(a, b))
       const firstMonth = (transactions.at(-1)?.date ?? today).slice(0, 7)
-      return Promise.resolve({ lines, categoryTotals, totals, firstMonth })
+      return Promise.resolve({ lines, totals: cashFlowTotals(lines), firstMonth })
     },
 
-    listTransactions({ search, accountId, item, cursor }) {
+    listTransactions({ search, accountIds, categoryIds, currency, cursor }) {
       const found = transactions.filter(
-        (t) => matches(t.description, search) && (!accountId || t.accountId === accountId) && (!item || t.item === item),
+        (t) =>
+          matches(t.description, search) &&
+          (!accountIds?.length || accountIds.includes(t.accountId)) &&
+          chosen(categoryIds, t.categoryId) &&
+          (!currency || t.money.currency === currency),
       )
       const totals = totalsByCurrency(found.map((t) => t.money))
-      return Promise.resolve({ ...pageOf(found, cursor), totals })
+      const flows = totals.map((total) => {
+        const sumOf = (sign: number) =>
+          addAmounts(
+            '0.00',
+            ...found
+              .filter((t) => t.money.currency === total.currency && signOf(t.money.amount) === sign)
+              .map((t) => t.money.amount),
+          )
+        return { currency: total.currency, in: sumOf(1), out: sumOf(-1) }
+      })
+      return Promise.resolve({ ...pageOf(found, cursor), totals, flows })
     },
 
     listNotes({ search, cursor }) {
@@ -145,26 +158,33 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     },
 
     // Checked here as a server has to check it, whatever the form allowed.
-    addNote({ date, description, item, money: { amount, currency } }) {
+    addNote({ date, description, categoryId, money: { amount, currency } }) {
       const text = description.trim()
       const problem =
         (!isDate(date) && 'Choose a date.') ||
         (!text && 'Write a description.') ||
         (text.length > 200 && 'Use at most 200 characters for the description.') ||
-        (!items.some((known) => known.item === item) && 'Choose a category.') ||
+        (categoryId !== null && !categories.some((known) => known.id === categoryId) && 'Choose a category.') ||
         (!CURRENCIES.includes(currency) && 'Choose a currency.') ||
         ((!isAmount(amount) || (amount.split('.')[1]?.length ?? 0) > decimalsOf(currency)) &&
           'Write the amount as a number, like 12.50.')
       if (problem) return Promise.reject(new Error(problem))
       const id = `n${String(noteNumber++).padStart(6, '0')}`
-      const note = { id, date, description: text, item, money: { amount, currency } }
-      notes = [...notes, note].sort(newestFirst)
-      return Promise.resolve(note)
+      const about = { item: categoryId, accountName: null, authorName: null, canDelete: true }
+      notes = [...notes, { id, date, description: text, money: { amount, currency }, ...about }].sort(newestFirst)
+      return Promise.resolve({ id })
     },
 
     deleteNote(id) {
       if (!notes.some((note) => note.id === id)) return Promise.reject(new Error('This note no longer exists.'))
       notes = notes.filter((note) => note.id !== id)
+      return Promise.resolve()
+    },
+
+    listFavourites: (list) => Promise.resolve(favourites.get(list) ?? []),
+
+    saveFavourites(list, order) {
+      favourites.set(list, order)
       return Promise.resolve()
     },
   }

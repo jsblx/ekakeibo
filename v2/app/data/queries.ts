@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
-import type { DataSource, NewNote, TransactionFilter } from './types.ts'
+import type { DataSource, Favourite, FavouriteList, LineFilter, NewNote, TransactionFilter } from './types.ts'
 
 /** The hooks that the pages use for every read and save. */
 
@@ -18,28 +18,51 @@ function useSource(): DataSource {
 const read = { networkMode: 'always', placeholderData: keepPreviousData } as const
 
 export const useSavesNotes = () => useSource().savesNotes
+export const useSavesBooks = () => useSource().savesBooks
 
 export function useAccounts() {
   const source = useSource()
   return useQuery({ ...read, queryKey: ['data', 'accounts'], queryFn: () => source.listAccounts() })
 }
 
-export function useItems() {
+export function useCategories() {
   const source = useSource()
-  return useQuery({ ...read, queryKey: ['data', 'items'], queryFn: () => source.listItems() })
+  return useQuery({ ...read, queryKey: ['data', 'categories'], queryFn: () => source.listCategories() })
 }
 
-export function useBudgets(search: string) {
+export function useBudgets(filter: LineFilter) {
   const source = useSource()
-  return useQuery({ ...read, queryKey: ['data', 'budgets', search], queryFn: () => source.listBudgets({ search }) })
+  return useQuery({ ...read, queryKey: ['data', 'budgets', filter], queryFn: () => source.listBudgets(filter) })
 }
 
-export function useCashFlow(month: string, search: string) {
+export function useCashFlow(filter: LineFilter & { month: string; hideZero: boolean }) {
   const source = useSource()
-  return useQuery({
-    ...read,
-    queryKey: ['data', 'cash-flow', month, search],
-    queryFn: () => source.getCashFlow({ month, search }),
+  return useQuery({ ...read, queryKey: ['data', 'cash-flow', filter], queryFn: () => source.getCashFlow(filter) })
+}
+
+export function useFavourites(list: FavouriteList) {
+  const source = useSource()
+  return useQuery({ ...read, queryKey: ['data', 'favourites', list], queryFn: () => source.listFavourites(list) })
+}
+
+/** Shows the new order at once and goes back to what is saved if saving fails. */
+export function useSaveFavourites(list: FavouriteList) {
+  const source = useSource()
+  const client = useQueryClient()
+  const queryKey = ['data', 'favourites', list]
+  const mutationKey = ['save-favourites', list]
+  return useMutation({
+    networkMode: 'always',
+    mutationKey,
+    // One after another, so that the last order is also the last one saved.
+    scope: { id: mutationKey.join(' ') },
+    mutationFn: (favourites: Favourite[]) => source.saveFavourites(list, favourites),
+    onMutate: async (favourites) => {
+      await client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, favourites)
+    },
+    // Not while another order still waits to be saved: the old one would come back for a moment.
+    onSettled: () => (client.isMutating({ mutationKey }) === 1 ? client.invalidateQueries({ queryKey }) : undefined),
   })
 }
 

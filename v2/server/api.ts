@@ -1,13 +1,23 @@
 import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { CURRENCIES } from '../app/data/money.ts'
 import type { AccountDetails, Group, Invitation, SessionInfo } from '../app/data/sharing-types.ts'
+import { addBookRoutes } from './books.ts'
 import { hashToken, type PersonScope } from './database.ts'
-import { normalizeEmail, readBody, requireId, requireName } from './input.ts'
+import { normalizeEmail, readBody, requireAmount, requireCurrency, requireId, requireName } from './input.ts'
+import { addProjectRoutes } from './projects.ts'
+import { addReportRoutes } from './reports.ts'
 import { addressKey, addressOf, countHit, isSameOrigin, notFound, Refusal } from './request.ts'
 import { clearSessionCookie, sessionToken, type SignInContext } from './sign-in.ts'
 
 const REQUESTS_PER_MINUTE = 600
+
+/** What the routes behind sign-in are made with. */
+export interface PersonRoutes {
+  /** Refuses everybody without a session, and runs the rest as the person of the session. */
+  asPerson: <T>(c: Context, work: (scope: PersonScope) => Promise<T>) => Promise<T>
+  /** For a change of one record: none changed means that it is not there for this person. */
+  changeOne: (c: Context, text: string, values: (personId: string) => unknown[]) => Promise<Response>
+}
 
 /**
  * The routes behind sign-in. Every query names the person it is for, as if there were no row level
@@ -24,7 +34,6 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
     await next()
   })
 
-  /** Refuses everybody without a session, and runs the rest as the person of the session. */
   async function asPerson<T>(c: Context, work: (scope: PersonScope) => Promise<T>): Promise<T> {
     const token = sessionToken(c)
     const done = token ? await database.asPerson(token, work) : null
@@ -32,7 +41,6 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
     return done.result
   }
 
-  /** For a change of one record: none changed means that it is not there for this person. */
   async function changeOne(c: Context, text: string, values: (personId: string) => unknown[]) {
     await asPerson(c, async ({ personId, query }) => {
       const { rowCount } = await query(text, values(personId))
@@ -194,7 +202,10 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   app.get('/api/accounts', async (c) => {
     const accounts = await asPerson(c, async ({ personId, query }) => {
       const { rows } = await query<AccountDetails>(
-        `select a.id, a.name, a.currency, a.owner_id = $1 as "isMine", p.display_name as "ownerName",
+        `select a.id, a.name, a.currency, a.owner_id as "ownerId", a.owner_id = $1 as "isMine",
+           p.display_name as "ownerName", a.opening_balance::text as "openingBalance",
+           (a.opening_balance + coalesce((select sum(t.amount) from ekakeibo.transactions t
+              where t.account_id = a.id), 0))::text as balance,
            (select coalesce(json_agg(json_build_object('groupId', s.group_id, 'personId', s.person_id)
                 order by s.group_id, s.person_id), '[]')
             from ekakeibo.account_shares s where s.account_id = a.id and s.owner_id = $1) as shares
@@ -212,12 +223,13 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   app.post('/api/accounts', async (c) => {
     const body = await readBody(c)
     const name = requireName(body.name)
-    const currency = CURRENCIES.find((known) => known === body.currency)
-    if (!currency) throw new Refusal(400, 'invalid_currency')
+    const currency = requireCurrency(body.currency)
+    const openingBalance = requireAmount(body.openingBalance ?? '0', currency)
     const id = await asPerson(c, async ({ personId, query }) => {
       const { rows } = await query<{ id: string }>(
-        'insert into ekakeibo.accounts (owner_id, name, currency) values ($1, $2, $3) returning id',
-        [personId, name, currency],
+        `insert into ekakeibo.accounts (owner_id, name, currency, opening_balance)
+         values ($1, $2, $3, $4) returning id`,
+        [personId, name, currency, openingBalance],
       )
       return rows[0]!.id
     })
@@ -226,12 +238,23 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
 
   app.patch('/api/accounts/:account', async (c) => {
     const account = requireId(c, 'account')
-    const name = requireName((await readBody(c)).name)
-    return changeOne(c, 'update ekakeibo.accounts set name = $3 where id = $2 and owner_id = $1', (me) => [
-      me,
-      account,
-      name,
-    ])
+    const body = await readBody(c)
+    const name = requireName(body.name)
+    await asPerson(c, async ({ personId, query }) => {
+      const { rows } = await query<{ currency: string }>(
+        'select currency from ekakeibo.accounts where id = $2 and owner_id = $1',
+        [personId, account],
+      )
+      if (!rows[0]) throw notFound()
+      const openingBalance =
+        body.openingBalance === undefined ? null : requireAmount(body.openingBalance, rows[0].currency)
+      await query(
+        `update ekakeibo.accounts set name = $3, opening_balance = coalesce($4, opening_balance)
+         where id = $2 and owner_id = $1`,
+        [personId, account, name, openingBalance],
+      )
+    })
+    return c.body(null, 204)
   })
 
   app.delete('/api/accounts/:account', (c) => {
@@ -274,4 +297,9 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
     })
     return c.body(null, 204)
   })
+
+  const routes: PersonRoutes = { asPerson, changeOne }
+  addBookRoutes(app, routes)
+  addReportRoutes(app, routes)
+  addProjectRoutes(app, routes)
 }

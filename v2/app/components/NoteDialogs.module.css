@@ -19,3 +19,12 @@
   justify-content: flex-end;
   gap: var(--space-3);
 }
+
+.first {
+  margin-right: auto;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+}

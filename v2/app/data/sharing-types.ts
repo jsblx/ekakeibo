@@ -43,8 +43,11 @@ export interface Share {
 }
 
 export interface AccountDetails extends Account {
-  isMine: boolean
   ownerName: string
+  /** What was on it before the first transaction. */
+  openingBalance: string
+  /** After all transactions. */
+  balance: string
   /** Only for an account of one's own. */
   shares: Share[]
 }

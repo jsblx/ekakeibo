@@ -1,22 +1,29 @@
 import { useState, type FormEvent } from 'react'
 import { formatDay, today } from '../data/dates.ts'
-import { CURRENCIES, decimalsOf, formatMoney, isAmount, negate } from '../data/money.ts'
-import { useAddNote, useDeleteNote, useItems } from '../data/queries.ts'
+import { CURRENCIES, formatMoney, negate, readAmount } from '../data/money.ts'
+import { useAccounts, useAddNote, useDeleteNote, useSavesBooks } from '../data/queries.ts'
 import type { Note } from '../data/types.ts'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
+import { CategoryField } from './Fields.tsx'
 import styles from './NoteDialogs.module.css'
 
 export function AddNoteDialog({ onClose }: { onClose: () => void }) {
-  const items = useItems()
+  const accounts = useAccounts()
+  const savesBooks = useSavesBooks()
   const add = useAddNote()
   const [date, setDate] = useState(() => today())
   const [description, setDescription] = useState('')
   const [direction, setDirection] = useState<'out' | 'in'>('out')
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState(CURRENCIES[0]!)
-  const [item, setItem] = useState('')
+  const [chosenCurrency, setCurrency] = useState(CURRENCIES[0]!)
+  const [accountId, setAccountId] = useState('')
+  const [categoryId, setCategoryId] = useState('')
   const [amountProblem, setAmountProblem] = useState('')
+
+  // A note on an account is in the currency of the account, with the categories of its owner.
+  const account = accounts.data?.find(({ id }) => id === accountId)
+  const currency = account?.currency ?? chosenCurrency
 
   const close = () => {
     if (!add.isPending) onClose()
@@ -24,16 +31,20 @@ export function AddNoteDialog({ onClose }: { onClose: () => void }) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    // Phones in some languages type a comma for the decimal point.
-    const typed = amount.trim().replace(',', '.')
-    const decimals = decimalsOf(currency)
-    if (!isAmount(typed) || typed.startsWith('-') || (typed.split('.')[1]?.length ?? 0) > decimals) {
+    const typed = readAmount(amount, currency)
+    if (typed === null) {
       setAmountProblem('Write the amount as a number, like 12.50.')
       return
     }
     setAmountProblem('')
     add.mutate(
-      { date, description, item, money: { amount: direction === 'out' ? negate(typed) : typed, currency } },
+      {
+        date,
+        description,
+        categoryId: categoryId || null,
+        accountId: account?.id ?? null,
+        money: { amount: direction === 'out' ? negate(typed) : typed, currency },
+      },
       { onSuccess: onClose },
     )
   }
@@ -57,6 +68,27 @@ export function AddNoteDialog({ onClose }: { onClose: () => void }) {
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
+        {savesBooks && (
+          <label className={controls.field}>
+            On an account (then everybody sees the note who sees the account)
+            <select
+              className={controls.input}
+              value={accountId}
+              onChange={(e) => {
+                setAccountId(e.target.value)
+                // Another account can have other categories.
+                setCategoryId('')
+              }}
+            >
+              <option value="">None, only for me</option>
+              {accounts.data?.map(({ id, name, currency: of }) => (
+                <option key={id} value={id}>
+                  {name} ({of})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className={controls.field}>
           Direction
           <select
@@ -87,6 +119,7 @@ export function AddNoteDialog({ onClose }: { onClose: () => void }) {
             <select
               className={controls.input}
               value={currency}
+              disabled={account !== undefined}
               onChange={(e) => {
                 setCurrency(e.target.value)
                 setAmountProblem('')
@@ -98,17 +131,7 @@ export function AddNoteDialog({ onClose }: { onClose: () => void }) {
             </select>
           </label>
         </div>
-        <label className={controls.field}>
-          Category
-          <select className={controls.input} required value={item} onChange={(e) => setItem(e.target.value)}>
-            <option value="">Choose…</option>
-            {items.data?.map((known) => (
-              <option key={known.item} value={known.item}>
-                {known.category}: {known.item}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CategoryField ownerId={account?.ownerId} value={categoryId} onChange={setCategoryId} />
         {problem && (
           <p className={controls.error} role="alert">
             {problem}

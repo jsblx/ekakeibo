@@ -25,6 +25,16 @@ export function LoadState({ failed, onRetry }: { failed: boolean; onRetry: () =>
   )
 }
 
+/** Says why a change on the page itself was not saved. */
+export function Problem({ error }: { error: Error | null }) {
+  if (!error) return null
+  return (
+    <p className={`${controls.error} ${styles.problem}`} role="alert">
+      {error.message}
+    </p>
+  )
+}
+
 /** Cards with sums, one for each group and currency. */
 export function Summary({ cards }: { cards: { key: string; figures: [label: string, value: string][] }[] }) {
   return (

@@ -1,81 +1,17 @@
-import path from 'node:path'
-import { serve } from '@hono/node-server'
-import { expect, test, type Browser, type Page } from '@playwright/test'
-import type { AddressInfo } from 'node:net'
-import { localSignIn } from '../../local/sign-in.ts'
-import { allowLocalPeople, asServerRole, prepareDatabase } from '../../scripts/prepare-database.ts'
-import { createApp } from '../../server/app.ts'
-import { createDatabase, createPool } from '../../server/database.ts'
-import { createThrowawayDatabase } from '../db/throwaway-database.ts'
+import { expect, test } from '@playwright/test'
+import { anotherPage, expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
 
-// The built app, the server and a real database together. Needs PostgreSQL, like "pnpm test:db".
-
+let app: RunningApp | undefined
 let origin: string
-let stop: (() => Promise<void>) | undefined
 
 test.beforeEach(async () => {
-  const { pool: owner, url, drop } = await createThrowawayDatabase()
-  await prepareDatabase(owner)
-  await allowLocalPeople(owner)
-  const pool = createPool(asServerRole(url))
-  const database = createDatabase(pool)
-  const app = createApp({
-    checkDatabase: database.check,
-    database,
-    signInMethod: localSignIn(),
-    clientDir: path.resolve(import.meta.dirname, '../../build/client'),
-  })
-  const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
-    const started = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, (info: AddressInfo) => {
-      origin = `http://localhost:${info.port}`
-      resolve(started)
-    })
-  })
-  stop = async () => {
-    if ('closeAllConnections' in server) server.closeAllConnections()
-    server.close()
-    await pool.end()
-    await drop()
-  }
+  app = await startApp()
+  origin = app.origin
 })
 test.afterEach(async () => {
-  await stop?.()
-  stop = undefined
+  await app?.stop()
+  app = undefined
 })
-
-async function signIn(page: Page, email: string) {
-  await page.goto(`${origin}/`)
-  await page.getByRole('link', { name: 'Sign in' }).click()
-  await page.getByLabel('Email address').fill(email)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Budgets' })).toBeVisible()
-}
-
-/** Another person on a device of the same kind. */
-async function anotherPage(browser: Browser) {
-  const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = test.info().project.use
-  return (await browser.newContext({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor })).newPage()
-}
-
-async function screenshot(page: Page, name: string) {
-  const info = test.info()
-  const file = info.outputPath(`${info.project.name}-${name}.png`)
-  await page.screenshot({ path: file, fullPage: true })
-  await info.attach(`${info.project.name} ${name}`, { path: file, contentType: 'image/png' })
-}
-
-async function expectGoodLayout(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-  const small = await page
-    .locator('main, dialog')
-    .locator('button, a, select, input:not([type=checkbox]), label:has(input[type=checkbox])')
-    .evaluateAll((elements) =>
-      elements
-        .filter((element) => element.getBoundingClientRect().height < 44)
-        .map((element) => element.outerHTML.slice(0, 120)),
-    )
-  expect(small).toEqual([])
-}
 
 test('a new person signs in to an empty app, and out again', async ({ page }) => {
   const problems: string[] = []
@@ -88,7 +24,7 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
   await expectGoodLayout(page)
   await screenshot(page, 'sign-in')
 
-  await signIn(page, 'alex@example.com')
+  await signIn(page, origin, 'alex@example.com')
   for (const [name, text] of [
     ['Budgets', 'No budgets yet.'],
     ['Cash Flow', 'Nothing this month.'],
@@ -100,7 +36,7 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
     await expectGoodLayout(page)
   }
   await expect(page.getByText('sample data')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add note' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible()
   await screenshot(page, 'empty')
 
   // Neither the session nor anything else can be read by scripts or stays on the device.
@@ -117,7 +53,7 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
 })
 
 test('two people form a group and share one of two accounts', async ({ page, browser }) => {
-  await signIn(page, 'alex@example.com')
+  await signIn(page, origin, 'alex@example.com')
   await page.getByRole('link', { name: /Accounts and sharing/ }).click()
   await expect(page.getByText('No accounts yet.')).toBeVisible()
 
@@ -142,7 +78,7 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await expect(page.getByText('Invited, not accepted yet')).toBeVisible()
 
   const other = await anotherPage(browser)
-  await signIn(other, 'sam@example.com')
+  await signIn(other, origin, 'sam@example.com')
   await other.getByRole('link', { name: /Accounts and sharing/ }).click()
   await other.getByRole('button', { name: 'Accept Household' }).click()
   await expect(other.getByRole('group', { name: 'Household' })).toContainText('alex@example.com')
@@ -166,19 +102,21 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await expect(accounts).toContainText('Everyday chequing')
   await expect(accounts).toContainText('Belongs to alex')
   await expect(other.getByText('Private savings')).toHaveCount(0)
-  await expect(accounts.getByRole('button', { name: /Delete|Rename|Share/ })).toHaveCount(0)
+  await expect(accounts.getByRole('button', { name: /Delete|Edit|Share/ })).toHaveCount(0)
   await other.getByRole('link', { name: 'Transactions' }).click()
-  await expect(other.getByLabel('Account').locator('option')).toHaveText(['All accounts', 'Everyday chequing (CAD)'])
+  await other.getByRole('button', { name: 'Account: All accounts' }).click()
+  await expect(other.getByRole('checkbox')).toHaveCount(1)
+  await expect(other.getByRole('checkbox', { name: 'Everyday chequing (CAD)' })).toBeVisible()
   await other.context().close()
 })
 
 test('a session that ended elsewhere sends the person to sign in', async ({ page, browser }) => {
-  await signIn(page, 'alex@example.com')
+  await signIn(page, origin, 'alex@example.com')
   await page.getByRole('link', { name: /Accounts and sharing/ }).click()
   await expect(page.getByText('No accounts yet.')).toBeVisible()
 
   const other = await anotherPage(browser)
-  await signIn(other, 'alex@example.com')
+  await signIn(other, origin, 'alex@example.com')
   await other.getByRole('link', { name: /Accounts and sharing/ }).click()
   await other.getByRole('button', { name: 'Sign out on all devices' }).click()
   await expect(other.getByRole('link', { name: 'Sign in' })).toBeVisible()

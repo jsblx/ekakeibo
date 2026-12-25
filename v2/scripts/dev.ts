@@ -55,6 +55,7 @@ try {
     } finally {
       await pool.end()
     }
+    console.log('To fill the database with made-up data: pnpm db:seed')
     console.log(`On a new database, these made-up people may sign in: ${LOCAL_PEOPLE.join(', ')}`)
   } else {
     console.log('Starting without a database: the app shows made-up sample data.')

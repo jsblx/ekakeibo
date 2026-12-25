@@ -38,17 +38,17 @@ export function Layout({ children }: { children: ReactNode }) {
   )
 }
 
+// Fixed while building ("--mode sample"), so the normal build has no sample data in it.
+const isSample = import.meta.env.MODE === 'sample'
+
 function Shell({ children }: { children?: ReactNode }) {
   return (
     <div className={styles.shell}>
-      <Nav />
+      <Nav basic={isSample} />
       <main className={styles.content}>{children}</main>
     </div>
   )
 }
-
-// Fixed while building ("--mode sample"), so the normal build has no sample data in it.
-const isSample = import.meta.env.MODE === 'sample'
 
 export default function App() {
   const [queryClient] = useState(() => new QueryClient())

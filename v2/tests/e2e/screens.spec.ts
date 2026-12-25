@@ -15,7 +15,8 @@ async function expectNoSidewaysScroll(page: Page) {
 async function expectTouchTargets(page: Page) {
   const small = await page
     .locator('main')
-    .locator('button, input, select, a')
+    // A box is ticked by its whole label.
+    .locator('button, input:not([type=checkbox]), label:has(input[type=checkbox]), select, a')
     .evaluateAll((elements) =>
       elements
         .filter((element) => element.getBoundingClientRect().height < 44)
@@ -82,7 +83,7 @@ for (const [name, url, table, title] of [
     const titleIndex = (await list.getByRole('columnheader').allInnerTexts()).findIndex((text) => text.trim() === title)
     expect(titleIndex).toBeGreaterThanOrEqual(0)
 
-    for (const width of [768, 769, 820, 900, 1000, 1005, 1006, 1024, 1100]) {
+    for (const width of [768, 769, 820, 900, 1000, 1005, 1006, 1024, 1080, 1093, 1094, 1095, 1096, 1100, 1160]) {
       await page.setViewportSize({ width, height: 1180 })
       // Polled, because the rows are placed again a moment after the width changes.
       await expect
@@ -149,7 +150,10 @@ test('a long list keeps only the rows near the screen and loads further pages', 
 
 test('transactions can be searched and filtered', async ({ page }) => {
   await page.goto('/transactions')
-  await page.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
+  await page.getByRole('button', { name: 'Account: All accounts' }).click()
+  await page.getByRole('checkbox', { name: 'Pocket Wallet (PHP)' }).check()
+  await screenshot(page, 'account-filter')
+  await page.getByRole('button', { name: 'Done' }).click()
   const summary = page.locator('dl')
   await expect(summary).toHaveCount(1)
   await expect(summary).toContainText('PHP')

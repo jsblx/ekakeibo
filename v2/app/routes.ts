@@ -6,5 +6,11 @@ export default [
   route('cash-flow', 'routes/cash-flow.tsx'),
   route('transactions', 'routes/transactions.tsx'),
   route('notes', 'routes/notes.tsx'),
+  route('ledgers', 'routes/ledgers.tsx'),
+  route('reports/:report?', 'routes/reports.tsx'),
+  route('projects', 'routes/projects.tsx'),
+  route('projects/:project', 'routes/project.tsx'),
+  route('categories', 'routes/categories.tsx'),
+  route('more', 'routes/more.tsx'),
   route('sharing', 'routes/sharing.tsx'),
 ] satisfies RouteConfig

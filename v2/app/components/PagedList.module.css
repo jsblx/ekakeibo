@@ -1,0 +1,45 @@
+.count {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+.more {
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+.small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Still the figures of the choice before. */
+.stale {
+  opacity: 0.6;
+}
+
+.line {
+  display: block;
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-olive);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.headerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

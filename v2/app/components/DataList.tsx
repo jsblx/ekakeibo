@@ -19,6 +19,8 @@ export interface Column<T> {
   end?: boolean
   /** The column needs a name for screen readers but none on the screen. */
   hideHeader?: boolean
+  /** Only for stacked rows, where it says in one place what the table says in several columns. */
+  stackedOnly?: boolean
 }
 
 export type Entry<T> =
@@ -31,12 +33,16 @@ export function toEntries<T extends { id: string }>(
   group?: { labelOf: (item: T) => string; summaryOf?: (label: string) => ReactNode },
 ): Entry<T>[] {
   const entries: Entry<T>[] = []
+  const used = new Set<string>()
   let current: string | undefined
   for (const item of items) {
     const label = group?.labelOf(item)
     if (group && label !== undefined && label !== current) {
       current = label
-      entries.push({ type: 'group', key: `group:${label}`, label, summary: group.summaryOf?.(label) })
+      // The same label can come twice, for example with income and with spending.
+      const key = used.has(label) ? `group:${label}:${item.id}` : `group:${label}`
+      used.add(label)
+      entries.push({ type: 'group', key, label, summary: group.summaryOf?.(label) })
     }
     entries.push({ type: 'row', key: item.id, item })
   }
@@ -100,8 +106,20 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached }
 
   if (empty) return <p className={styles.empty}>{emptyText}</p>
 
-  const template = { '--columns': columns.map((column) => column.width).join(' ') } as CSSProperties
-  const cellClass = (column: Column<T>) => `${styles[column.phone]} ${column.end ? styles.end : ''}`
+  const template = {
+    '--columns': columns
+      .filter((column) => !column.stackedOnly)
+      .map((column) => column.width)
+      .join(' '),
+  } as CSSProperties
+  const cellClass = (column: Column<T>) =>
+    `${styles[column.phone]} ${column.end ? styles.end : ''} ${column.stackedOnly ? styles.stackedOnly : ''}`
+
+  // The heading of the rows at the top of the screen, once the heading itself has gone up.
+  const scrolled = virtualizer.scrollOffset ?? 0
+  const top = scrolled > offset ? virtualItems.findIndex(({ end }) => end > scrolled) : -1
+  const heading =
+    top < 0 ? undefined : entries.slice(0, virtualItems[top]!.index + 1).findLast((entry) => entry.type === 'group')
 
   return (
     <div
@@ -115,12 +133,21 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached }
       <div className={styles.head} role="rowgroup">
         <div className={styles.headRow} role="row" aria-rowindex={1}>
           {columns.map((column) => (
-            <span key={column.header} role="columnheader" className={column.end ? styles.end : undefined}>
+            <span
+              key={column.header}
+              role="columnheader"
+              className={`${column.end ? styles.end : ''} ${column.stackedOnly ? styles.stackedOnly : ''}`}
+            >
               <span className={column.hideHeader ? styles.srOnly : undefined}>{column.header}</span>
             </span>
           ))}
         </div>
       </div>
+      {heading && (
+        <div className={styles.sticky} aria-hidden="true">
+          <div className={styles.stickyLabel}>{heading.label}</div>
+        </div>
+      )}
       <div ref={body} className={styles.body} role="rowgroup" style={{ height: virtualizer.getTotalSize() }}>
         {virtualItems.map(({ index, key, start }) => {
           const entry = entries[index]

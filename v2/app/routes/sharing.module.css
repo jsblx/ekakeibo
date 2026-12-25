@@ -40,6 +40,11 @@
   overflow-wrap: anywhere;
 }
 
+.balance {
+  display: block;
+  font-size: 14px;
+}
+
 .detail {
   display: block;
   color: var(--color-text-muted);

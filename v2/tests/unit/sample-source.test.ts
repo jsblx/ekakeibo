@@ -40,7 +40,7 @@ describe('transactions', () => {
 
   test('are filtered by description, account and category together', async () => {
     const data = source()
-    const found = await allTransactions(data, { search: '  GROCER ', accountId: 'chequing', item: 'Groceries' })
+    const found = await allTransactions(data, { search: '  GROCER ', accountIds: ['chequing'], categoryIds: ['Groceries'] })
     expect(found.length).toBeGreaterThan(0)
     for (const t of found) {
       expect(t.description.toLowerCase()).toContain('grocer')
@@ -58,7 +58,7 @@ describe('transactions', () => {
 describe('budgets and cash flow', () => {
   test('agree with the transactions of the month', async () => {
     const data = source()
-    const spent = (await allTransactions(data, { item: 'Groceries', accountId: 'chequing' }))
+    const spent = (await allTransactions(data, { categoryIds: ['Groceries'], accountIds: ['chequing'] }))
       .filter((t) => t.date.startsWith('2030-06'))
       .map((t) => t.money.amount)
     const sum = addAmounts('0.00', ...spent)
@@ -80,6 +80,13 @@ describe('budgets and cash flow', () => {
     for (const { lines } of [await data.listBudgets({}), await data.getCashFlow({ month: '2030-05' })]) {
       expect(new Set(lines.map((line) => line.id)).size).toBe(lines.length)
     }
+  })
+
+  test('cash flow has all income before all spending, each by category', async () => {
+    const { lines } = await source().getCashFlow({ month: '2030-05' })
+    const groups = lines.map(({ kind, category }) => `${kind} ${category}`)
+    expect(groups).toEqual([...groups].sort())
+    expect(new Set(lines.map((line) => line.kind))).toEqual(new Set(['income', 'spending']))
   })
 
   test('never add one currency to another', async () => {
@@ -105,7 +112,8 @@ describe('notes', () => {
   const note: NewNote = {
     date: TODAY,
     description: '  Lunch to pay back  ',
-    item: 'Dining out',
+    categoryId: 'Dining out',
+    accountId: null,
     money: { amount: '-12.50', currency: 'PHP' },
   }
 
@@ -114,7 +122,18 @@ describe('notes', () => {
     const before = (await data.listNotes({})).total
     const added = await data.addNote(note)
     const page = await data.listNotes({ search: 'pay back' })
-    expect(page.items).toEqual([{ ...added, description: 'Lunch to pay back' }])
+    expect(page.items).toEqual([
+      {
+        id: added.id,
+        date: TODAY,
+        description: 'Lunch to pay back',
+        item: 'Dining out',
+        money: note.money,
+        accountName: null,
+        authorName: null,
+        canDelete: true,
+      },
+    ])
 
     await data.deleteNote(added.id)
     expect((await data.listNotes({})).total).toBe(before)
@@ -132,7 +151,7 @@ describe('notes', () => {
   test.each<[string, Partial<NewNote>]>([
     ['a date that does not exist', { date: '2030-02-30' }],
     ['an empty description', { description: '   ' }],
-    ['an unknown category', { item: 'Yachts' }],
+    ['an unknown category', { categoryId: 'Yachts' }],
     ['an unknown currency', { money: { amount: '1.00', currency: 'XXX' } }],
     ['too many decimals', { money: { amount: '1.005', currency: 'CAD' } }],
     ['an amount that is no number', { money: { amount: 'ten', currency: 'CAD' } }],

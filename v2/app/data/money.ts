@@ -53,6 +53,42 @@ export function negate(amount: string): string {
   return fromMinorUnits(-units, scale)
 }
 
+/** Divides and rounds to a whole number, halves away from zero, as PostgreSQL rounds a numeric. */
+function divide(units: bigint, by: bigint): bigint {
+  if (by < 0n) return divide(-units, -by)
+  const size = units < 0n ? -units : units
+  const rounded = (size * 2n + by) / (by * 2n)
+  return units < 0n ? -rounded : rounded
+}
+
+export const subtract = (from: string, amount: string) => addAmounts(from, negate(amount))
+
+/** `amount` × `times` ÷ `by`, rounded once at the end to so many decimals. */
+export function scaleAmount(amount: string, times: number, by: number, decimals: number): string {
+  const { units, scale } = parse(amount)
+  return fromMinorUnits(
+    divide(units * BigInt(times) * 10n ** BigInt(decimals), BigInt(by) * 10n ** BigInt(scale)),
+    decimals,
+  )
+}
+
+/** -1, 0 or 1. */
+export function signOf(amount: string): -1 | 0 | 1 {
+  const { units } = parse(amount)
+  return units > 0n ? 1 : units < 0n ? -1 : 0
+}
+
+export const absolute = (amount: string) => (signOf(amount) < 0 ? negate(amount) : amount)
+
+/** The larger of two amounts. */
+export const larger = (a: string, b: string) => (signOf(subtract(a, b)) >= 0 ? a : b)
+
+/** How many percent `part` is of `whole`, with one decimal, like "12.5". Null if there is no whole. */
+export function percentText(part: string, whole: string): string | null {
+  const [p = 0n, w = 0n] = align([part, whole]).units
+  return w === 0n ? null : fromMinorUnits(divide(p * 1000n, w), 1)
+}
+
 /** How many percent `part` is of `whole`, rounded to a whole number. 0 if there is no whole. */
 export function percentOf(part: string, whole: string): number {
   const [p = 0n, w = 0n] = align([part, whole]).units
@@ -96,9 +132,30 @@ function formatter(currency: Currency, signed: boolean) {
   return format
 }
 
+const percentFormat = new Intl.NumberFormat('en-CA', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const signedPercentFormat = new Intl.NumberFormat('en-CA', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+})
+
+/** What `percentText` gives, for the screen. Without a whole there is no percentage to show. */
+export const formatPercent = (percent: string | null, { signed = false } = {}) =>
+  percent === null ? '–' : `${(signed ? signedPercentFormat : percentFormat).format(percent as `${number}`)}%`
+
 /** The number of decimals that a currency has. */
 export const decimalsOf = (currency: Currency) =>
   formatter(currency, false).resolvedOptions().maximumFractionDigits ?? 2
+
+/**
+ * What somebody typed as an amount of money, exactly, or null if it is none in this currency. Phones
+ * in some languages type a comma for the decimal point.
+ */
+export function readAmount(typed: string, currency: Currency, { signed = false } = {}): string | null {
+  const text = typed.trim().replace(',', '.').replace(/^\u2212/, '-')
+  if (!isAmount(text) || (!signed && text.startsWith('-'))) return null
+  return (text.split('.')[1]?.length ?? 0) <= decimalsOf(currency) ? text : null
+}
 
 /** With `signed`, money coming in gets a "+". */
 export function formatMoney({ amount, currency }: Money, { signed = false } = {}): string {
