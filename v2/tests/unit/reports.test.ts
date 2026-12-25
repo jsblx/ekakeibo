@@ -207,3 +207,52 @@ describe('three month trend', () => {
     expect(report({ '2030-05': '-9.00' }).lines[0]).toMatchObject({ direction: 'up', changePercent: null })
   })
 })
+
+describe('transfers', () => {
+  const lines = [line('Food', 'spending', { '2030-05': '-10.00' })]
+  // Across the end of a month: on the way at the end of May.
+  const transfers = { '2030-05': '-100.00', '2030-06': '100.00' }
+  const monthly = { year: 2030, thisMonth: '2030-06', firstMonth: '2030-05', decimals: 2, lines, cashBefore: '500.00' }
+
+  test('change the running cash of a month, and no sum of income or spending', () => {
+    const report = monthlyReport({ ...monthly, transfers })
+    expect([report.spending.yearToDate, report.net.yearToDate]).toEqual(['-10.00', '-10.00'])
+    expect(report.transfers!.months.slice(4, 6)).toEqual(['-100.00', '100.00'])
+    expect(report.cash.months.slice(4, 7)).toEqual(['390.00', '490.00', null])
+    expect('transfers' in monthlyReport({ ...monthly, transfers: {} })).toBe(false)
+  })
+
+  test('that keep coming are still expected, and count for the cash at the end of the year', () => {
+    const report = forecastReport({
+      thisMonth: '2030-10',
+      firstMonth: '2030-08',
+      decimals: 2,
+      budgets: {},
+      cashNow: '1000.00',
+      lines: [],
+      transfers: { '2030-08': '300.00', '2030-09': '300.00', '2030-10': '100.00' },
+    })
+    // 200.00 more this month, and 300.00 in each of the two after it.
+    expect([report.transfersRest, report.cashAtYearEnd, report.net.rest]).toEqual(['800.00', '1800.00', '0'])
+  })
+
+  test.each([
+    // [last month, this month so far, still expected this month]
+    ['-100.00', '40.00', '-100.00'],
+    ['100.00', '-40.00', '100.00'],
+    ['-100.00', '-40.00', '-60.00'],
+    ['-100.00', '-140.00', '0'],
+    ['0', '40.00', '0'],
+  ])('after %s last month and %s so far, no more than the average is still expected', (before, soFar, expected) => {
+    const report = forecastReport({
+      thisMonth: '2030-12',
+      firstMonth: '2030-11',
+      decimals: 2,
+      budgets: {},
+      cashNow: '1000.00',
+      lines: [],
+      transfers: { '2030-11': before, '2030-12': soFar },
+    })
+    expect(Number(report.transfersRest)).toBe(Number(expected))
+  })
+})

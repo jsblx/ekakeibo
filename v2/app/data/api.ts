@@ -19,6 +19,12 @@ const MESSAGES: Record<string, string> = {
   invalid_rows: 'Choose between 1 and 10,000 rows to save.',
   too_large: 'This is too much at once. Split the file into smaller ones.',
   already_saved: 'This import is saved already. Close it to see it among the earlier imports.',
+  not_a_transfer:
+    'These two cannot be a transfer. It takes money out of one of your accounts and into another one, and in one currency the same amount.',
+  already_paired: 'One of these is a side of a transfer already.',
+  is_split: 'This transaction is split. Join its parts first.',
+  invalid_parts: 'Give each of 2 to 50 parts an amount above zero.',
+  parts_do_not_add_up: 'The parts must add up to the amount of the transaction.',
   too_many: 'There are too many of these already. Delete one first.',
   too_many_requests: 'Too many requests. Wait a minute and try again.',
   conflict: 'Somebody else changed this at the same time. Try again.',

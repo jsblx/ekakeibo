@@ -16,9 +16,20 @@ import type { PersonScope } from './database.ts'
 import { requireCurrency, requireDate, requireOneOf } from './input.ts'
 import { Refusal } from './request.ts'
 
-/** Transactions in the currency $2 on accounts that the person $1 sees. */
-const COUNTED = `t.account_id = any (array(
+/** The accounts in the currency $2 that the person $1 sees. */
+const COUNTED_ACCOUNTS = `any (array(
   select a.id from ekakeibo.accounts a where a.currency = $2 and a.id in (${VISIBLE_ACCOUNTS})))`
+
+/** Transactions on those accounts. */
+const COUNTED = `t.account_id = ${COUNTED_ACCOUNTS}`
+
+/** What is spending or income: money that only moved between accounts is neither. */
+const SPENT = 't.transfer_id is null'
+
+/** One side of a transfer whose other side is not on those accounts too: it changes what is on them together. */
+const CROSSING = `t.transfer_id is not null and not exists (
+  select from ekakeibo.transactions o
+  where o.transfer_id = t.transfer_id and o.id <> t.id and o.account_id = ${COUNTED_ACCOUNTS})`
 
 /** Names each line of `s`, which has a category_id and is_out: without a category, the sign decides. */
 const LINE = `
@@ -39,13 +50,30 @@ function readsFor({ personId, query }: PersonScope, currency: string) {
            select m.category_id, m.is_out, json_object_agg(m.month, m.amount) as sums from (
              select t.category_id, t.category_id is null and t.amount < 0 as is_out,
                to_char(t.date, 'YYYY-MM') as month, sum(t.amount)::text as amount
-             from ekakeibo.transactions t where ${COUNTED} and t.date >= $3::date and t.date < $4::date
+             from ekakeibo.transactions t
+             where ${COUNTED} and ${SPENT} and t.date >= $3::date and t.date < $4::date
              group by 1, 2, 3
            ) m group by 1, 2
          ) s ${LINE_JOINS}`,
         [personId, currency, from, to],
       )
       return rows
+    },
+
+    /**
+     * What transfers brought to the accounts, less what they took, in each month that has one. `all`
+     * has those between two of the accounts too: at the end of a month, one can be on its way.
+     */
+    async transferSums(which: 'all' | 'crossing', from: string, to: string) {
+      const { rows } = await query<{ month: string; amount: string }>(
+        `select to_char(t.date, 'YYYY-MM') as month, sum(t.amount)::text as amount
+         from ekakeibo.transactions t
+         where ${COUNTED} and ${which === 'all' ? 't.transfer_id is not null' : CROSSING}
+           and t.date >= $3::date and t.date < $4::date
+         group by 1`,
+        [personId, currency, from, to],
+      )
+      return Object.fromEntries(rows.map(({ month, amount }) => [month, amount]))
     },
 
     /** All money on the accounts at the start of this day. */
@@ -91,7 +119,7 @@ function readsFor({ personId, query }: PersonScope, currency: string) {
                coalesce(sum(t.amount) filter (where t.date between r.from_day and r.until_day), 0) as amount
              from ekakeibo.transactions t
              cross join unnest($3::date[], $4::date[]) with ordinality as r (from_day, until_day, position)
-             where ${COUNTED} and t.date between $5::date and $6::date
+             where ${COUNTED} and ${SPENT} and t.date between $5::date and $6::date
              group by 1, 2, 3
            ) x group by 1, 2
          ) s ${LINE_JOINS}`,
@@ -151,6 +179,7 @@ export function addReportRoutes(app: Hono, { asPerson }: PersonRoutes) {
               decimals,
               lines: await reads.monthSums(`${year}-01-01`, `${year + 1}-01-01`),
               cashBefore: await reads.cashAt(`${year}-01-01`),
+              transfers: await reads.transferSums('all', `${year}-01-01`, `${year + 1}-01-01`),
             }),
           }
         case 'forecast': {
@@ -172,6 +201,7 @@ export function addReportRoutes(app: Hono, { asPerson }: PersonRoutes) {
                 ]),
               ),
               cashNow: await reads.cashAt(monthEnd(thisMonth)),
+              transfers: await reads.transferSums('crossing', `${addMonths(thisMonth, -12)}-01`, monthEnd(thisMonth)),
             }),
           }
         }

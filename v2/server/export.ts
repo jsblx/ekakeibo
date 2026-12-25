@@ -54,7 +54,9 @@ async function readSheets({ personId, query }: PersonScope, currency: string, to
     description: string
     account: string
   }>(
-    `select t.date::text, t.amount::text, t.category_id as "categoryId", t.description, a.name as account
+    // Without a code, formulas for spending and income do not count a transfer.
+    `select t.date::text, t.amount::text, case when t.transfer_id is null then t.category_id end as "categoryId",
+       t.description, a.name as account
      from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
      where t.account_id = any (array(
          select own.id from ekakeibo.accounts own where own.owner_id = $1 and own.currency = $2))

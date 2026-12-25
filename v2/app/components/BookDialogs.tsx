@@ -5,12 +5,16 @@ import { formatDay, today } from '../data/dates.ts'
 import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf } from '../data/money.ts'
 import { useAccounts } from '../data/queries.ts'
 import type { AccountDetails } from '../data/sharing-types.ts'
+import { useChange } from '../data/sharing.ts'
 import type { BudgetLine, Kind, Period, Transaction } from '../data/types.ts'
 import { SelectField } from './Controls.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
 import { CategoryField, Pair, RecordDialog, TextField } from './Fields.tsx'
 import form from './NoteDialogs.module.css'
+import { PairDialog } from './PairDialog.tsx'
+import { SplitDialog } from './SplitDialog.tsx'
+import styles from './TransferDialogs.module.css'
 
 export const WRONG_AMOUNT = 'Write the amount as a number, like 12.50.'
 
@@ -43,6 +47,17 @@ export function TransactionDialog({
   const [amount, setAmount] = useState(transaction ? absolute(transaction.money.amount) : '')
   // Until the person says which way the money went, the category does.
   const goesOut = (direction ?? (kind === 'income' ? 'in' : 'out')) === 'out'
+  const [step, setStep] = useState<'edit' | 'split' | 'pair'>('edit')
+  const endTransfer = useChange()
+  // Going on to split or pair would lose what was typed here and not saved.
+  const isChanged =
+    transaction !== undefined &&
+    (date !== transaction.date ||
+      description !== transaction.description ||
+      categoryId !== (transaction.categoryId ?? '') ||
+      (account !== undefined && account.id !== transaction.accountId) ||
+      amount !== absolute(transaction.money.amount) ||
+      (direction === 'in') !== signOf(transaction.money.amount) > 0)
 
   if (transaction && !transaction.isMine) {
     const ownerId = accounts.data?.find(({ id }) => id === transaction.accountId)?.ownerId
@@ -62,11 +77,22 @@ export function TransactionDialog({
           <br />
           {formatDay(transaction.date)} · {formatMoney(transaction.money, { signed: true })} · {transaction.accountName}
         </p>
+        {transaction.transfer && (
+          <p>This is a transfer between accounts, so it is in no sum of spending or income, whatever its category.</p>
+        )}
         {/* Never one's own list instead: those categories do not fit here. */}
         <CategoryField ownerId={ownerId ?? 'unknown'} value={categoryId} onChange={setCategoryId} />
       </RecordDialog>
     )
   }
+
+  // Its parts are changed together, so that they still add up to the same.
+  if (transaction && (transaction.splitId || step === 'split')) {
+    return <SplitDialog id={transaction.id} onClose={onClose} />
+  }
+  if (transaction && step === 'pair') return <PairDialog transaction={transaction} onClose={onClose} />
+
+  const other = transaction?.transfer?.other
 
   if (accounts.data && !account) {
     return (
@@ -109,7 +135,7 @@ export function TransactionDialog({
       remove={
         transaction && {
           title: 'Delete transaction?',
-          text: `${transaction.description}, ${formatDay(transaction.date)}, ${formatMoney(transaction.money, { signed: true })}. This cannot be undone.`,
+          text: `${transaction.description}, ${formatDay(transaction.date)}, ${formatMoney(transaction.money, { signed: true })}. ${transaction.transfer ? 'The other side of the transfer stays, and counts as spending or income again. ' : ''}This cannot be undone.`,
           change: { method: 'DELETE', path: `transactions/${transaction.id}` },
         }
       }
@@ -124,13 +150,15 @@ export function TransactionDialog({
           </option>
         ))}
       </SelectField>
-      <CategoryField
-        value={categoryId}
-        onChange={(id, category) => {
-          setCategoryId(id)
-          if (category) setKind(category.kind)
-        }}
-      />
+      {!transaction?.transfer && (
+        <CategoryField
+          value={categoryId}
+          onChange={(id, category) => {
+            setCategoryId(id)
+            if (category) setKind(category.kind)
+          }}
+        />
+      )}
       <Pair>
         <SelectField
           label="Direction"
@@ -147,6 +175,49 @@ export function TransactionDialog({
           onChange={setAmount}
         />
       </Pair>
+      {transaction?.transfer && (
+        <>
+          <p className={styles.note}>
+            {other
+              ? `A transfer with ${other.accountName}: ${formatMoney(other.money, { signed: true })} on ${formatDay(other.date)}.`
+              : 'A transfer.'}{' '}
+            It counts neither as spending nor as income. Changing the amount or the account ends the transfer.
+          </p>
+          {endTransfer.error && (
+            <p className={controls.error} role="alert">
+              {endTransfer.error.message}
+            </p>
+          )}
+        </>
+      )}
+      {/* Nothing to split up or to move in an amount of zero. */}
+      {transaction && signOf(transaction.money.amount) !== 0 && (
+        <div className={styles.buttons}>
+          <button type="button" className={controls.quietButton} disabled={isChanged} onClick={() => setStep('split')}>
+            Split into parts…
+          </button>
+          {transaction.transfer ? (
+            <button
+              type="button"
+              className={controls.quietButton}
+              disabled={isChanged || endTransfer.isPending}
+              onClick={() =>
+                endTransfer.mutate(
+                  { method: 'DELETE', path: `transactions/${transaction.id}/transfer` },
+                  { onSuccess: onClose },
+                )
+              }
+            >
+              End transfer
+            </button>
+          ) : (
+            <button type="button" className={controls.quietButton} disabled={isChanged} onClick={() => setStep('pair')}>
+              Pair as transfer…
+            </button>
+          )}
+        </div>
+      )}
+      {isChanged && <p className={styles.note}>Save or cancel your changes to split or pair.</p>}
     </RecordDialog>
   )
 }

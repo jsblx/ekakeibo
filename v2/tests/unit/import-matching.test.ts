@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { createRuleFinder, findDuplicates, wordsOf } from '../../server/import-matching.ts'
+import { createRuleFinder, findDuplicates, suggestRules, wordsOf } from '../../server/import-matching.ts'
 
 const row = (date: string, amount: string, description: string) => ({ date, amount, description })
 
@@ -61,4 +61,40 @@ describe('rules', () => {
 
 test('words of any language', () => {
   expect(wordsOf('Café “Ñandú” №5/ＡＢ')).toEqual(['café', 'ñandú', 'no5', 'ab'])
+})
+
+describe('suggested rules', () => {
+  const correction = (merchant: string, description: string, categoryId = 'fun') => ({ merchant, categoryId, description })
+
+  test('takes the words that all corrections of a merchant share, without numbers', () => {
+    const found = suggestRules(
+      [
+        correction('kite cafe', 'KITE CAFE #12 TORONTO'),
+        correction('kite cafe', 'Kite Cafe 7 Toronto'),
+        correction('bus', 'Bus 1'),
+      ],
+      [],
+      new Set(),
+    )
+    expect(found).toEqual([{ words: 'kite cafe toronto', categoryId: 'fun', count: 2, ruleId: null }])
+  })
+
+  test('changes the rule that asks for the same words, however they are written', () => {
+    const two = [correction('mart', "Mart O'Hara"), correction('mart', 'Mart OHara')]
+    const known = { id: '7', words: "o'hara  mart", categoryId: 'food' }
+    expect(suggestRules(two, [known], new Set())).toEqual([
+      { words: 'mart ohara', categoryId: 'fun', count: 2, ruleId: '7' },
+    ])
+  })
+
+  test('says nothing where a rule would not help, or has no words', () => {
+    const two = [correction('mart', 'Corner Mart'), correction('mart', 'Corner Mart')]
+    // A rule with more words wins, so a new one would change nothing.
+    const stronger = { id: '1', words: 'corner mart', categoryId: 'fun' }
+    expect(suggestRules(two, [stronger], new Set())).toEqual([])
+    expect(suggestRules(two, [], new Set(['fun corner mart']))).toEqual([])
+    expect(suggestRules([correction('a', 'A1B2'), correction('a', 'A1B2')], [], new Set())).toEqual([])
+    // Only the last corrections count, as far back as another category.
+    expect(suggestRules([two[0]!, correction('mart', 'Corner Mart', 'food'), two[0]!], [], new Set())).toEqual([])
+  })
 })

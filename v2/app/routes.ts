@@ -5,6 +5,7 @@ export default [
   route('budgets', 'routes/budgets.tsx'),
   route('cash-flow', 'routes/cash-flow.tsx'),
   route('transactions', 'routes/transactions.tsx'),
+  route('transfers', 'routes/transfers.tsx'),
   route('notes', 'routes/notes.tsx'),
   route('ledgers', 'routes/ledgers.tsx'),
   route('reports/:report?', 'routes/reports.tsx'),

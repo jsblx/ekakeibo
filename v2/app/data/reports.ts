@@ -53,6 +53,8 @@ export function monthlyReport(input: {
   lines: MonthSums[]
   /** All money on the accounts when the year began. */
   cashBefore: string
+  /** By month, what transfers brought less what they took. */
+  transfers?: Record<string, string>
 }): MonthlyReport {
   const { year, thisMonth, firstMonth, decimals, cashBefore } = input
   const months = monthsFrom(`${year}-01`, 12)
@@ -80,8 +82,13 @@ export function monthlyReport(input: {
     return figures((month) => add(counted.map((line) => line.sums[month] ?? '0')))
   }
   const net = totalOf()
+  const moved = input.transfers ?? {}
+  const transfers = Object.keys(moved).length ? figures((month) => moved[month] ?? '0') : undefined
   let running = cashBefore
-  const cash = net.months.map((value) => (value === null ? null : (running = addAmounts(running, value))))
+  // Transfers are no spending, but they do change what is on the accounts.
+  const cash = net.months.map((value, i) =>
+    value === null ? null : (running = addAmounts(running, value, transfers?.months[i] ?? '0')),
+  )
   return {
     year,
     averageOver,
@@ -89,6 +96,7 @@ export function monthlyReport(input: {
     income: totalOf('income'),
     spending: totalOf('spending'),
     net,
+    ...(transfers ? { transfers } : {}),
     cash: {
       before: cashBefore,
       months: cash,
@@ -112,6 +120,8 @@ export function forecastReport(input: {
   /** For the whole year, by the id of the line. */
   budgets: Record<string, string>
   cashNow: string
+  /** By month, what transfers brought less what they took. Without those between two of the accounts. */
+  transfers?: Record<string, string>
 }): ForecastReport {
   const { thisMonth, firstMonth, decimals, budgets, cashNow } = input
   const year = Number(thisMonth.slice(0, 4))
@@ -159,7 +169,33 @@ export function forecastReport(input: {
     rest: subtract(income.rest, spending.rest),
     forecast: subtract(income.forecast, spending.forecast),
   }
-  return { year, basedOn, lines, income, spending, net, cashNow, cashAtYearEnd: addAmounts(cashNow, net.rest) }
+  // Money that keeps coming from another currency, or going to one, counts for the cash in the same
+  // way as income and spending do: by the average, and for this month only what is still missing.
+  // What went the other way this month does not make that more than the average.
+  const moved = input.transfers ?? {}
+  let transfersRest: string | undefined
+  if (Object.keys(moved).length) {
+    transfersRest = '0'
+    if (basedOn) {
+      const basisSum = add(basis.map((month) => moved[month] ?? '0'))
+      const average = scaleAmount(basisSum, 1, basedOn, decimals)
+      const soFar = moved[thisMonth] ?? '0'
+      const missing = signOf(soFar) === signOf(average) ? subtract(average, soFar) : average
+      const stillThisMonth = signOf(missing) === signOf(average) ? missing : '0'
+      transfersRest = addAmounts(stillThisMonth, scaleAmount(basisSum, monthsLeft, basedOn, decimals))
+    }
+  }
+  return {
+    year,
+    basedOn,
+    lines,
+    income,
+    spending,
+    net,
+    cashNow,
+    ...(transfersRest === undefined ? {} : { transfersRest }),
+    cashAtYearEnd: addAmounts(cashNow, net.rest, transfersRest ?? '0'),
+  }
 }
 
 const yearFigures = (wholeBefore: string, before: string, now: string): YearFigures => {

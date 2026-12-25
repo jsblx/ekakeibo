@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { TransactionDialog } from '../components/BookDialogs.tsx'
 import { ChoiceField } from '../components/ChoiceField.tsx'
 import { SearchField, Toolbar, useSearch } from '../components/Controls.tsx'
@@ -6,9 +7,12 @@ import controls from '../components/Controls.module.css'
 import type { Column } from '../components/DataList.tsx'
 import { editColumn } from '../components/editColumn.tsx'
 import { useAccountChoices, useCategoryChoices } from '../components/filters.ts'
+import form from '../components/NoteDialogs.module.css'
 import { LoadState, PageHeader, Summary } from '../components/Page.tsx'
 import { PagedList } from '../components/PagedList.tsx'
 import styles from '../components/PagedList.module.css'
+import { Suggested } from '../components/Suggested.tsx'
+import { categoryText } from '../components/transactionText.ts'
 import { formatDay, formatMonth } from '../data/dates.ts'
 import { formatMoney } from '../data/money.ts'
 import { useSavesBooks, useTransactions } from '../data/queries.ts'
@@ -17,7 +21,17 @@ import type { Transaction } from '../data/types.ts'
 const COLUMNS: Column<Transaction>[] = [
   { header: 'Date', width: '100px', phone: 'detail', cell: (t) => formatDay(t.date) },
   { header: 'Description', width: 'minmax(0, 1fr)', phone: 'title', cell: (t) => t.description },
-  { header: 'Category', width: '120px', phone: 'detail', cell: (t) => t.item ?? 'No category' },
+  {
+    header: 'Category',
+    width: '120px',
+    phone: 'detail',
+    cell: (t) => (
+      <>
+        {categoryText(t)}
+        {t.splitId && <span className={styles.small}>Part of a split</span>}
+      </>
+    ),
+  },
   { header: 'Account', width: '140px', phone: 'detail', cell: (t) => t.accountName },
   {
     header: 'Amount and balance',
@@ -55,11 +69,17 @@ export default function Transactions() {
     <>
       <PageHeader title="Transactions">
         {savesBooks && (
-          <button type="button" className={controls.button} onClick={() => setOpen('new')}>
-            Add transaction
-          </button>
+          <div className={styles.headerButtons}>
+            <Link to="/transfers" className={`${controls.quietButton} ${form.link}`}>
+              Transfers
+            </Link>
+            <button type="button" className={controls.button} onClick={() => setOpen('new')}>
+              Add transaction
+            </button>
+          </div>
         )}
       </PageHeader>
+      {savesBooks && <Suggested />}
       <Toolbar>
         <SearchField label="Search descriptions" value={text} onChange={setText} />
         <ChoiceField
@@ -80,11 +100,14 @@ export default function Transactions() {
       {first ? (
         <>
           <Summary
-            cards={first.flows.map(({ currency, in: moneyIn, out }, i) => ({
+            cards={first.flows.map(({ currency, in: moneyIn, out, moved }, i) => ({
               key: currency,
               figures: [
                 ['In', formatMoney({ amount: moneyIn, currency }, { signed: true })],
                 ['Out', formatMoney({ amount: out, currency }, { signed: true })],
+                ...(moved === undefined
+                  ? []
+                  : [['Transfers', formatMoney({ amount: moved, currency }, { signed: true })] as [string, string]]),
                 ['Net', formatMoney(first.totals[i]!, { signed: true })],
               ],
             }))}

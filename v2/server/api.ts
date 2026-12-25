@@ -8,6 +8,8 @@ import { addImportRoutes } from './imports.ts'
 import { normalizeEmail, readBody, requireAmount, requireCurrency, requireId, requireName } from './input.ts'
 import { addProjectRoutes } from './projects.ts'
 import { addReportRoutes } from './reports.ts'
+import { addSplitRoutes } from './splits.ts'
+import { addTransferRoutes } from './transfers.ts'
 import { addressKey, addressOf, countHit, isSameOrigin, notFound, Refusal } from './request.ts'
 import { clearSessionCookie, sessionToken, type SignInContext } from './sign-in.ts'
 
@@ -305,6 +307,8 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
 
   const routes: PersonRoutes = { asPerson, changeOne }
   addBookRoutes(app, routes)
+  addTransferRoutes(app, routes)
+  addSplitRoutes(app, routes)
   addReportRoutes(app, routes)
   addProjectRoutes(app, routes)
   addImportRoutes(app, routes)

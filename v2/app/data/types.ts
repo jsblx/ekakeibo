@@ -43,6 +43,13 @@ export interface Transaction {
   balance: string
   /** Whether everything about it may be changed. On an account of somebody else only the category may. */
   isMine: boolean
+  /** Only on the parts of a split transaction, which all have the same. */
+  splitId?: string
+  /**
+   * Only on a side of a transfer between accounts, which counts neither as spending nor as income.
+   * `other` is null if the account of the other side is not shared with the person.
+   */
+  transfer?: { other: { date: string; accountName: string; money: Money } | null }
 }
 
 export type Period = 'monthly' | 'yearly'
@@ -157,6 +164,8 @@ export interface Flow {
   currency: Currency
   in: string
   out: string
+  /** What transfers brought, less what they took. Not in `in` or `out`, and only there with one. */
+  moved?: string
 }
 
 export interface TransactionPage extends Page<Transaction> {
