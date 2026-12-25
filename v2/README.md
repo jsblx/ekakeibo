@@ -1,6 +1,23 @@
 # eKakeibo V2
 
-The next version of eKakeibo: an installable web app with its own small server and PostgreSQL. So far it is an empty shell. The current app is in [`v1/`](../v1).
+The next version of eKakeibo: an installable web app with its own small server and PostgreSQL. The current app is in [`v1/`](../v1).
+
+It does what V1 and its Google sheet do, on its own database. The sheet is no longer needed: accounts, categories, budgets, transactions, notes and projects are added and changed in the app. People sign in, form groups, add accounts and share an account with single members of a group.
+
+| Page | What it shows |
+| --- | --- |
+| Budgets | Each monthly or yearly budget with what has accrued, the budget to date, what is used and what remains. Favourites come first, in your own order |
+| Cash Flow | The income of a month and then its spending, each by category with its own sums, with or without the lines that are zero |
+| Transactions | All transactions, searched and filtered by account and category, with the running balance of each account |
+| Notes | Notes of your own, or on an account, where everybody sees them who sees the account |
+| Reports | Actual by month with quarters, year to date, average and running cash; forecast to the end of the year; year on year; cost ratios; three-month trend |
+| Ledgers | The accounts in one currency with in, out and balance. Opens with the Philippine ones, in PHP |
+| Projects | What a project costs that is paid in two currencies, each entry at its own rate and day |
+| Categories | Items with their code, the category they belong to, and whether they are income or spending |
+| Import | Reads a CSV file from a bank into one account, after you have looked through its rows. Earlier imports can be undone as a whole. The category rules are here too |
+| Export | Downloads your books in one currency as a spreadsheet file with the tabs and column names of the Google Sheet |
+
+On a phone, the last six are behind "More".
 
 The rules for working here are in [AGENTS.md](AGENTS.md), and what a change is reviewed against is in [REVIEW.md](REVIEW.md).
 
@@ -16,32 +33,120 @@ pnpm dev
 
 Open http://localhost:5273. The first start downloads PostgreSQL. Ctrl-C stops everything and keeps the data.
 
+Sign in as `alex@example.com` or `sam@example.com`. These made-up people are on the list of a new local database; add others with `pnpm people allow <address>`. The local sign-in believes whoever comes and is never part of a build. Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure session cookie there.
+
+A new database is empty. To fill it with five years of made-up data, run `pnpm db:seed` in another window while `pnpm dev` runs. It is all owned by `alex@example.com`, who shares one account with `sam@example.com`.
+
+### On a phone
+
+`pnpm phone` builds the app and serves it to your own Tailscale network, over HTTPS, so that it can also be installed. It prints the address and a code that signing in asks for. It uses `tailscale serve`, never `tailscale funnel`, so there is no public address, and it ends with Ctrl-C. Needed once: HTTPS certificates turned on for the tailnet, and a user on this Mac who may change Tailscale's settings (`tailscale set --operator=<user>`, run by an administrator).
+
+## What the figures mean
+
+- **Budget to date:** a monthly budget counts in full for its month. A yearly one counts with a twelfth for each month so far, this one included.
+- **Accrued:** the part of the budget that has built up day by day until today, from the start of the month or the year.
+- **Used:** what was spent or received in the same time, to the end of this month. **Remaining** is the budget to date less what is used. Transfers are not counted.
+- **Forecast:** what has happened this year, and for the rest of it the average of the last complete months, at most twelve. This month counts with what has happened, or with the average if that is more.
+- **Year on year:** 1 January to today, against the same days a year earlier.
+- **Cost ratios:** each cost as a share of all spending and of all income.
+- **Three-month trend:** the average of the last three complete months against the three before. Less than 5% is steady.
+
+Currencies are never added together. Only a project converts, at the rate that each entry shows.
+
+## Transfers between your accounts
+
+Money that only moved from one of your accounts to another is neither spending nor income. Pair the two transactions, and budgets, cash flow and reports leave them out. Balances count them as before. Only your own accounts can be paired: money to another person's account stays spending, and income for them.
+
+- **Suggestions:** "Transfers", on the Transactions page, lists pairs in one currency with the same amount, at most three days apart. Nothing is paired until you say so, and "Not a transfer" stops that suggestion.
+- **By hand:** open a transaction and choose "Pair as transfer". This is the way between two currencies, where each side keeps its own amount. Offered are transactions on your other accounts, at most 14 days apart. Both sides have to be there already: the app does not make the missing one.
+- **Fees:** in one currency the two amounts must be equal. If a fee was taken on the way, split the transaction first and pair the part without the fee.
+- **Ending:** "End transfer". It also ends when one side is deleted, or its amount or account is changed.
+- **Where you still see them:** next to "In" and "Out", "Transfers" says what they brought or took. The report by month has a line for them, because they change the running cash: at the end of a month, money can be on its way between two accounts. The forecast expects as much as before to keep coming or going, but leaves out transfers between two accounts that you see in the same currency. A category filter does not find them, and in the exported file their "Code" is empty.
+- **Sharing:** somebody with whom only one of the two accounts is shared sees that it is a transfer, and nothing about the other side.
+
+## Split a transaction
+
+Open a transaction, choose "Split into parts", and give each part an amount and a category. The parts must add up to the transaction. Each part is then a line of its own in the lists and in the exported file; on the Transactions page it is marked "Part of a split". Open any of them to change the parts or to join them into one again. To change the date, the description or the account, join them first. Deleting one part deletes the whole transaction. An import still knows a split transaction as a possible duplicate, and undoing it takes all parts.
+
+## Import a bank file
+
+Open "Import", choose the account and the CSV file. Then look through the rows, change what is not right, and save.
+
+- **Formats:** a file needs a line with column names. It can have one amount (`Date`, `Description`, `Amount`, below zero for money going out) or two (`Date`, `Description`, `Withdrawals`, `Deposits`). Usual other names for these columns are known, such as `Transaction Date`, `Details`, `Debit` and `Credit`. No sample of a real bank was at hand, so these two forms are assumptions. If every date can be read in two ways, the app asks. If the file shows what was spent as a plus, there is a box to swap in and out.
+- **Lines left out:** a line without a date or an amount that can be read for certain, or in another currency than the account's, is named and not guessed.
+- **Possible duplicates** have the day and amount of a transaction that is on the account already. They are not ticked, so they are saved only if you tick them.
+- **Categories:** first come your rules, "contains these words": all the words of the rule, whole, in any order. The rule with the most words wins. Without a rule, a row gets the category that you last gave the same merchant, on any account. Numbers in the description do not count for that.
+- **Suggested rules:** when you have given two transactions of one merchant the same category by hand, the category rules page offers a rule, with the words that their descriptions share. It is also named on the Transactions page. "Add rule" saves it, "Dismiss" stops it. Setting a category on a saved transaction counts, and so does choosing another one than offered while looking through a file. Parts of a split and transfers do not count, and they also teach no merchant its category.
+- **Undo** deletes all transactions of an import, also those that you changed or moved since.
+
+The file is read in the browser and is not kept. The rows go to your own server and nowhere else. One import can have 10,000 rows.
+
+## Export your books
+
+Open "Export", choose the currency and download. The `.xlsx` file opens in Google Sheets with nothing to set up: upload it to Google Drive, or use File, then Import. It has four tabs, with the column names that V1 reads:
+
+| Tab | Columns |
+| --- | --- |
+| `BudgetItemized` | Code, Category, Budget, Type, Budget To Date, Used, Remaining, Usage % |
+| `Itemization` | Date, Year-Month, Amount, Code, Description, Account |
+| `Categories` | Code, Item, Category, Type (`Inflow` or `Outflow`) |
+| `Notes` | Date, Description, Amount, Category (a code) |
+
+- **One currency in a file.** Formulas made for the sheet know nothing about currencies, so they never add up different ones.
+- **Your own books only:** your accounts, with the notes that others wrote on them, and your budgets and categories. What others share with you is not in it. Projects, opening balances, favourites and category rules are not in it either, because the sheet has no columns for them.
+- **Budget figures** are values as of the day of the download, not formulas.
+- **Income budgets:** "Remaining" is what was received, below zero, because that is where V1 reads it. "Used" has the same amount above zero. Elsewhere "Remaining" is the budget to date less what is used.
+- A transaction without a category has an empty "Code".
+- The file is not protected: anybody who has it can read it.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the database, applies new migrations, starts the server and the app |
-| `pnpm dev:no-db` | The same without a database; the app then says that it cannot load data |
+| `pnpm dev:no-db` | Budgets, Cash Flow, Transactions and Notes with made-up sample data, without a database or sign-in. Only notes can be added; the other pages need the database |
+| `pnpm phone` | Serves the built app to phones in your Tailscale network |
 | `pnpm db:migrate` | Applies new migrations to the running local database, or to `DATABASE_URL` |
+| `pnpm db:seed` | Fills the running local database with made-up data, never `DATABASE_URL`. Stops if `alex@example.com` or `sam@example.com` already has records; `pnpm db:seed --replace` deletes everything of these two first |
 | `pnpm db:stop` | Stops the local database if it was left running |
+| `pnpm people` | Lists who may sign in. Also `allow <address>`, `remove <address>` (ends their sessions at once) and `log` (the last 50 sign-ins). Uses the local database, or `DATABASE_URL` as the owner of the tables |
 | `pnpm check` | Lint, type check and unit tests |
 | `pnpm test:db` | Database tests, in a new database that is removed afterwards. Needs `pnpm dev` running, or `TEST_DATABASE_URL` |
-| `pnpm test:e2e` | Builds the app and tests it in Chromium as phone and desktop. Screenshots go to `test-results/`. Needs no database |
-| `pnpm build`, `pnpm start` | Builds the app and serves it as in production, on http://127.0.0.1:4273. Needs `DATABASE_URL` |
+| `pnpm test:e2e` | Builds the app and tests it in Chromium as phone and desktop. Screenshots go to `test-results/`. Needs the same database as `pnpm test:db` |
+| `pnpm build`, `pnpm start` | Builds the client and the server into `build/` and starts them, on http://127.0.0.1:4273. `DATABASE_URL` must name a login role that is only a member of `ekakeibo_server`; behind proxies, set `TRUSTED_PROXIES` to how many there are. Nobody can sign in to it until sign-in with Google is added at the deploy step |
+
+The sample data of `pnpm dev:no-db` is held in the browser: what you add or delete is gone when the page reloads. The app then still says that the database cannot be reached.
 
 If Playwright has no browser yet: `pnpm exec playwright install chromium`.
 
-To run two copies side by side, set `V2_DB_NAME`, `V2_WEB_PORT`, `V2_API_PORT` and `E2E_PORT` to other values in one of them.
+To run two copies side by side, set `V2_DB_NAME`, `V2_WEB_PORT`, `V2_API_PORT`, `V2_PHONE_PORT`, `V2_TAILNET_PORT` and `E2E_PORT` to other values in one of them.
 
 To delete the local database and its data: `pnpm db:stop`, then `container delete ekakeibo-v2-db` and `container volume delete ekakeibo-v2-db`.
+
+## Checks on a pull request
+
+The security tests block a merge only while these two checks are set as required for `main` in the branch settings on GitHub (Settings, then Rules or Branches):
+
+- `V2 Database Tests` (`v2-checks.yml`): row level security, access, sessions and sharing, against a real PostgreSQL
+- `V2 Lint, Types & Unit Tests` (`v2-checks.yml`): among others, that no build contains the test-only sign-in
+
+Both report on every pull request; without changes to V2 they are skipped, which counts as passed. Do not set `V2 Playwright Tests` (`v2-e2e.yml`) as required: it does not run without changes to V2, so such a pull request would wait forever.
 
 ## Folders
 
 | Folder | Content |
 | --- | --- |
-| `app/` | The client: pages, components, styles |
+| `app/` | The client: pages (`routes/`), components, styles and the data layer (`data/`) |
 | `server/` | The Hono server and the migration runner |
 | `migrations/` | Plain SQL files, applied in name order |
+| `local/` | The server for development, with the test-only sign-in. Never part of a build |
 | `service-worker/` | The offline part of the installed app |
 | `scripts/` | Local development and build steps |
 | `tests/` | `unit`, `db` and `e2e` |
+
+## Add a bank format
+
+1. Add a format to `BANK_FORMATS` in `app/data/bank-files/formats.ts`, before the general ones. With column names, `byColumnNames` finds the columns. Without them, write a `find` that knows the file by its cells; `tests/unit/bank-files.test.ts` has an example.
+2. Make up a small file of that form, `tests/samples/made-up-<name>.csv`, and a test that reads it.
+
+Never commit a real bank file, not even with the names changed. Git ignores every CSV file in `v2/` except `tests/samples/made-up-*.csv`.
