@@ -22,6 +22,8 @@ export interface ReviewItem extends BankRow, ReviewedRow {
   id: string
   index: number
   included: boolean
+  /** The person chose another category than the one offered. */
+  corrected: boolean
 }
 
 interface Choice {
@@ -94,6 +96,7 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
             // One that was deleted meanwhile could not be saved.
             categoryId: categoryId && categories.data && !mine.has(categoryId) ? null : categoryId,
             because: choice?.categoryId === undefined ? known.because : null,
+            corrected: choice?.categoryId !== undefined && choice.categoryId !== known.categoryId,
           }
         })
         // The newest first, as among the transactions.
@@ -135,7 +138,13 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
           // The oldest first again.
           rows: included
             .toReversed()
-            .map(({ date, description, amount, categoryId }) => ({ date, description, amount, categoryId })),
+            .map(({ date, description, amount, categoryId, corrected }) => ({
+              date,
+              description,
+              amount,
+              categoryId,
+              corrected,
+            })),
         },
       },
       { onSuccess: () => onSaved(`${rowsText(included.length)} saved to ${account.name}.`) },

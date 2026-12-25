@@ -93,6 +93,11 @@ async function requireOwnCategory(query: Query, me: string, category: string | n
   if (!rowCount) throw notFound()
 }
 
+const toOtherSide = ({ amount, currency, ...side }: { date: string; accountName: string; amount: string; currency: string }) => ({
+  ...side,
+  money: { amount, currency },
+})
+
 /** The budgets of the person $1 with their figures as of `today`, sorted by category. */
 export async function readBudgetLines(
   query: Query,
@@ -106,7 +111,7 @@ export async function readBudgetLines(
        b.amount::text as budget,
        (select coalesce(sum(t.amount), 0) from ekakeibo.transactions t
           join ekakeibo.accounts a on a.id = t.account_id and a.currency = b.currency
-        where t.category_id = b.category_id and t.owner_id = $1
+        where t.category_id = b.category_id and t.owner_id = $1 and t.transfer_id is null
           and t.date >= case b.period when 'monthly' then $4::date else $5::date end
           and t.date < $6::date)::text as used
      from ekakeibo.budgets b join ekakeibo.categories c on c.id = b.category_id
@@ -214,18 +219,31 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
         where t.account_id = any (array(${VISIBLE_ACCOUNTS}))
           and ($2 = '' or position(lower($2) in lower(t.description)) > 0)
           and (cardinality($3::uuid[]) = 0 or t.account_id = any ($3::uuid[]))
+          -- A transfer is under no category, as in the sums by category.
           and ((cardinality($4::uuid[]) = 0 and not $5::boolean)
-            or t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))
+            or (t.transfer_id is null
+              and (t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))))
           and ($6::text is null or a.currency = $6::text)`
       const filter = [personId, search, accounts, categories.ids, categories.none, currency]
-      const { rows: sums } = await query<Flow & { count: number; net: string }>(
+      const { rows: sums } = await query<Omit<Flow, 'moved'> & { count: number; net: string; moved: string | null }>(
+        // Money in and out without what was only moved from or to another account.
         `select a.currency, count(*)::int as count, sum(t.amount)::text as net,
-           coalesce(sum(t.amount) filter (where t.amount > 0), 0)::text as "in",
-           coalesce(sum(t.amount) filter (where t.amount < 0), 0)::text as "out"
+           coalesce(sum(t.amount) filter (where t.amount > 0 and t.transfer_id is null), 0)::text as "in",
+           coalesce(sum(t.amount) filter (where t.amount < 0 and t.transfer_id is null), 0)::text as "out",
+           (sum(t.amount) filter (where t.transfer_id is not null))::text as moved
          ${matching} group by a.currency order by a.currency`,
         filter,
       )
-      const { rows } = await query<Transaction & { seq: string; currency: string; amount: string }>(
+      const { rows } = await query<
+        Omit<Transaction, 'money' | 'splitId' | 'transfer'> & {
+          seq: string
+          currency: string
+          amount: string
+          splitId: string | null
+          isTransfer: boolean
+          other: { date: string; accountName: string; amount: string; currency: string } | null
+        }
+      >(
         // The balance is made from everything on the account, not only from what matches.
         `with page as materialized (
            select t.*, a.name as account_name, a.currency ${matching}
@@ -239,19 +257,38 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
          )
          select page.id, page.seq::text, page.date::text, page.description, page.category_id as "categoryId",
            c.item, page.account_id as "accountId", page.account_name as "accountName",
-           page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine"
+           page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine",
+           page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other
          from page join balances b on b.id = page.id
          left join ekakeibo.categories c on c.id = page.category_id
+         -- The other side of a transfer, only if this person sees its account too.
+         left join lateral (
+           select json_build_object('date', o.date, 'accountName', oa.name, 'amount', o.amount::text,
+             'currency', oa.currency) as side
+           from ekakeibo.transactions o join ekakeibo.accounts oa on oa.id = o.account_id
+           where o.transfer_id = page.transfer_id and o.id <> page.id
+             and o.account_id = any (array(${VISIBLE_ACCOUNTS}))
+         ) other on true
          order by page.date desc, page.seq desc`,
         [...filter, cursor.date, cursor.seq],
       )
       return {
         ...toPage<Transaction>(
-          rows.map(({ currency: of, amount, ...row }) => ({ ...row, money: { amount, currency: of } })),
+          rows.map(({ currency: of, amount, splitId, isTransfer, other, ...row }) => ({
+            ...row,
+            money: { amount, currency: of },
+            ...(splitId ? { splitId } : {}),
+            ...(isTransfer ? { transfer: { other: other && toOtherSide(other) } } : {}),
+          })),
           sums.reduce((count, sum) => count + sum.count, 0),
         ),
         totals: sums.map((sum) => ({ amount: sum.net, currency: sum.currency })),
-        flows: sums.map((sum) => ({ currency: sum.currency, in: sum.in, out: sum.out })),
+        flows: sums.map((sum) => ({
+          currency: sum.currency,
+          in: sum.in,
+          out: sum.out,
+          ...(sum.moved === null ? {} : { moved: sum.moved }),
+        })),
       }
     })
     return c.json(page)
@@ -294,15 +331,17 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     const transaction = requireId(c, 'transaction')
     const body = await readBody(c)
     await asPerson(c, async ({ personId, query }) => {
-      const mine = await query('select 1 from ekakeibo.transactions where id = $2 and owner_id = $1', [
-        personId,
-        transaction,
-      ])
-      if (!mine.rowCount) throw notFound()
+      const { rows: mine } = await query<{ splitId: string | null }>(
+        'select split_id as "splitId" from ekakeibo.transactions where id = $2 and owner_id = $1 for update',
+        [personId, transaction],
+      )
+      if (!mine[0]) throw notFound()
+      // The parts of one transaction share its account, day and description, and its total.
+      if (mine[0].splitId) throw new Refusal(409, 'is_split')
       const { rowCount } = await query(
         `update ekakeibo.transactions
          set account_id = $3, category_id = $4, date = $5, description = $6, amount = $7
-         where id = $2 and owner_id = $1`,
+         where id = $2 and owner_id = $1 and split_id is null`,
         [personId, transaction, ...(await transactionValues(query, personId, body))],
       )
       if (!rowCount) throw notFound()
@@ -310,9 +349,23 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     return c.body(null, 204)
   })
 
-  app.delete('/api/transactions/:transaction', (c) => {
+  // A part of a split transaction goes with all the other parts: together they are one.
+  app.delete('/api/transactions/:transaction', async (c) => {
     const transaction = requireId(c, 'transaction')
-    return changeOne(c, 'delete from ekakeibo.transactions where id = $2 and owner_id = $1', (me) => [me, transaction])
+    await asPerson(c, async ({ personId, query }) => {
+      // Locked first, so that a split that is being saved is done, and all of its parts are seen.
+      const { rows: mine } = await query<{ splitId: string | null }>(
+        'select split_id as "splitId" from ekakeibo.transactions where id = $2 and owner_id = $1 for update',
+        [personId, transaction],
+      )
+      if (!mine[0]) throw notFound()
+      await query('delete from ekakeibo.transactions where owner_id = $1 and (id = $2 or split_id = $3::uuid)', [
+        personId,
+        transaction,
+        mine[0].splitId,
+      ])
+    })
+    return c.body(null, 204)
   })
 
   // The one change that is also open to those the account is shared with.
@@ -401,12 +454,12 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            -- Without a category, the sign has to say whether it is income or spending.
            select t.category_id, t.category_id is null and t.amount < 0 as is_out, v.currency, sum(t.amount) as amount
            from ekakeibo.transactions t join visible v on v.id = t.account_id
-           where t.date >= $2::date and t.date < $3::date
+           where t.date >= $2::date and t.date < $3::date and t.transfer_id is null
            group by 1, 2, 3
          ), idle as (
            -- Categories in which nothing happened, in each currency that they are used or planned in.
            select t.category_id, v.currency from ekakeibo.transactions t join visible v on v.id = t.account_id
-           where not $4 and t.category_id is not null
+           where not $4 and t.category_id is not null and t.transfer_id is null
            union
            select b.category_id, b.currency from ekakeibo.budgets b where not $4 and b.owner_id = $1
            union
@@ -417,7 +470,8 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
              order by own.created_at, own.id limit 1
            ) a
            where not $4 and c.owner_id = $1
-             and not exists (select from ekakeibo.transactions t where t.category_id = c.id)
+             and not exists (
+               select from ekakeibo.transactions t where t.category_id = c.id and t.transfer_id is null)
              and not exists (select from ekakeibo.budgets b where b.category_id = c.id)
          ), lines as (
            select * from moved where not $4 or amount <> 0

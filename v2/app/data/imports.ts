@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from './api.ts'
-import type { BankRow, CategoryRule, ReviewedRow, SavedImport } from './import-types.ts'
+import type { BankRow, CategoryRule, ReviewedRow, RuleSuggestion, SavedImport } from './import-types.ts'
 import { withQuery } from './server-source.ts'
 import type { Page } from './types.ts'
 
@@ -34,5 +34,13 @@ export function useCategoryRules() {
     networkMode: 'always',
     queryKey: ['data', 'category-rules'],
     queryFn: () => api<CategoryRule[]>('GET', 'category-rules'),
+  })
+}
+
+export function useRuleSuggestions() {
+  return useQuery({
+    networkMode: 'always',
+    queryKey: ['data', 'rule-suggestions'],
+    queryFn: () => api<RuleSuggestion[]>('GET', 'rule-suggestions'),
   })
 }

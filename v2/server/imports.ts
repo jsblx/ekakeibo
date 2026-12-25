@@ -1,9 +1,16 @@
 import type { Hono } from 'hono'
-import { MOST_ROWS, type BankRow, type CategoryRule, type ReviewedRow, type SavedImport } from '../app/data/import-types.ts'
+import {
+  MOST_ROWS,
+  type BankRow,
+  type CategoryRule,
+  type ReviewedRow,
+  type RuleSuggestion,
+  type SavedImport,
+} from '../app/data/import-types.ts'
 import type { PersonRoutes } from './api.ts'
 import { PAGE_SIZE, readCursor, toPage } from './books.ts'
 import type { Query } from './database.ts'
-import { createRuleFinder, findDuplicates, wordsOf } from './import-matching.ts'
+import { createRuleFinder, findDuplicates, suggestRules, wordsOf, type Correction } from './import-matching.ts'
 import {
   optionalUuid,
   readBody,
@@ -17,16 +24,22 @@ import {
 import { notFound, Refusal } from './request.ts'
 
 const MOST_RULES = 500
+/** How far back the corrections go that rules are suggested from. */
+const MOST_CORRECTIONS = 5000
+const MOST_SUGGESTIONS = 50
 
 function readRows(value: unknown, currency: string) {
   if (!Array.isArray(value) || value.length === 0 || value.length > MOST_ROWS) throw new Refusal(400, 'invalid_rows')
-  return (value as unknown[]).map((row): BankRow & { categoryId: string | null } => {
-    const { date, description, amount, categoryId } = (row ?? {}) as Record<string, unknown>
+  return (value as unknown[]).map((row): BankRow & { categoryId: string | null; corrected: boolean } => {
+    const { date, description, amount, categoryId, corrected } = (row ?? {}) as Record<string, unknown>
+    const category = optionalUuid(categoryId)
     return {
       date: requireDate(date),
       description: requireDescription(description),
       amount: requireAmount(amount, currency),
-      categoryId: optionalUuid(categoryId),
+      categoryId: category,
+      // The person chose another category than the one that was offered.
+      corrected: corrected === true && category !== null,
     }
   })
 }
@@ -63,10 +76,13 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
     const reviewed = await asPerson(c, async ({ personId, query }): Promise<ReviewedRow[]> => {
       const rows = readRows(body.rows, await currencyOfOwn(query, personId, account))
       const { rows: existing } = await query<BankRow>(
-        `select t.date::text, t.description, t.amount::text from ekakeibo.transactions t
-         where t.account_id = $2 and t.owner_id = $1
-           and (t.date, t.amount) in (select * from unnest($3::date[], $4::numeric[]))
-         order by t.date, t.seq`,
+        // A split transaction is on the statement as one, with all its parts together.
+        `select t.date::text, min(t.description) as description, sum(t.amount)::text as amount
+         from ekakeibo.transactions t
+         where t.account_id = $2 and t.owner_id = $1 and t.date = any ($3::date[])
+         group by coalesce(t.split_id, t.id), t.date
+         having (t.date, sum(t.amount)) in (select * from unnest($3::date[], $4::numeric[]))
+         order by t.date, min(t.seq)`,
         [personId, account, rows.map((row) => row.date), rows.map((row) => row.amount)],
       )
       const { rows: rules } = await query<{ words: string; categoryId: string }>(
@@ -83,6 +99,7 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
            cross join lateral (
              select t.category_id from ekakeibo.transactions t
              where t.owner_id = $1 and t.merchant = m.merchant and t.category_id is not null
+               and t.split_id is null and t.transfer_id is null
              order by t.date desc, t.seq desc limit 1
            ) last
          )
@@ -124,10 +141,11 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
       if (!rowCount) throw new Refusal(409, 'already_saved')
       await query(
         // In the order of the file, which becomes the order within a day.
-        `insert into ekakeibo.transactions (owner_id, account_id, import_id, category_id, date, description, amount)
-         select $1, $2, $3, r.category_id, r.date, r.description, r.amount
-         from unnest($4::uuid[], $5::date[], $6::text[], $7::numeric[])
-           with ordinality as r (category_id, date, description, amount, n)
+        `insert into ekakeibo.transactions
+           (owner_id, account_id, import_id, category_id, date, description, amount, corrected_at)
+         select $1, $2, $3, r.category_id, r.date, r.description, r.amount, case when r.corrected then now() end
+         from unnest($4::uuid[], $5::date[], $6::text[], $7::numeric[], $8::boolean[])
+           with ordinality as r (category_id, date, description, amount, corrected, n)
          order by r.n`,
         [
           personId,
@@ -137,6 +155,7 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
           rows.map((row) => row.date),
           rows.map((row) => row.description),
           rows.map((row) => row.amount),
+          rows.map((row) => row.corrected),
         ],
       )
     })
@@ -249,5 +268,52 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
   app.delete('/api/category-rules/:rule', (c) => {
     const rule = requireId(c, 'rule')
     return changeOne(c, 'delete from ekakeibo.category_rules where id = $2 and owner_id = $1', (me) => [me, rule])
+  })
+  // --- Suggested rules ---
+
+  app.get('/api/rule-suggestions', async (c) => {
+    const suggestions = await asPerson(c, async ({ personId, query }): Promise<RuleSuggestion[]> => {
+      const { rows: corrections } = await query<Correction>(
+        // The newest first. Parts and sides of a transfer say nothing about a merchant.
+        `select t.merchant, t.category_id as "categoryId", t.description from ekakeibo.transactions t
+         where t.owner_id = $1 and t.corrected_at is not null and t.category_id is not null
+           and t.split_id is null and t.transfer_id is null and t.merchant <> ''
+         order by t.corrected_at desc, t.seq desc limit ${MOST_CORRECTIONS}`,
+        [personId],
+      )
+      const { rows: rules } = await query<{ id: string; words: string; categoryId: string }>(
+        `select id, words, category_id as "categoryId" from ekakeibo.category_rules
+         where owner_id = $1 order by created_at, id`,
+        [personId],
+      )
+      const { rows: dismissed } = await query<{ key: string }>(
+        `select key from ekakeibo.dismissed_suggestions where owner_id = $1 and kind = 'rule'`,
+        [personId],
+      )
+      const { rows: categories } = await query<{ id: string; item: string; category: string }>(
+        'select id, item, category from ekakeibo.categories where owner_id = $1',
+        [personId],
+      )
+      const names = new Map(categories.map(({ id, item, category }) => [id, { item, category }]))
+      return suggestRules(corrections, rules, new Set(dismissed.map((one) => one.key)))
+        .slice(0, MOST_SUGGESTIONS)
+        .map((suggestion) => ({ ...suggestion, ...names.get(suggestion.categoryId)! }))
+    })
+    return c.json(suggestions)
+  })
+
+  app.post('/api/rule-suggestions/dismiss', async (c) => {
+    const body = await readBody(c)
+    const words = requireWords(body.words)
+    const category = requireUuid(body.categoryId).toLowerCase()
+    await asPerson(c, async ({ personId, query }) => {
+      await requireOwnCategories(query, personId, [category])
+      await query(
+        `insert into ekakeibo.dismissed_suggestions (owner_id, kind, key) values ($1, 'rule', $2)
+         on conflict do nothing`,
+        [personId, `${category} ${words.toLowerCase()}`],
+      )
+    })
+    return c.body(null, 204)
   })
 }

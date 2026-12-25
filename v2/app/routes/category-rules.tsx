@@ -4,6 +4,7 @@ import { EditIcon } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
 import { DataList, toEntries, type Column } from '../components/DataList.tsx'
 import { CategoryField, RecordDialog, TextField } from '../components/Fields.tsx'
+import { SuggestedRules } from '../components/SuggestedRules.tsx'
 import styles from '../components/ImportReview.module.css'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import list from '../components/PagedList.module.css'
@@ -51,8 +52,10 @@ export default function CategoryRules() {
       <p className={styles.text}>
         When you import a bank file, a row whose description has all the words of a rule gets its category. Only whole
         words count, in any order. If several rules fit, the one with the most words is used. A row without a rule gets
-        the category that the same merchant had last time.
+        the category that the same merchant had last time. When you have given two transactions of one merchant the same
+        category by hand, a rule is suggested here.
       </p>
+      <SuggestedRules />
       {data ? (
         <DataList label="Category rules" columns={columns} entries={entries} emptyText="No rules yet." />
       ) : (

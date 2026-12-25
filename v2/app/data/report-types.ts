@@ -32,6 +32,8 @@ export interface MonthlyReport {
   income: MonthFigures
   spending: MonthFigures
   net: MonthFigures
+  /** What transfers brought, less what they took. Not spending or income, and only there with one. */
+  transfers?: MonthFigures
   /** All money on the accounts at the end of each month and quarter. */
   cash: { before: string; months: (string | null)[]; quarters: (string | null)[]; now: string }
 }
@@ -58,6 +60,8 @@ export interface ForecastReport {
   spending: ForecastFigures
   net: ForecastFigures
   cashNow: string
+  /** What transfers are still expected to bring, less what they take. Only there with one that changes the cash. */
+  transfersRest?: string
   cashAtYearEnd: string
 }
 

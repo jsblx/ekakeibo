@@ -30,7 +30,8 @@ export interface NewImport {
   id: string
   accountId: string
   fileName: string
-  rows: (BankRow & { categoryId: string | null })[]
+  /** `corrected` if the person chose another category than the one offered. */
+  rows: (BankRow & { categoryId: string | null; corrected?: boolean })[]
 }
 
 export interface SavedImport {
@@ -49,4 +50,16 @@ export interface CategoryRule {
   categoryId: string
   item: string
   category: string
+}
+
+/** A rule that the person may want, from categories they corrected again and again. */
+export interface RuleSuggestion {
+  words: string
+  categoryId: string
+  item: string
+  category: string
+  /** How many corrections of the same merchant it is made from. */
+  count: number
+  /** The rule for the same words that it would change, if there is one. */
+  ruleId: string | null
 }

@@ -80,6 +80,17 @@ export function MonthlyView({ report, currency }: ViewProps<'monthly'>) {
       ...section('income', 'Income'),
       ...section('spending', 'Spending'),
       { key: 'net', type: 'total', label: 'Net', cells: cells(report.net) },
+      ...(report.transfers
+        ? [
+            {
+              key: 'transfers',
+              type: 'total',
+              label: 'Transfers',
+              detail: 'no spending or income',
+              cells: cells(report.transfers),
+            } as const,
+          ]
+        : []),
       {
         key: 'cash',
         type: 'total',
@@ -179,6 +190,9 @@ export function ForecastView({ report, currency }: ViewProps<'forecast'>) {
             key: 'cash',
             figures: [
               ['Cash now', money(report.cashNow)],
+              ...(report.transfersRest === undefined || signOf(report.transfersRest) === 0
+                ? []
+                : [['Transfers still expected', money(report.transfersRest)] as [string, string]]),
               [`Cash at the end of ${report.year}`, money(report.cashAtYearEnd)],
             ],
           },

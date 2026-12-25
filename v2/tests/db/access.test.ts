@@ -205,6 +205,16 @@ describe.each([
     ['PATCH', `category-rules/${rule}`, { words: 'x', categoryId: category }],
     ['DELETE', `category-rules/${rule}`],
     ['GET', `export?currency=CAD&today=${TODAY}`],
+    ['PUT', `transactions/${sharedTransaction}/transfer`, { transactionId: privateTransaction }],
+    ['DELETE', `transactions/${sharedTransaction}/transfer`],
+    ['GET', `transactions/${sharedTransaction}/transfer-candidates`],
+    ['GET', 'transfer-suggestions'],
+    ['POST', 'transfer-suggestions/dismiss', { outId: sharedTransaction, inId: privateTransaction }],
+    ['GET', `transactions/${sharedTransaction}/split`],
+    ['PUT', `transactions/${sharedTransaction}/split`, { parts: [] }],
+    ['DELETE', `transactions/${sharedTransaction}/split`],
+    ['GET', 'rule-suggestions'],
+    ['POST', 'rule-suggestions/dismiss', { words: 'x', categoryId: category }],
   ]
 
   test('a signed-out visitor gets nothing from any route', async () => {
@@ -604,5 +614,75 @@ describe.each([
       const response = await owner.request('POST', path, body)
       expect([response.status, await response.json()]).toEqual([400, { error }])
     }
+  })
+  test('transfers, splits and suggested rules are for the owner of the books alone', async () => {
+    const account = (name: string) => owner.make('POST', 'accounts', { name, currency: 'CAD' })
+    const [from, to] = [await account('Jar'), await account('Vault of the owner')]
+    const share = (id: string) => `accounts/${id}/shares/${group}/${shared.id}`
+    await owner.make('PUT', share(from))
+    const add = (accountId: string, amount: string, description: string) =>
+      owner.make('POST', 'transactions', transaction(accountId, { amount, description, categoryId: null }))
+    const out = await add(from, '-77.00', 'Harbour Books 1')
+    const into = await add(to, '77.00', 'Into the vault')
+    const bought = await add(from, '-9.00', 'Harbour Books 2')
+    const other = await add(from, '-8.00', 'Harbour Books 3')
+    const parts = [
+      { id: other, amount: '-5.00', categoryId: null },
+      { amount: '-3.00', categoryId: category },
+    ]
+    for (const id of [bought, out]) await owner.make('PUT', `transactions/${id}/category`, { categoryId: category })
+
+    const nothingFor = async (visitor: Visitor) => {
+      expect(await visitor.get('transfer-suggestions'), 'transfers').toEqual([])
+      expect(await visitor.get('rule-suggestions'), 'rules').toEqual([])
+      const changes: [Method, string, object?][] = [
+        ['GET', `transactions/${out}/transfer-candidates`],
+        ['PUT', `transactions/${out}/transfer`, { transactionId: into }],
+        ['DELETE', `transactions/${out}/transfer`],
+        ['POST', 'transfer-suggestions/dismiss', { outId: out, inId: into }],
+        ['GET', `transactions/${other}/split`],
+        ['PUT', `transactions/${other}/split`, { parts }],
+        ['DELETE', `transactions/${other}/split`],
+        ['POST', 'rule-suggestions/dismiss', { words: 'harbour books', categoryId: category }],
+      ]
+      for (const [method, path, body] of changes) {
+        const response = await visitor.request(method, path, body)
+        expect([response.status, await response.text()], `${method} ${path}`).toEqual([404, '{"error":"not_found"}'])
+      }
+    }
+    for (const visitor of [shared, member, stranger]) await nothingFor(visitor)
+    expect(await owner.get('transfer-suggestions')).toHaveLength(1)
+    expect(await owner.get('rule-suggestions')).toHaveLength(1)
+
+    // Nobody can make their own money and that of the owner two sides of a transfer.
+    for (const visitor of [shared, member, stranger]) {
+      const own = await visitor.make('POST', 'accounts', { name: 'Own', currency: 'CAD' })
+      const mine = await visitor.make('POST', 'transactions', transaction(own, { amount: '77.00', categoryId: null }))
+      for (const [one, two] of [
+        [mine, out],
+        [out, mine],
+      ]) {
+        const response = await visitor.request('PUT', `transactions/${one}/transfer`, { transactionId: two })
+        expect(response.status).toBe(404)
+      }
+      expect(await visitor.get(`transactions/${mine}/transfer-candidates`)).toEqual([])
+      await visitor.make('DELETE', `accounts/${own}`)
+    }
+
+    await owner.make('PUT', `transactions/${out}/transfer`, { transactionId: into })
+    await owner.make('PUT', `transactions/${other}/split`, { parts })
+    for (const visitor of [shared, member, stranger]) await nothingFor(visitor)
+    // With one side shared: that it is a transfer, and nothing about the other side.
+    const side = async () =>
+      (await shared.get<TransactionPage>(`transactions?account=${from}`)).items.find(({ id }) => id === out)!
+    expect((await side()).transfer).toEqual({ other: null })
+    const seen = await everythingFor(shared)
+    for (const hidden of [to, into, 'Vault of the owner', 'Into the vault']) expect(seen).not.toContain(hidden)
+    await owner.make('PUT', share(to))
+    expect((await side()).transfer!.other).toMatchObject({ accountName: 'Vault of the owner' })
+    // Seeing both sides still does not let a member change anything about them.
+    await nothingFor(shared)
+
+    for (const id of [from, to]) await owner.make('DELETE', `accounts/${id}`)
   })
 })

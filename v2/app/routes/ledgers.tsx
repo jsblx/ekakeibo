@@ -7,6 +7,7 @@ import { editColumn } from '../components/editColumn.tsx'
 import { LoadState, PageHeader, Summary } from '../components/Page.tsx'
 import { PagedList } from '../components/PagedList.tsx'
 import styles from '../components/PagedList.module.css'
+import { categoryText } from '../components/transactionText.ts'
 import { formatDay, formatMonth } from '../data/dates.ts'
 import { addAmounts, formatMoney, signOf } from '../data/money.ts'
 import { useTransactions } from '../data/queries.ts'
@@ -26,7 +27,8 @@ const COLUMNS: Column<Transaction>[] = [
       <>
         {t.description}
         <span className={styles.small}>
-          {t.item ?? 'No category'} · {t.accountName}
+          {categoryText(t)}
+          {t.splitId ? ' · part of a split' : ''} · {t.accountName}
         </span>
       </>
     ),
@@ -109,6 +111,8 @@ export default function Ledgers() {
                       ['Opening balance', money(addAmounts('0.00', ...shown.map((account) => account.openingBalance)))],
                       ['In', money(flow?.in ?? '0.00')],
                       ['Out', money(flow?.out ?? '0.00')],
+                      // Not spending or income, but part of what leads to the balance.
+                      ...(flow?.moved === undefined ? [] : [['Transfers', money(flow.moved)] as [string, string]]),
                       ['Balance', money(addAmounts('0.00', ...shown.map((account) => account.balance)))],
                     ],
                   },
