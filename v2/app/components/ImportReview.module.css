@@ -1,0 +1,49 @@
+.tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.tick input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--color-olive);
+}
+
+.category {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-olive);
+  font-weight: 600;
+  text-align: left;
+}
+
+.name {
+  text-decoration: underline;
+}
+
+.text {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.problems {
+  margin: var(--space-1) 0 0 var(--space-4);
+}
+
+/* The browser draws a button inside, which is in the middle only with a padding. */
+.file {
+  padding: var(--space-2) var(--space-3);
+}
+
+.heading {
+  margin: var(--space-6) 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 20px;
+}

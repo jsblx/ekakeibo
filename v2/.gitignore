@@ -3,3 +3,7 @@ build/
 .react-router/
 test-results/
 playwright-report/
+
+# Real bank files stay off the repository, which is public. Only made-up samples go in.
+*.[cC][sS][vV]
+!tests/samples/made-up-*.csv
