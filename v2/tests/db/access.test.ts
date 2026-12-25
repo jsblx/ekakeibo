@@ -4,6 +4,7 @@ import type { CategoryDetails } from '../../app/data/books-types.ts'
 import { REPORTS, type RatiosReport } from '../../app/data/report-types.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
 import type { BudgetList, CashFlow, Note, Page, TransactionPage } from '../../app/data/types.ts'
+import type { ReviewedRow, SavedImport } from '../../app/data/import-types.ts'
 import { createTestApp, emailOf, join, Visitor, type Method, type TestApp } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
@@ -38,6 +39,8 @@ describe.each([
   let budget: string
   let project: string
   let entry: string
+  let rule: string
+  let imported: string
 
   const TODAY = '2030-06-15'
   const transaction = (accountId: string, more: object = {}) => ({
@@ -65,6 +68,15 @@ describe.each([
     rate: '41.25',
     rateDate: '2030-06-09',
   }
+
+  const IMPORTED = { date: '2030-06-11', description: 'Lantern shop 12', amount: '-31.07' }
+  const newImport = (accountId: string, more: object = {}) => ({
+    id: randomUUID(),
+    accountId,
+    fileName: 'statement-of-owner.csv',
+    rows: [{ ...IMPORTED, categoryId: null }],
+    ...more,
+  })
 
   beforeAll(async () => {
     t = await createTestApp({ skipRules })
@@ -100,6 +112,8 @@ describe.each([
     project = await owner.make('POST', 'projects', { name: 'House', currency: 'CAD', otherCurrency: 'PHP' })
     entry = await owner.make('POST', `projects/${project}/entries`, ENTRY)
     await owner.make('PUT', 'favourites/budgets', { favourites: [{ categoryId: category, currency: 'CAD' }] })
+    rule = await owner.make('POST', 'category-rules', { words: 'lantern', categoryId: category })
+    imported = await owner.make('POST', 'imports', newImport(privateAccount))
   })
   afterAll(() => t?.drop())
 
@@ -181,6 +195,14 @@ describe.each([
     ['POST', `projects/${project}/entries`, ENTRY],
     ['PATCH', `projects/${project}/entries/${entry}`, ENTRY],
     ['DELETE', `projects/${project}/entries/${entry}`],
+    ['GET', 'imports'],
+    ['POST', 'imports', newImport(sharedAccount)],
+    ['POST', 'imports/review', { accountId: sharedAccount, rows: [IMPORTED] }],
+    ['DELETE', `imports/${imported}`],
+    ['GET', 'category-rules'],
+    ['POST', 'category-rules', { words: 'x', categoryId: category }],
+    ['PATCH', `category-rules/${rule}`, { words: 'x', categoryId: category }],
+    ['DELETE', `category-rules/${rule}`],
   ]
 
   test('a signed-out visitor gets nothing from any route', async () => {
@@ -220,6 +242,8 @@ describe.each([
       'favourites/budgets',
       'favourites/cash-flow',
       'projects',
+      'imports',
+      'category-rules',
       ...['CAD', 'PHP'].flatMap((currency) =>
         REPORTS.map((name) => `reports/${name}?currency=${currency}&today=${TODAY}`),
       ),
@@ -229,7 +253,7 @@ describe.each([
 
   test('a member without the share and a stranger find nothing of the books anywhere', async () => {
     // It is there to be found.
-    const known = [category, sharedTransaction, privateTransaction, sharedNote, privateNote, budget, project]
+    const known = [category, sharedTransaction, privateTransaction, sharedNote, privateNote, budget, project, rule, imported]
     const ofOwner = await everythingFor(owner)
     for (const id of known) expect(ofOwner).toContain(id)
     expect(ofOwner).toContain('12.50')
@@ -237,7 +261,7 @@ describe.each([
     for (const visitor of [member, stranger]) {
       const all = await everythingFor(visitor)
       for (const id of [...known, sharedAccount, privateAccount]) expect(all).not.toContain(id)
-      for (const text of ['Groceries', 'Corner grocery', 'Ask about this', 'House', '12.5', '3.00']) {
+      for (const text of ['Groceries', 'Corner grocery', 'Ask about this', 'House', '12.5', '3.00', 'antern', 'statement-of-owner']) {
         expect(all).not.toContain(text)
       }
       expect((await visitor.request('GET', `projects/${project}/entries`)).status).toBe(404)
@@ -263,6 +287,8 @@ describe.each([
     expect((await shared.get<BudgetList>(`budgets?today=${TODAY}`)).lines).toEqual([])
     expect(await shared.get('projects')).toEqual([])
     expect(await shared.get('favourites/budgets')).toEqual([])
+    expect(await shared.get('category-rules')).toEqual([])
+    expect((await shared.get<Page<SavedImport>>('imports')).items).toEqual([])
     expect((await shared.get<CategoryDetails[]>('categories')).map(({ id, uses }) => [id, uses])).toEqual([[category, null]])
   })
 
@@ -301,6 +327,15 @@ describe.each([
         // On the shared account, but not with a category of one's own.
         ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: ownCategory }],
         ['POST', 'notes', note(sharedAccount, { categoryId: ownCategory })],
+        ['POST', 'imports', newImport(sharedAccount)],
+        ['POST', 'imports', newImport(privateAccount)],
+        ['POST', 'imports', newImport(own, { rows: [{ ...IMPORTED, categoryId: category }] })],
+        ['POST', 'imports/review', { accountId: sharedAccount, rows: [IMPORTED] }],
+        ['POST', 'imports/review', { accountId: privateAccount, rows: [IMPORTED] }],
+        ['DELETE', `imports/${imported}`],
+        ['POST', 'category-rules', { words: 'x', categoryId: category }],
+        ['PATCH', `category-rules/${rule}`, { words: 'x', categoryId: ownCategory }],
+        ['DELETE', `category-rules/${rule}`],
       ]
       for (const id of [sharedTransaction, privateTransaction]) {
         changes.push(
@@ -345,6 +380,27 @@ describe.each([
     expect((await owner.get<Page<Note>>('notes')).items.map(({ id }) => id)).not.toContain(secret)
     expect((await owner.request('DELETE', `notes/${secret}`)).status).toBe(404)
     await shared.make('DELETE', `notes/${secret}`)
+  })
+
+  test('looking through a file tells nobody about the rules, merchants and transactions of others', async () => {
+    const rows = [IMPORTED, { date: '2030-06-10', description: 'Corner grocery', amount: '-12.50' }]
+    const review = (visitor: Visitor, accountId: string) =>
+      visitor.request('POST', 'imports/review', { accountId, rows }).then((response) => response.json() as Promise<ReviewedRow[]>)
+    expect(await review(owner, privateAccount)).toMatchObject([
+      { duplicate: { kind: 'same' }, categoryId: category, because: 'rule' },
+      { duplicate: { kind: 'same' }, categoryId: category, because: 'merchant' },
+    ])
+    for (const visitor of [shared, member, stranger]) {
+      const own = await visitor.make('POST', 'accounts', { name: 'Own', currency: 'CAD' })
+      for (const row of await review(visitor, own)) {
+        expect(row).toMatchObject({ duplicate: null, categoryId: null, because: null })
+      }
+      // Knowing the id of an import of somebody else neither changes that one nor saves anything.
+      const response = await visitor.request('POST', 'imports', newImport(own, { id: imported }))
+      expect(response.status).toBe(409)
+      expect((await visitor.get<TransactionPage>(`transactions?account=${own}`)).total).toBe(0)
+      await visitor.make('DELETE', `accounts/${own}`)
+    }
   })
 
   test('what a member could see and do ends with the share', async () => {

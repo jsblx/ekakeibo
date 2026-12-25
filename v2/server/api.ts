@@ -1,8 +1,9 @@
-import type { Context, Hono } from 'hono'
+import type { Context, Env, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { AccountDetails, Group, Invitation, SessionInfo } from '../app/data/sharing-types.ts'
 import { addBookRoutes } from './books.ts'
 import { hashToken, type PersonScope } from './database.ts'
+import { addImportRoutes } from './imports.ts'
 import { normalizeEmail, readBody, requireAmount, requireCurrency, requireId, requireName } from './input.ts'
 import { addProjectRoutes } from './projects.ts'
 import { addReportRoutes } from './reports.ts'
@@ -26,7 +27,10 @@ export interface PersonRoutes {
 export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: string | null) {
   const { database, trustedProxies } = context
 
-  app.use('/api/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }))
+  const limitBody = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'too_large' }, 413) })
+  const [smallBody, importBody] = [limitBody(64 * 1024), limitBody(4 * 1024 * 1024)]
+  // Only an import sends thousands of records at once.
+  app.use('/api/*', (c: Context<Env, string>, next) => (/^\/api\/imports(\/|$)/.test(c.req.path) ? importBody : smallBody)(c, next))
   app.use('/api/*', async (c: Context, next) => {
     if (!['GET', 'HEAD'].includes(c.req.method) && !isSameOrigin(c)) throw new Refusal(403, 'other_origin')
     const hits = await countHit(database, `api ${addressKey(addressOf(c, trustedProxies))}`, 60)
@@ -302,4 +306,5 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   addBookRoutes(app, routes)
   addReportRoutes(app, routes)
   addProjectRoutes(app, routes)
+  addImportRoutes(app, routes)
 }

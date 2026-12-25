@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { createDatabase, UnsafeDatabaseRole } from '../../server/database.ts'
 import { createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
@@ -54,6 +55,13 @@ beforeAll(async () => {
     rate: '41.25',
     rateDate: '2030-06-10',
   })
+  await owner.make('POST', 'category-rules', { words: 'lantern', categoryId: category })
+  await owner.make('POST', 'imports', {
+    id: randomUUID(),
+    accountId: privateAccount,
+    fileName: 'statement.csv',
+    rows: [{ date: '2030-06-11', description: 'Lantern shop', amount: '-31.00', categoryId: null }],
+  })
 })
 afterAll(() => t?.drop())
 
@@ -70,7 +78,7 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
   }
 }
 
-const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'favourites', 'projects', 'project_entries']
+const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
 const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS]
 const INTERNAL = ['allowed_emails', 'sessions', 'sign_in_log', 'rate_limits']
 
@@ -115,7 +123,7 @@ describe('reading without any condition', () => {
       expect(rows, table).toEqual([{ account_id: sharedAccount }])
     }
     expect((await run(shared, 'select id from ekakeibo.categories')).rows).toEqual([{ id: category }])
-    for (const table of ['budgets', 'favourites', 'projects', 'project_entries']) {
+    for (const table of ['budgets', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']) {
       expect((await run(shared, `select * from ekakeibo.${table}`)).rows, table).toEqual([])
     }
   })
@@ -162,6 +170,7 @@ describe('changing without any condition', () => {
       'update ekakeibo.budgets set amount = 1',
       `update ekakeibo.projects set name = 'Taken'`,
       'update ekakeibo.project_entries set amount = 1',
+      `update ekakeibo.category_rules set words = 'Taken'`,
       ...BOOKS.map((table) => `delete from ekakeibo.${table}`),
     ]) {
       expect((await run(visitor, text)).rowCount, text).toBe(0)
@@ -215,6 +224,11 @@ describe('changing without any condition', () => {
          values ($1, $2, '2030-01-01', 'X', 1, false, 1, '2030-01-01')`,
         [owner.id, project],
       ],
+      [
+        `insert into ekakeibo.imports (id, owner_id, account_id, file_name) values (gen_random_uuid(), $1, $2, 'X')`,
+        [owner.id, sharedAccount],
+      ],
+      ['insert into ekakeibo.category_rules (owner_id, words, category_id) values ($1, $2, $3)', [owner.id, 'x', category]],
     ] as [string, unknown[]][]) {
       await expect(run(member, text, values), text).rejects.toThrow('row-level security')
     }
@@ -241,6 +255,11 @@ describe('changing without any condition', () => {
          values ($1, $2, '2030-01-01', 'X', 1, false, 1, '2030-01-01')`,
         [member.id, project],
       ],
+      [
+        `insert into ekakeibo.imports (id, owner_id, account_id, file_name) values (gen_random_uuid(), $1, $2, 'X')`,
+        [member.id, sharedAccount],
+      ],
+      ['insert into ekakeibo.category_rules (owner_id, words, category_id) values ($1, $2, $3)', [member.id, 'x', category]],
     ] as [string, unknown[]][]) {
       await expect(run(member, text, values), text).rejects.toThrow('foreign key')
     }
@@ -269,6 +288,9 @@ describe('changing without any condition', () => {
     'update ekakeibo.categories set owner_id = ekakeibo.current_person()',
     `update ekakeibo.notes set description = 'X'`,
     `update ekakeibo.budgets set currency = 'USD'`,
+    'update ekakeibo.transactions set import_id = null',
+    `update ekakeibo.imports set file_name = 'X'`,
+    'update ekakeibo.category_rules set owner_id = ekakeibo.current_person()',
     `update ekakeibo.projects set currency = 'USD'`,
     `update ekakeibo.people set email = 'x@example.com'`,
     `insert into ekakeibo.allowed_emails (email) values ('x@example.com')`,
