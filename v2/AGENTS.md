@@ -89,7 +89,7 @@ Node runs the TypeScript in `server/` and `scripts/` directly. So use only synta
 
 ## Not built yet
 
-There is no sign-in with Google and no Content-Security-Policy. Until both exist, the server listens only on this computer; phones reach it over Tailscale with `pnpm phone`, never through a public address. Transactions, budgets and notes have no tables yet, so their pages are empty. Remove an item here when it is built.
+There is no sign-in with Google and no Content-Security-Policy. Until both exist, the server listens only on this computer; phones reach it over Tailscale with `pnpm phone`, never through a public address. Remove an item here when it is built.
 
 ## Before you finish
 

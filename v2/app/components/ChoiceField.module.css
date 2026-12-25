@@ -1,0 +1,23 @@
+.list {
+  max-height: min(50dvh, 440px);
+  overflow-y: auto;
+}
+
+.all {
+  position: relative;
+}
+
+.choice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-1);
+}
+
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

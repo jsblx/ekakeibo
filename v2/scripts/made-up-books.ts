@@ -1,0 +1,209 @@
+import type { Pool, PoolClient } from 'pg'
+import { addMonths } from '../app/data/dates.ts'
+import { fromMinorUnits } from '../app/data/money.ts'
+import { ACCOUNTS, makeRecords, OPENING, RULES } from '../app/data/sample/records.ts'
+
+/** Five years, which is more than V1 could read from its sheet. */
+const MONTHS = 60
+
+/** Who the made-up data is for. The first one owns it and shares an account with the second. */
+export const [OWNER, MEMBER] = ['alex@example.com', 'sam@example.com'] as const
+
+/** They have records already, which nobody asked to replace. */
+export class HasRecords extends Error {}
+
+/**
+ * Fills the books of the two made-up people, as the owner of the tables. The same day always gives
+ * the same records. With `replace`, everything of these two people goes first.
+ */
+export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { today: string; replace?: boolean }) {
+  const client = await pool.connect()
+  try {
+    await client.query('begin')
+    const counts = await fill(client, today, replace)
+    await client.query('commit')
+    // So that the first queries are as fast as later ones.
+    await client.query('vacuum analyze ekakeibo.transactions, ekakeibo.accounts, ekakeibo.categories')
+    return counts
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+async function fill(client: PoolClient, today: string, replace: boolean) {
+  const emails = [OWNER, MEMBER]
+  await client.query(
+    'insert into ekakeibo.allowed_emails (email) select unnest($1::text[]) on conflict do nothing',
+    [emails],
+  )
+  await client.query(
+    `insert into ekakeibo.people (email, display_name) select e, split_part(e, '@', 1) from unnest($1::text[]) e
+     on conflict (email) do nothing`,
+    [emails],
+  )
+  const idOf = async (email: string) =>
+    (await client.query<{ id: string }>('select id from ekakeibo.people where email = $1', [email])).rows[0]!.id
+  const [owner, member] = [await idOf(OWNER), await idOf(MEMBER)]
+
+  const owned = [
+    ['accounts', 'owner_id'],
+    ['categories', 'owner_id'],
+    ['projects', 'owner_id'],
+    ['notes', 'author_id'],
+  ] as const
+  for (const [table, column] of owned) {
+    const values = [[owner, member]]
+    if (replace) await client.query(`delete from ekakeibo.${table} where ${column} = any ($1)`, values)
+    else if ((await client.query(`select 1 from ekakeibo.${table} where ${column} = any ($1) limit 1`, values)).rowCount) {
+      throw new HasRecords(
+        `${OWNER} or ${MEMBER} already has records. "pnpm db:seed --replace" deletes everything of these two first.`,
+      )
+    }
+  }
+
+  // One group with both. An old one from an earlier run is used again.
+  const { rows: groups } = await client.query<{ id: string }>(
+    `select g.id from ekakeibo.groups g
+     where exists (select from ekakeibo.group_members m where m.group_id = g.id and m.person_id = $1 and m.role = 'manager')
+       and exists (select from ekakeibo.group_members m where m.group_id = g.id and m.person_id = $2)
+     order by g.created_at limit 1`,
+    [owner, member],
+  )
+  let group = groups[0]?.id
+  if (!group) {
+    const made = await client.query<{ id: string }>(
+      `insert into ekakeibo.groups (name) values ('Household') returning id`,
+    )
+    group = made.rows[0]!.id
+    await client.query(
+      `insert into ekakeibo.group_members (group_id, person_id, role) values ($1, $2, 'manager'), ($1, $3, 'member')`,
+      [group, owner, member],
+    )
+  }
+
+  // OPENING is enough for 24 months of spending.
+  const accounts = new Map<string, string>()
+  for (const { id, name, currency } of ACCOUNTS) {
+    const { rows } = await client.query<{ id: string }>(
+      `insert into ekakeibo.accounts (owner_id, name, currency, opening_balance, created_at)
+       values ($1, $2, $3, $4, clock_timestamp()) returning id`,
+      [owner, name, currency, fromMinorUnits((OPENING[id]! * BigInt(MONTHS)) / 24n, 2)],
+    )
+    accounts.set(id, rows[0]!.id)
+  }
+  await client.query(
+    'insert into ekakeibo.account_shares (account_id, owner_id, group_id, person_id) values ($1, $2, $3, $4)',
+    [accounts.get('wallet'), owner, group, member],
+  )
+
+  const categories = new Map<string, string>()
+  for (const { item, category, kind } of RULES) {
+    if (categories.has(item)) continue
+    const { rows } = await client.query<{ id: string }>(
+      'insert into ekakeibo.categories (owner_id, code, item, category, kind) values ($1, $2, $3, $4, $5) returning id',
+      [owner, `${kind === 'income' ? 'Inflow' : 'Outflow'}:${item}`, item, category, kind],
+    )
+    categories.set(item, rows[0]!.id)
+  }
+
+  // One that nothing was booked under yet, so that something is zero.
+  await client.query(
+    `insert into ekakeibo.categories (owner_id, code, item, category, kind)
+     values ($1, 'Outflow:Insurance', 'Insurance', 'Housing', 'spending')`,
+    [owner],
+  )
+
+  const currencyOf = new Map(ACCOUNTS.map(({ id, currency }) => [id, currency]))
+  for (const { accountId, item, budget } of RULES) {
+    if (!budget) continue
+    await client.query(
+      'insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, $3, $4, $5)',
+      [owner, categories.get(item), currencyOf.get(accountId), fromMinorUnits(budget.cents, 2), budget.period],
+    )
+  }
+  for (const [list, items] of [
+    ['budgets', ['Groceries', 'Dining out', 'Salary']],
+    ['cash-flow', ['Salary', 'Rent']],
+  ] as const) {
+    await client.query(
+      `insert into ekakeibo.favourites (person_id, list, category_id, currency, position)
+       select $1, $2, id, 'CAD', n from unnest($3::uuid[]) with ordinality as f (id, n)`,
+      [owner, list, items.map((item) => categories.get(item))],
+    )
+  }
+
+  const { transactions, notes } = makeRecords(today, MONTHS)
+  // In the order of the days, so that the order within a day looks like it was typed in.
+  transactions.sort((a, b) => a.date.localeCompare(b.date))
+  await client.query(
+    `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount)
+     select $1, r.* from unnest($2::uuid[], $3::uuid[], $4::date[], $5::text[], $6::numeric[]) as r`,
+    [
+      owner,
+      transactions.map((t) => accounts.get(t.accountId)),
+      // A few have no category yet, as after a real month.
+      transactions.map((t, i) => (i % 97 === 0 ? null : categories.get(t.categoryId!))),
+      transactions.map((t) => t.date),
+      transactions.map((t) => t.description),
+      transactions.map((t) => t.money.amount),
+    ],
+  )
+  notes.sort((a, b) => a.date.localeCompare(b.date))
+  await client.query(
+    `insert into ekakeibo.notes (owner_id, author_id, category_id, date, description, amount, currency)
+     select $1, $1, r.* from unnest($2::uuid[], $3::date[], $4::text[], $5::numeric[], $6::text[]) as r`,
+    [
+      owner,
+      notes.map((note) => categories.get(note.item!)),
+      notes.map((note) => note.date),
+      notes.map((note) => note.description),
+      notes.map((note) => note.money.amount),
+      notes.map((note) => note.money.currency),
+    ],
+  )
+  await client.query(
+    `insert into ekakeibo.notes (owner_id, author_id, account_id, category_id, date, description, amount, currency)
+     values ($1, $2, $3, $4, $5, 'Was this for the whole family?', -450.00, 'PHP')`,
+    [owner, member, accounts.get('wallet'), categories.get('Dining out'), today],
+  )
+
+  const { rows: projects } = await client.query<{ id: string }>(
+    `insert into ekakeibo.projects (owner_id, name, currency, other_currency, budget)
+     values ($1, 'Family house repair', 'CAD', 'PHP', 30000), ($1, 'Garden shed', 'CAD', 'USD', null) returning id`,
+    [owner],
+  )
+  const costs = [
+    ['Roof tiles', '8650.00', true],
+    ['Carpenter, first part', '9200.00', true],
+    ['Tools', '31.40', false],
+    ['Paint', '1875.50', true],
+    ['Tickets to see the work', '148.00', false],
+    ['Windows', '6420.00', true],
+    ['Tiles returned', '-520.00', true],
+  ] as const
+  const entries = Array.from({ length: 140 }, (_, i) => {
+    const [description, amount, isOther] = costs[i % costs.length]!
+    const date = `${addMonths(today.slice(0, 7), -1 - Math.floor((139 - i) / 7))}-${String((i % 7) * 4 + 1).padStart(2, '0')}`
+    // 40.10 and up to 43.09, a little different every time.
+    const rate = fromMinorUnits(BigInt(4010 + ((i * 37) % 300)), 2)
+    return { description, amount, isOther, date, rate }
+  })
+  await client.query(
+    `insert into ekakeibo.project_entries
+       (owner_id, project_id, date, description, amount, in_other, rate, rate_date)
+     select $1, $2, r.* from unnest($3::date[], $4::text[], $5::numeric[], $6::boolean[], $7::numeric[], $3::date[]) as r`,
+    [
+      owner,
+      projects[0]!.id,
+      entries.map((entry) => entry.date),
+      entries.map((entry) => entry.description),
+      entries.map((entry) => entry.amount),
+      entries.map((entry) => entry.isOther),
+      entries.map((entry) => entry.rate),
+    ],
+  )
+  return { transactions: transactions.length, notes: notes.length + 1, entries: entries.length }
+}

@@ -99,12 +99,28 @@
   font-weight: 700;
 }
 
+/* Takes no room itself, so that nothing moves when it appears. */
+.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 0;
+}
+
+.stickyLabel {
+  padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-4) var(--space-2);
+  background-color: color-mix(in srgb, var(--color-nude) 25%, var(--color-surface));
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 /*
  * A table with its columns in a line, once the list itself is wide enough. The window's width does
- * not tell: the side navigation takes a part of it. 740px holds the widest fixed columns
- * (transactions: 520px, gaps 48px, padding 32px) and leaves 140px for the title.
+ * not tell: the side navigation takes a part of it. 830px holds the widest fixed columns
+ * (budgets: 610px, gaps 48px, padding 32px) and leaves 140px for the title.
  */
-@container (min-width: 740px) {
+@container (min-width: 830px) {
   .head {
     position: static;
     width: auto;
@@ -144,5 +160,9 @@
 
   .end {
     text-align: right;
+  }
+
+  .stackedOnly {
+    display: none;
   }
 }

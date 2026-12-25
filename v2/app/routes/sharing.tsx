@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react'
+import { AccountDialog } from '../components/BookDialogs.tsx'
 import controls from '../components/Controls.module.css'
 import { LoadState, PageHeader } from '../components/Page.tsx'
-import { AddAccountDialog, ConfirmDialog, ShareDialog, TextDialog } from '../components/SharingDialogs.tsx'
+import { ConfirmDialog, ShareDialog, TextDialog } from '../components/SharingDialogs.tsx'
+import { formatMoney } from '../data/money.ts'
 import type { AccountDetails, Group, GroupMember } from '../data/sharing-types.ts'
 import { useAccountDetails, useChange, useGroups, useInvitations, usePerson, useSignOut } from '../data/sharing.ts'
 import styles from './sharing.module.css'
 
 type Open =
   | { dialog: 'add-account' | 'add-group' | 'rename-me' }
-  | { dialog: 'share' | 'rename-account' | 'delete-account'; account: AccountDetails }
+  | { dialog: 'share' | 'edit-account' | 'delete-account'; account: AccountDetails }
   | { dialog: 'invite' | 'rename-group' | 'delete-group' | 'leave-group'; group: Group }
   | { dialog: 'remove-member'; group: Group; member: GroupMember }
 
@@ -121,6 +123,9 @@ export default function Sharing() {
             <li key={account.id} className={styles.row}>
               <p className={styles.main}>
                 <strong>{account.name}</strong> {account.currency}
+                <span className={styles.balance}>
+                  Balance {formatMoney({ amount: account.balance, currency: account.currency })}
+                </span>
                 <span className={styles.detail}>
                   {account.isMine ? sharedWith(account) : `Belongs to ${account.ownerName}`}
                 </span>
@@ -129,8 +134,8 @@ export default function Sharing() {
                 <>
                   <Quiet label={of('Share', account.name)} onClick={() => setOpen({ dialog: 'share', account })} />
                   <Quiet
-                    label={of('Rename', account.name)}
-                    onClick={() => setOpen({ dialog: 'rename-account', account })}
+                    label={of('Edit', account.name)}
+                    onClick={() => setOpen({ dialog: 'edit-account', account })}
                   />
                   <Quiet
                     label={of('Delete', account.name)}
@@ -240,7 +245,7 @@ function OpenDialog({
   const { person, refresh } = usePerson()
   switch (open.dialog) {
     case 'add-account':
-      return <AddAccountDialog onClose={onClose} />
+      return <AccountDialog onClose={onClose} />
     case 'add-group':
       return (
         <TextDialog
@@ -268,22 +273,13 @@ function OpenDialog({
       const account = accounts.find((known) => known.id === open.account.id) ?? { ...open.account, shares: [] }
       return <ShareDialog account={account} groups={groups} onClose={onClose} />
     }
-    case 'rename-account':
-      return (
-        <TextDialog
-          title="Rename account"
-          label="Name"
-          action="Save"
-          initial={open.account.name}
-          change={(name) => ({ method: 'PATCH', path: `accounts/${open.account.id}`, body: { name } })}
-          onClose={onClose}
-        />
-      )
+    case 'edit-account':
+      return <AccountDialog account={open.account} onClose={onClose} />
     case 'delete-account':
       return (
         <ConfirmDialog
           title="Delete account?"
-          text={`${open.account.name} is deleted for you and for everybody it is shared with. This cannot be undone.`}
+          text={`${open.account.name} is deleted with all its transactions and notes, for you and for everybody it is shared with. This cannot be undone.`}
           action="Delete"
           change={{ method: 'DELETE', path: `accounts/${open.account.id}` }}
           onClose={onClose}

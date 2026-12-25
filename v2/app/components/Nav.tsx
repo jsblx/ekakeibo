@@ -2,7 +2,13 @@ import type { ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import styles from './Nav.module.css'
 
-const ITEMS: { to: string; label: string; icon: ReactNode }[] = [
+interface NavItem {
+  to: string
+  label: string
+  icon: ReactNode
+}
+
+const ITEMS: NavItem[] = [
   {
     to: '/budgets',
     label: 'Budgets',
@@ -41,21 +47,45 @@ const ITEMS: { to: string; label: string; icon: ReactNode }[] = [
   },
 ]
 
-export function Nav() {
+/** The pages that need the server. A phone has no room for them in the bar: there they are behind "More". */
+export const MORE_ITEMS: NavItem[] = [
+  { to: '/reports', label: 'Reports', icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /> },
+  {
+    to: '/ledgers',
+    label: 'Ledgers',
+    icon: <path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M12 8h4M12 12h4" />,
+  },
+  { to: '/projects', label: 'Projects', icon: <path d="M3 21V10l9-7 9 7v11zM9 21v-7h6v7" /> },
+  { to: '/categories', label: 'Categories', icon: <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01" /> },
+]
+
+const MORE: NavItem = { to: '/more', label: 'More', icon: <path d="M5 12h.01M12 12h.01M19 12h.01" /> }
+
+export function NavIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+/** With `basic`, only the pages that also work with sample data. */
+export function Nav({ basic = false }: { basic?: boolean }) {
+  const link = ({ to, label, icon }: NavItem, only?: string) => (
+    <li key={to} className={only}>
+      <NavLink to={to} className={({ isActive }) => `${styles.item} ${isActive ? styles.active : ''}`}>
+        <NavIcon>{icon}</NavIcon>
+        {label}
+      </NavLink>
+    </li>
+  )
   return (
     <nav className={styles.nav} aria-label="Main">
       <img className={styles.logo} src="/icons/icon-192.png" alt="eKakeibo" width="96" height="96" />
       <ul className={styles.items}>
-        {ITEMS.map(({ to, label, icon }) => (
-          <li key={to}>
-            <NavLink to={to} className={({ isActive }) => `${styles.item} ${isActive ? styles.active : ''}`}>
-              <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
-                {icon}
-              </svg>
-              {label}
-            </NavLink>
-          </li>
-        ))}
+        {ITEMS.map((item) => link(item))}
+        {!basic && MORE_ITEMS.map((item) => link(item, styles.wideOnly))}
+        {!basic && link(MORE, styles.narrowOnly)}
       </ul>
     </nav>
   )

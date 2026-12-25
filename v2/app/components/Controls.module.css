@@ -84,6 +84,34 @@
   font-size: 16px;
 }
 
+.choice {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chosen {
+  border-color: var(--color-olive);
+  font-weight: 600;
+}
+
+/* A box to tick, with its text. */
+.tick {
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.tick input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--color-olive);
+}
+
 .error {
   color: var(--color-text);
   font-weight: 600;

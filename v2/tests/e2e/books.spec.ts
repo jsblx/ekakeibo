@@ -1,0 +1,392 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { today } from '../../app/data/dates.ts'
+import { addMadeUpBooks, MEMBER, OWNER } from '../../scripts/made-up-books.ts'
+import { expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+
+// Everything that needs the server, on five years of made-up data. The tests share it, so each one
+// works with records of its own.
+
+let app: RunningApp
+/** The session of the owner: signing in again for each test would reach the limit for that. */
+let session: Awaited<ReturnType<BrowserContext['cookies']>> = []
+const problems: string[] = []
+
+test.beforeAll(async () => {
+  session = []
+  app = await startApp((owner) => addMadeUpBooks(owner, { today: today() }))
+})
+test.afterAll(() => app?.stop())
+
+test.beforeEach(async ({ page }) => {
+  problems.length = 0
+  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
+  page.on('pageerror', (error) => problems.push(error.message))
+  if (session.length === 0) {
+    await signIn(page, app.origin, OWNER)
+    session = await page.context().cookies()
+  } else {
+    await page.context().addCookies(session)
+    await page.goto(app.origin)
+    await expect(page.getByRole('heading', { name: 'Budgets' })).toBeVisible()
+  }
+})
+test.afterEach(() => expect(problems).toEqual([]))
+
+/** The bar of a phone has only some of the pages; the others are behind "More". */
+async function open(page: Page, name: string) {
+  const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true })
+  if (!(await link.isVisible())) await page.getByRole('link', { name: 'More', exact: true }).click()
+  await page.getByRole('link', { name, exact: true }).filter({ visible: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+}
+
+const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
+
+test('all pages show their data, fit the screen and can be tapped', async ({ page }) => {
+  for (const name of ['Budgets', 'Cash Flow', 'Transactions', 'Notes', 'Ledgers', 'Projects', 'Categories']) {
+    await open(page, name)
+    await expect(page.getByRole('table').getByRole('cell').first()).toBeVisible()
+    await expectGoodLayout(page)
+    await screenshot(page, name.toLowerCase().replace(' ', '-'), { fullPage: false })
+  }
+  await page.goto(`${app.origin}/more`)
+  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
+  await screenshot(page, 'more', { fullPage: false })
+})
+
+test('each report shows its figures', async ({ page }) => {
+  await open(page, 'Reports')
+  for (const [tab, table] of [
+    ['By month', 'Actual by month'],
+    ['Forecast', 'Forecast'],
+    ['Year on year', 'Year on year'],
+    ['Cost ratios', 'Cost ratios'],
+    ['3-month trend', 'Three-month trend'],
+  ] as const) {
+    await page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: tab }).click()
+    await expect(page.getByRole('table', { name: table }).getByRole('cell').first()).toBeVisible()
+    await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
+    await expectGoodLayout(page)
+    await screenshot(page, `report-${table.toLowerCase().replaceAll(' ', '-')}`, { fullPage: false })
+  }
+
+  // This year is never over, also in December.
+  await page.getByRole('link', { name: 'By month' }).click()
+  await expect(page.getByText('Year to date')).toBeVisible()
+  await expect(page.getByText('Cash now')).toBeVisible()
+
+  // The choice stays when moving to another report.
+  await page.getByLabel('Currency').selectOption('PHP')
+  await page.getByRole('link', { name: 'By month' }).click()
+  await page.getByLabel('Year').selectOption(String(Number(today().slice(0, 4)) - 1))
+  await expect(page.getByText('Whole year')).toBeVisible()
+  await expect(page.getByRole('table')).toContainText(/PHP\s[\d,]+\.\d\d/)
+  await expect(page.getByRole('table')).not.toContainText('CAD')
+  const matrix = page.getByRole('table')
+  const before = (await matrix.getByRole('rowheader').first().boundingBox())!.x
+  await matrix.evaluate((element) => element.scrollTo(700, 150))
+  await expect.poll(async () => (await matrix.getByRole('rowheader').first().boundingBox())!.x).toBe(before)
+  const cut = await matrix
+    .getByRole('cell')
+    .evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent))
+  expect(cut).toEqual([])
+  await screenshot(page, 'report-scrolled', { fullPage: false })
+})
+
+test('a transaction can be added, changed and deleted, and the balance follows', async ({ page }) => {
+  await open(page, 'Transactions')
+  await page.getByRole('button', { name: 'Add transaction' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Description').fill('Kite string')
+  await dialog.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
+  await dialog.getByLabel('Category').selectOption('Groceries')
+  await dialog.getByLabel('Amount in PHP').fill('1.234')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('number')
+  await dialog.getByLabel('Amount in PHP').fill('12.50')
+  await expectGoodLayout(page)
+  await screenshot(page, 'add-transaction', { fullPage: false })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  const added = row(page, 'Kite string')
+  await expect(added).toContainText(/-PHP\s12\.50/)
+  await expect(added).toContainText('Groceries')
+
+  const balance = async () => Number(/Balance (-?)PHP\s([\d,.]+)/.exec(await added.innerText())!.slice(1).join('').replaceAll(',', ''))
+  const before = await balance()
+  await added.getByRole('button', { name: /Edit Kite string/ }).click()
+  await dialog.getByLabel('Amount in PHP').fill('2.50')
+  await dialog.getByLabel('Direction').selectOption('Money in')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(added).toContainText(/\+PHP\s2\.50/)
+  await expect.poll(balance).toBeCloseTo(before + 15, 2)
+
+  await added.getByRole('button', { name: /Edit Kite string/ }).click()
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await expect(dialog).toContainText('cannot be undone')
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(added).toHaveCount(0)
+})
+
+test('an account, a category and a budget can be added, and used at once', async ({ page }) => {
+  await open(page, 'Categories')
+  await page.getByRole('button', { name: 'Add category' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(/^Item/).fill('Kites')
+  await dialog.getByLabel(/^Category it/).fill('Hobbies')
+  await expect(dialog.getByLabel('Code')).toHaveValue('Outflow:Kites')
+  await expectGoodLayout(page)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(row(page, 'Outflow:Kites')).toBeVisible()
+
+  await open(page, 'Budgets')
+  await page.getByRole('button', { name: 'Add budget' }).click()
+  await dialog.getByLabel('Category').selectOption('Kites')
+  await dialog.getByLabel('Type').selectOption('Yearly')
+  await dialog.getByLabel('CAD for a year').fill('1200')
+  await expectGoodLayout(page)
+  await screenshot(page, 'add-budget', { fullPage: false })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByLabel('Search items').fill('kites')
+  await expect(row(page, 'Kites')).toContainText('Yearly')
+  await expect(row(page, 'Kites')).toContainText(/CAD\s1,200\.00/)
+  await expect(row(page, 'Kites')).toContainText('0%')
+
+  // A second one for the same is refused in words.
+  await page.getByRole('button', { name: 'Add budget' }).click()
+  await dialog.getByLabel('Category').selectOption('Kites')
+  await dialog.getByLabel('CAD for a month').fill('5')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  problems.length = 0 // The browser logs the refusal, a 409, by itself.
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  await row(page, 'Kites').getByRole('button', { name: /Edit budget/ }).click()
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByText('No budgets match.')).toBeVisible()
+
+  await page.getByRole('link', { name: /Accounts and sharing/ }).first().click()
+  await page.getByRole('button', { name: 'Add account' }).click()
+  await dialog.getByLabel('Name').fill('Kite fund')
+  await dialog.getByLabel(/Balance before/).fill('-75.25')
+  await dialog.getByRole('button', { name: 'Add account' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Accounts' })).toContainText(/-CAD\s75\.25/)
+  await expectGoodLayout(page)
+})
+
+test('cash flow can hide what is zero', async ({ page }) => {
+  await open(page, 'Cash Flow')
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
+  await page.getByLabel('Search items').fill('in')
+  await expect(row(page, 'Insurance')).toContainText(/CAD\s0\.00/)
+  await page.getByRole('checkbox', { name: 'Hide zero' }).check()
+  await expect(row(page, 'Insurance')).toHaveCount(0)
+  await expect(row(page, 'Dining out').first()).toBeVisible()
+})
+
+test('cash flow shows what came in and what was spent apart, also under one category name', async ({ page }) => {
+  const dialog = page.getByRole('dialog')
+  for (const [item, type, amount] of [
+    ['Stall rent', 'Spending', '70'],
+    ['Stall sales', 'Income', '120'],
+  ] as const) {
+    await open(page, 'Categories')
+    await page.getByRole('button', { name: 'Add category' }).click()
+    await dialog.getByLabel(/^Item/).fill(item)
+    await dialog.getByLabel(/^Category it/).fill('Market')
+    await dialog.getByLabel('Type').selectOption(type)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+    await open(page, 'Transactions')
+    await page.getByRole('button', { name: 'Add transaction' }).click()
+    await dialog.getByLabel('Description').fill(item)
+    await dialog.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
+    await dialog.getByLabel('Category').selectOption(item)
+    await dialog.getByLabel('Amount in PHP').fill(amount)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+
+  await open(page, 'Cash Flow')
+  await page.getByLabel('Search items').fill('stall')
+  const firstCells = () =>
+    page
+      .locator('[data-index]')
+      .evaluateAll((rows) =>
+        rows.map((element) => element.querySelector('[role=cell]')!.textContent.replaceAll('\u00a0', ' ')),
+      )
+  await expect.poll(firstCells).toEqual([
+    'Income · Market+PHP 120.00',
+    'Stall sales',
+    'Spending · Market-PHP 70.00',
+    'Stall rent',
+  ])
+
+  // As favourites they share a heading, which still has a sum for each.
+  await page.getByRole('button', { name: 'Favourite: Stall sales (PHP)' }).click()
+  await page.getByRole('button', { name: 'Favourite: Stall rent (PHP)' }).click()
+  await expect.poll(firstCells).toEqual([
+    'FavouritesIncome +PHP 120.00Spending -PHP 70.00Reorder',
+    'Stall sales',
+    'Stall rent',
+  ])
+  await expectGoodLayout(page)
+  await page.getByLabel('Search items').fill('')
+  await expect(row(page, 'Salary').first()).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'cash-flow-both-kinds', { fullPage: false })
+})
+
+test('favourites come first and can be put in order', async ({ page }) => {
+  await open(page, 'Budgets')
+  const names = () =>
+    page.locator('[data-index]').evaluateAll((rows) =>
+      rows.slice(0, 5).map((element) => element.querySelector('[role=cell]')!.textContent),
+    )
+  await expect.poll(async () => (await names()).slice(1, 4)).toEqual([
+    expect.stringContaining('Groceries'),
+    expect.stringContaining('Dining out'),
+    expect.stringContaining('Salary'),
+  ])
+  await page.getByRole('button', { name: 'Reorder' }).click()
+  await page.getByRole('button', { name: 'Move Salary (CAD) up' }).click()
+  await expect.poll(async () => (await names())[2]).toContain('Salary')
+  await screenshot(page, 'reorder', { fullPage: false })
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Favourite: Dining out (CAD)' }).click()
+  await expect(page.getByRole('button', { name: 'Favourite: Dining out (CAD)' })).toHaveAttribute('aria-pressed', 'false')
+
+  // Kept on the server, so also after a reload.
+  await page.reload()
+  await expect.poll(async () => (await names()).slice(1, 3)).toEqual([
+    expect.stringContaining('Groceries'),
+    expect.stringContaining('Salary'),
+  ])
+})
+
+test('a ledger shows one currency, or one account of it', async ({ page }) => {
+  await open(page, 'Ledgers')
+  await expect(page.getByLabel('Currency')).toHaveValue('PHP')
+  const table = page.getByRole('table', { name: 'Ledger' })
+  await expect(table).toContainText('PHP')
+  await expect(table).not.toContainText('CAD')
+  await page.getByLabel('Account').selectOption('Pocket Wallet')
+  await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
+  await expect(page.locator('main dl')).toHaveCount(1)
+  // The balance of the account is that of its newest transaction.
+  const balance = /Balance\s+(-?PHP\s[\d,.]+)/
+  const summary = balance.exec(await page.locator('main dl').innerText())![1]
+  await expect(table.locator('[data-index="1"]')).toContainText(summary!)
+})
+
+test('a project converts what is paid in the other currency', async ({ page }) => {
+  await open(page, 'Projects')
+  await page.getByRole('button', { name: 'Add project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill('Kite workshop')
+  await dialog.getByLabel(/^Budget/).fill('100')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('link', { name: 'Kite workshop' }).click()
+  await expect(page.getByText('No entries yet.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Add entry' }).click()
+  await dialog.getByLabel('Description').fill('Bamboo')
+  await dialog.getByLabel('Amount').fill('1000')
+  await dialog.getByLabel('1 CAD in PHP').fill('40')
+  await expectGoodLayout(page)
+  await screenshot(page, 'add-entry', { fullPage: false })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(row(page, 'Bamboo')).toContainText(/≈ CAD\s25\.00/)
+  await expect(page.locator('main dl').first()).toContainText(/CAD\s25\.00/)
+  await expect(page.locator('main dl').last()).toContainText('25.0%')
+
+  await page.getByRole('button', { name: 'Edit project' }).click()
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Kite workshop' })).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Family house repair' }).click()
+  await expect(page.getByRole('table', { name: 'Entries' }).getByRole('cell').first()).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'project', { fullPage: false })
+})
+
+test('a member sees the shared account only, and may set a category and add a note', async ({ page }) => {
+  // Not by signing out, which would end the session that the other tests use.
+  await page.context().clearCookies()
+  await signIn(page, app.origin, MEMBER)
+  await expect(page.getByText('No budgets yet.')).toBeVisible()
+  await open(page, 'Transactions')
+  const table = page.getByRole('table', { name: 'Transactions' })
+  await expect(table).toContainText('Pocket Wallet')
+  await expect(table).not.toContainText('CAD')
+  const first = table.getByRole('row').filter({ has: page.getByRole('button') }).first()
+  await first.getByRole('button', { name: /Set category of/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Set category' })
+  await expect(dialog.getByRole('textbox')).toHaveCount(0)
+  await dialog.getByLabel('Category').selectOption('Gifts')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(first).toContainText('Gifts')
+
+  await open(page, 'Notes')
+  await page.getByRole('button', { name: 'Add note' }).click()
+  await page.getByRole('dialog').getByLabel('Description').fill('Whose is this?')
+  await page.getByRole('dialog').getByLabel(/On an account/).selectOption({ label: 'Pocket Wallet (PHP)' })
+  await page.getByRole('dialog').getByLabel('Amount').fill('20')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save note' }).click()
+  await expect(row(page, 'Whose is this?')).toContainText('Pocket Wallet')
+})
+
+test('five years of transactions scroll to the end, and stay quick to scroll and type in', async ({ page }) => {
+  await open(page, 'Transactions')
+  const total = Number((await page.getByText(/^[\d,]+ transactions$/).innerText()).replace(/\D/g, ''))
+  expect(total).toBeGreaterThan(5000)
+
+  // The time between two frames while the page moves on by most of a screen again and again.
+  const frames = await page.evaluate(async () => {
+    const times: number[] = []
+    let last = performance.now()
+    for (let i = 0; i < 240; i++) {
+      window.scrollBy(0, 400)
+      await new Promise(requestAnimationFrame)
+      const now = performance.now()
+      times.push(now - last)
+      last = now
+    }
+    return times.sort((a, b) => a - b)
+  })
+  const field = page.getByLabel('Search descriptions')
+  const keys: number[] = []
+  for (const letter of 'groceries') {
+    const start = Date.now()
+    await field.press(letter)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    keys.push(Date.now() - start)
+  }
+  const measured = `half of the frames under ${frames[120]!.toFixed(0)} ms, 95% under ${frames[228]!.toFixed(0)} ms; slowest key ${Math.max(...keys)} ms`
+  test.info().annotations.push({ type: 'speed', description: measured })
+  console.log(`${test.info().project.name}: ${measured}`)
+  // Far from smooth, so that a busy computer does not fail this but a list that is not virtualized does.
+  expect(frames[120]).toBeLessThan(50)
+  expect(Math.max(...keys)).toBeLessThan(500)
+
+  await field.fill('')
+  await expect(page.getByText(`${total.toLocaleString('en-CA')} transactions`)).toBeVisible()
+  const last = page.locator('[data-index]').last()
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+        return Number(await last.getAttribute('data-index'))
+      },
+      { timeout: 60_000, intervals: [50] },
+    )
+    // All of them and a heading for each month, counted from 0.
+    .toBe(total + 60 - 1)
+  expect(await page.getByRole('row').count()).toBeLessThan(60)
+})

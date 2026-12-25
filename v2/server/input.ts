@@ -1,4 +1,6 @@
 import type { Context } from 'hono'
+import { isDate } from '../app/data/dates.ts'
+import { CURRENCIES, decimalsOf, isAmount } from '../app/data/money.ts'
 import { Refusal } from './request.ts'
 
 /** Checks of what the client sends. The database checks lengths and formats once more. */
@@ -28,4 +30,55 @@ export function requireId(c: Context, name: string): string {
   const id = c.req.param(name) ?? ''
   if (!UUID.test(id)) throw new Refusal(404, 'not_found')
   return id
+}
+
+/** An id from the body or the query of a request. */
+export function requireUuid(value: unknown): string {
+  if (typeof value !== 'string' || !UUID.test(value)) throw new Refusal(404, 'not_found')
+  return value
+}
+
+export const optionalUuid = (value: unknown) => (value === null || value === undefined ? null : requireUuid(value))
+
+/** One line of text, longer than a name. */
+export function requireDescription(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!text || text.length > 200 || /\p{Cc}/u.test(text)) throw new Refusal(400, 'invalid_description')
+  return text
+}
+
+/** What a search looks for. Empty finds everything. */
+export const readSearch = (c: Context) => (c.req.query('search') ?? '').replaceAll('\0', '').trim().slice(0, 200)
+
+export function requireDate(value: unknown): string {
+  // The database refuses the same years.
+  if (typeof value !== 'string' || !isDate(value) || value < '1900' || value >= '2200') {
+    throw new Refusal(400, 'invalid_date')
+  }
+  return value
+}
+
+export function requireMonth(value: unknown): string {
+  return requireDate(`${typeof value === 'string' ? value : ''}-01`).slice(0, 7)
+}
+
+export function requireCurrency(value: unknown): string {
+  const currency = CURRENCIES.find((known) => known === value)
+  if (!currency) throw new Refusal(400, 'invalid_currency')
+  return currency
+}
+
+/** An exact amount as text, never a number: JSON numbers are floating point. */
+export function requireAmount(value: unknown, currency: string, { negative = true } = {}): string {
+  if (typeof value !== 'string' || !isAmount(value)) throw new Refusal(400, 'invalid_amount')
+  const [whole = '', fraction = ''] = value.replace('-', '').split('.')
+  const fits = whole.length <= 13 && fraction.length <= decimalsOf(currency)
+  if (!fits || (!negative && value.startsWith('-'))) throw new Refusal(400, 'invalid_amount')
+  return value
+}
+
+export function requireOneOf<T extends string>(value: unknown, known: readonly T[], error: string): T {
+  const found = known.find((option) => option === value)
+  if (!found) throw new Refusal(400, error)
+  return found
 }

@@ -20,6 +20,11 @@ test('the navigation marks the current page', () => {
     'Cash Flow',
     'Transactions',
     'Notes',
+    'Reports',
+    'Ledgers',
+    'Projects',
+    'Categories',
+    'More',
   ])
   expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Cash Flow')
 })

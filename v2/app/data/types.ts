@@ -8,6 +8,8 @@ export interface Account {
   id: string
   name: string
   currency: Currency
+  ownerId: string
+  isMine: boolean
 }
 
 /** What a transaction or note is for, and the category it belongs to. */
@@ -16,27 +18,54 @@ export interface Item {
   category: string
 }
 
+export interface Category extends Item {
+  id: string
+  /** Each person has their own. Those of others are here if an account of theirs is shared. */
+  ownerId: string
+  isMine: boolean
+  /** As in the sheet of V1, like "Outflow:Rent". */
+  code: string
+  kind: Kind
+}
+
 export interface Transaction {
   id: string
   date: string
   description: string
-  item: string
-  category: string
+  /** Null, and then without an item, if it has no category. */
+  categoryId: string | null
+  item: string | null
   accountId: string
   accountName: string
   /** Below zero is money going out. The currency is the account's. */
   money: Money
+  /** What was on the account after this transaction, whatever the list is filtered by. */
+  balance: string
+  /** Whether everything about it may be changed. On an account of somebody else only the category may. */
+  isMine: boolean
 }
 
-export interface BudgetLine extends Item {
-  id: string
-  kind: Kind
-  period: 'monthly' | 'yearly'
-  currency: Currency
-  /** The part of the budget up to now. */
+export type Period = 'monthly' | 'yearly'
+
+export interface BudgetFigures {
+  /** The part of the budget that has built up day by day, up to today. */
+  accrued: string
+  /** The budget up to the end of this month: one month, or for a yearly budget the months so far. */
   budgetToDate: string
-  /** Spent, or for income received. */
+  /** Spent, or for income received, in the same time. */
   used: string
+  /** Of the budget to date. Below zero is more than planned. */
+  remaining: string
+}
+
+export interface BudgetLine extends Item, BudgetFigures {
+  id: string
+  categoryId: string
+  kind: Kind
+  period: Period
+  currency: Currency
+  /** As it was set, for one month or one year. */
+  budget: string
 }
 
 export interface BudgetTotal {
@@ -49,12 +78,15 @@ export interface BudgetTotal {
 export interface BudgetList {
   /** Sorted by category. */
   lines: BudgetLine[]
-  categoryTotals: Record<string, BudgetTotal[]>
   totals: BudgetTotal[]
 }
 
 export interface CashFlowLine extends Item {
   id: string
+  /** Null for transactions without a category. */
+  categoryId: string | null
+  /** Whose category it is, if it is somebody else's. */
+  ownerName: string | null
   kind: Kind
   money: Money
 }
@@ -67,26 +99,40 @@ export interface CashFlowTotal {
 }
 
 export interface CashFlow {
-  /** Sorted by category. */
+  /** All income, then all spending; each sorted by category. */
   lines: CashFlowLine[]
-  categoryTotals: Record<string, Money[]>
   totals: CashFlowTotal[]
   /** The oldest month with data. */
   firstMonth: string
+}
+
+/** The lists with lines that can be kept at the top. */
+export type FavouriteList = 'budgets' | 'cash-flow'
+
+/** A category can have a line in each currency, so both name the line. */
+export interface Favourite {
+  categoryId: string
+  currency: Currency
 }
 
 export interface Note {
   id: string
   date: string
   description: string
-  item: string
+  item: string | null
   money: Money
+  /** Null for a note that only its author sees. */
+  accountName: string | null
+  /** Who wrote it, if it was somebody else. */
+  authorName: string | null
+  canDelete: boolean
 }
 
 export interface NewNote {
   date: string
   description: string
-  item: string
+  categoryId: string | null
+  accountId: string | null
   money: Money
 }
 
@@ -100,30 +146,52 @@ export interface Page<T> {
 
 export interface TransactionFilter {
   search?: string
-  accountId?: string
-  item?: string
+  /** Empty means all, here and below. */
+  accountIds?: string[]
+  categoryIds?: string[]
+  currency?: Currency
+}
+
+/** Money in and money out, for one currency. */
+export interface Flow {
+  currency: Currency
+  in: string
+  out: string
 }
 
 export interface TransactionPage extends Page<Transaction> {
   /** Sum of all that match, on all pages, for each currency. */
   totals: Money[]
+  flows: Flow[]
+}
+
+export interface LineFilter {
+  search?: string
+  categoryIds?: string[]
 }
 
 /**
- * Every read and save of the app goes through this. The pages do not know where the data is kept.
- * Filtering, sorting, paging and summing happen behind it, as a database will do them.
+ * The reads and saves of the screens that also work with sample data. The pages do not know where
+ * the data is kept. Filtering, sorting, paging and summing happen behind it, as a database does them.
  */
 export interface DataSource {
   /** False while there is nowhere to save notes. The page then does not offer to add one. */
   savesNotes: boolean
+  /** Whether transactions, budgets and categories can be added and changed. */
+  savesBooks: boolean
   listAccounts(): Promise<Account[]>
-  listItems(): Promise<Item[]>
-  listBudgets(query: { search?: string }): Promise<BudgetList>
-  getCashFlow(query: { month: string; search?: string }): Promise<CashFlow>
+  listCategories(): Promise<Category[]>
+  listBudgets(query: LineFilter): Promise<BudgetList>
+  /** Without `hideZero`, also the categories in which nothing happened that month. */
+  getCashFlow(query: LineFilter & { month: string; hideZero?: boolean }): Promise<CashFlow>
   /** Newest first. */
   listTransactions(query: TransactionFilter & { cursor?: string }): Promise<TransactionPage>
   /** Newest first. */
   listNotes(query: { search?: string; cursor?: string }): Promise<Page<Note>>
-  addNote(note: NewNote): Promise<Note>
+  addNote(note: NewNote): Promise<{ id: string }>
   deleteNote(id: string): Promise<void>
+  /** In the order of the person. */
+  listFavourites(list: FavouriteList): Promise<Favourite[]>
+  /** Replaces all of them. */
+  saveFavourites(list: FavouriteList, favourites: Favourite[]): Promise<void>
 }

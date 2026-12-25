@@ -38,14 +38,23 @@ interface Change {
   body?: object
 }
 
-/** Saves one change. A change in a group can also change what is shared, so everything is read again. */
-export function useChange() {
+/**
+ * Saves one change. A change in a group can also change what is shared, so everything is read again,
+ * but only once `onSaved` is through: it can leave a page whose record is gone.
+ */
+export function useChange(onSaved?: () => void | Promise<void>) {
   const client = useQueryClient()
   return useMutation({
     networkMode: 'always',
     mutationFn: ({ method, path, body }: Change) => api(method, path, body),
+    onSuccess: () => onSaved?.(),
     // Also after a failure: somebody else may have changed it first.
-    onSettled: () => client.invalidateQueries({ queryKey: ['data'] }),
+    onSettled: (_data, error, { method, path }) =>
+      client.invalidateQueries({
+        queryKey: ['data'],
+        // Not what was just deleted: its page may still be there for a moment, and would get a 404.
+        predicate: ({ queryKey }) => Boolean(error) || method !== 'DELETE' || queryKey.slice(1).join('/') !== path,
+      }),
   })
 }
 

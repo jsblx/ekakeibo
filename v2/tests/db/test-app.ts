@@ -15,6 +15,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export class Visitor {
   cookie = ''
   id = ''
+  /** Each has their own, because requests are limited for each address. */
+  address = randomAddress()
   app: Hono
   constructor(app: Hono) {
     this.app = app
@@ -26,6 +28,7 @@ export class Visitor {
       headers: {
         Host: 'app.test',
         ...(method === 'GET' ? {} : { Origin: ORIGIN }),
+        'X-Forwarded-For': this.address,
         ...(this.cookie ? { Cookie: this.cookie } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...headers,

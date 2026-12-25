@@ -1,96 +1,114 @@
 import { useCallback, useMemo, useState } from 'react'
-import { SearchField, SelectField, Toolbar, useSearch } from '../components/Controls.tsx'
+import { TransactionDialog } from '../components/BookDialogs.tsx'
+import { ChoiceField } from '../components/ChoiceField.tsx'
+import { SearchField, Toolbar, useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import { DataList, toEntries, type Column } from '../components/DataList.tsx'
+import type { Column } from '../components/DataList.tsx'
+import { editColumn } from '../components/editColumn.tsx'
+import { useAccountChoices, useCategoryChoices } from '../components/filters.ts'
 import { LoadState, PageHeader, Summary } from '../components/Page.tsx'
+import { PagedList } from '../components/PagedList.tsx'
+import styles from '../components/PagedList.module.css'
 import { formatDay, formatMonth } from '../data/dates.ts'
 import { formatMoney } from '../data/money.ts'
-import { useAccounts, useItems, useTransactions } from '../data/queries.ts'
+import { useSavesBooks, useTransactions } from '../data/queries.ts'
 import type { Transaction } from '../data/types.ts'
-import styles from './transactions.module.css'
 
 const COLUMNS: Column<Transaction>[] = [
   { header: 'Date', width: '100px', phone: 'detail', cell: (t) => formatDay(t.date) },
   { header: 'Description', width: 'minmax(0, 1fr)', phone: 'title', cell: (t) => t.description },
-  { header: 'Category', width: '120px', phone: 'detail', cell: (t) => t.item },
-  { header: 'Account', width: '150px', phone: 'detail', cell: (t) => t.accountName },
+  { header: 'Category', width: '120px', phone: 'detail', cell: (t) => t.item ?? 'No category' },
+  { header: 'Account', width: '140px', phone: 'detail', cell: (t) => t.accountName },
   {
-    header: 'Amount',
-    width: '150px',
+    header: 'Amount and balance',
+    width: '190px',
     phone: 'value',
     end: true,
-    cell: (t) => <strong className={styles.amount}>{formatMoney(t.money, { signed: true })}</strong>,
+    cell: (t) => (
+      <>
+        <strong className={styles.amount}>{formatMoney(t.money, { signed: true })}</strong>
+        <span className={styles.small}>
+          Balance <span className={styles.amount}>{formatMoney({ amount: t.balance, currency: t.money.currency })}</span>
+        </span>
+      </>
+    ),
   },
 ]
 
+const monthOf = (t: Transaction) => formatMonth(t.date.slice(0, 7))
+
 export default function Transactions() {
   const { text, setText, search } = useSearch()
-  const [accountId, setAccountId] = useState('')
-  const [item, setItem] = useState('')
-  const accounts = useAccounts()
-  const items = useItems()
-  const { data, isError, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, refetch } =
-    useTransactions({ search, accountId, item })
+  const [accountIds, setAccountIds] = useState<string[]>([])
+  const [categoryIds, setCategoryIds] = useState<string[]>([])
+  const [open, setOpen] = useState<'new' | Transaction | null>(null)
+  const savesBooks = useSavesBooks()
+  const accounts = useAccountChoices()
+  const categories = useCategoryChoices({ withNone: true })
+  const query = useTransactions({ search, accountIds, categoryIds })
+  const first = query.data?.pages[0]
 
-  const loaded = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data])
-  const entries = useMemo(() => toEntries(loaded, { labelOf: (t) => formatMonth(t.date.slice(0, 7)) }), [loaded])
-  // Never while another fetch runs: it would cancel a refresh after a save. When that one is done,
-  // the new identity of this function makes the list ask again.
-  const loadMore = useCallback(() => {
-    if (!isFetching) void fetchNextPage()
-  }, [isFetching, fetchNextPage])
-
-  const first = data?.pages[0]
+  const edit = useCallback((transaction: Transaction) => setOpen(transaction), [])
+  const columns = useMemo(() => (savesBooks ? [...COLUMNS, editColumn(edit)] : COLUMNS), [savesBooks, edit])
 
   return (
     <>
-      <PageHeader title="Transactions" />
+      <PageHeader title="Transactions">
+        {savesBooks && (
+          <button type="button" className={controls.button} onClick={() => setOpen('new')}>
+            Add transaction
+          </button>
+        )}
+      </PageHeader>
       <Toolbar>
         <SearchField label="Search descriptions" value={text} onChange={setText} />
-        <SelectField label="Account" value={accountId} onChange={setAccountId}>
-          <option value="">All accounts</option>
-          {accounts.data?.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name} ({account.currency})
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Category" value={item} onChange={setItem}>
-          <option value="">All categories</option>
-          {items.data?.map((known) => (
-            <option key={known.item} value={known.item}>
-              {known.category}: {known.item}
-            </option>
-          ))}
-        </SelectField>
+        <ChoiceField
+          label="Account"
+          allLabel="All accounts"
+          choices={accounts}
+          selected={accountIds}
+          onChange={setAccountIds}
+        />
+        <ChoiceField
+          label="Category"
+          allLabel="All categories"
+          choices={categories}
+          selected={categoryIds}
+          onChange={setCategoryIds}
+        />
       </Toolbar>
       {first ? (
         <>
-          <p className={styles.count} aria-live="polite">
-            {first.total.toLocaleString('en-CA')} {first.total === 1 ? 'transaction' : 'transactions'}
-          </p>
           <Summary
-            cards={first.totals.map((total) => ({
-              key: total.currency,
-              figures: [['Net', formatMoney(total, { signed: true })]],
+            cards={first.flows.map(({ currency, in: moneyIn, out }, i) => ({
+              key: currency,
+              figures: [
+                ['In', formatMoney({ amount: moneyIn, currency }, { signed: true })],
+                ['Out', formatMoney({ amount: out, currency }, { signed: true })],
+                ['Net', formatMoney(first.totals[i]!, { signed: true })],
+              ],
             }))}
           />
-          <DataList
+          <PagedList
             label="Transactions"
-            columns={COLUMNS}
-            entries={entries}
-            emptyText={search || accountId || item ? 'No transactions match.' : 'No transactions yet.'}
-            // Not again by itself after a failure, or it would ask without end.
-            onEndReached={hasNextPage && !isFetchNextPageError ? loadMore : undefined}
+            noun={['transaction', 'transactions']}
+            columns={columns}
+            query={query}
+            labelOf={monthOf}
+            emptyText={
+              search || accountIds.length || categoryIds.length ? 'No transactions match.' : 'No transactions yet.'
+            }
           />
-          {isFetchNextPageError && (
-            <button type="button" className={`${controls.quietButton} ${styles.more}`} onClick={loadMore}>
-              Loading more failed. Try again
-            </button>
-          )}
         </>
       ) : (
-        <LoadState failed={isError} onRetry={() => void refetch()} />
+        <LoadState failed={query.isError} onRetry={() => void query.refetch()} />
+      )}
+      {open && (
+        <TransactionDialog
+          transaction={open === 'new' ? undefined : open}
+          accountId={accountIds[0]}
+          onClose={() => setOpen(null)}
+        />
       )}
     </>
   )

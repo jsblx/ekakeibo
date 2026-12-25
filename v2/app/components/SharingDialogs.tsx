@@ -1,5 +1,4 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { CURRENCIES } from '../data/money.ts'
 import type { AccountDetails, Group } from '../data/sharing-types.ts'
 import { useChange, usePerson } from '../data/sharing.ts'
 import controls from './Controls.module.css'
@@ -7,7 +6,7 @@ import { Dialog } from './Dialog.tsx'
 import form from './NoteDialogs.module.css'
 import styles from './SharingDialogs.module.css'
 
-type Change = Parameters<ReturnType<typeof useChange>['mutate']>[0]
+export type Change = Parameters<ReturnType<typeof useChange>['mutate']>[0]
 
 function Problem({ error }: { error: Error | null }) {
   if (!error) return null
@@ -78,38 +77,20 @@ export function TextDialog(props: TextDialogProps) {
   )
 }
 
-export function AddAccountDialog({ onClose }: { onClose: () => void }) {
-  const [currency, setCurrency] = useState(CURRENCIES[0]!)
-  return (
-    <TextDialog
-      title="Add account"
-      label="Name"
-      action="Add account"
-      change={(name) => ({ method: 'POST', path: 'accounts', body: { name, currency } })}
-      onClose={onClose}
-    >
-      <label className={controls.field}>
-        Currency (cannot be changed later)
-        <select className={controls.input} value={currency} onChange={(event) => setCurrency(event.target.value)}>
-          {CURRENCIES.map((code) => (
-            <option key={code}>{code}</option>
-          ))}
-        </select>
-      </label>
-    </TextDialog>
-  )
-}
-
 interface ConfirmDialogProps {
   title: string
   text: string
   action: string
   change: Change
   onClose: () => void
+  /** After the change, if that is something else than closing. */
+  onDone?: () => void
+  /** Before the data is read again. */
+  onSaved?: () => void | Promise<void>
 }
 
-export function ConfirmDialog({ title, text, action, change, onClose }: ConfirmDialogProps) {
-  const save = useChange()
+export function ConfirmDialog({ title, text, action, change, onClose, onDone = onClose, onSaved }: ConfirmDialogProps) {
+  const save = useChange(onSaved)
   const close = () => {
     if (!save.isPending) onClose()
   }
@@ -126,7 +107,7 @@ export function ConfirmDialog({ title, text, action, change, onClose }: ConfirmD
             type="button"
             className={controls.dangerButton}
             disabled={save.isPending}
-            onClick={() => save.mutate(change, { onSuccess: onClose })}
+            onClick={() => save.mutate(change, { onSuccess: onDone })}
           >
             {action}
           </button>
@@ -147,7 +128,10 @@ export function ShareDialog({ account, groups, onClose }: { account: AccountDeta
   return (
     <Dialog title={`Share ${account.name}`} onClose={onClose}>
       <div className={form.form}>
-        <p>Whoever you tick can see this account, but cannot change it.</p>
+        <p>
+          Whoever you tick sees this account with its transactions and notes, and the names of your categories. They can
+          set the category of a transaction and add notes, and nothing else.
+        </p>
         {others.length === 0 && <p>There is nobody to share with yet. First invite somebody to a group.</p>}
         {others.map((group) => (
           <fieldset key={group.id} className={styles.group}>
