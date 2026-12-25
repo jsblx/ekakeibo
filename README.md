@@ -2,7 +2,7 @@
 
 A personal finance PWA built with React 19 + TypeScript + Vite, using **Google Sheets as the database**. Tracks budgets, cash flow, and transactions with a Japandi-inspired design.
 
-The current app lives in `v1/`; run all commands below from that folder.
+The current app lives in `v1/`; run all commands below from that folder. The next version is being built in `v2/`, with its own server and PostgreSQL. It is not in use yet; see [v2/README.md](v2/README.md).
 
 ## Stack
 

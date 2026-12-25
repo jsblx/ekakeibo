@@ -25,6 +25,8 @@ Rules marked **(O)** are decisions of the owner: never change one without asking
 
 Node runs the TypeScript in `server/` and `scripts/` directly. So use only syntax that can be stripped (no enums, no parameter properties), and write the `.ts` ending in imports.
 
+Every read and save goes through `app/data/`. Pages use the hooks there (`queries.ts` and the files beside it) and never fetch or store anything themselves. For what both the server and the sample data serve, `DataSource` in `types.ts` is the contract. Whatever serves data filters, sorts, pages and sums it. Every long list and table is a `DataList` (`app/components/DataList.tsx`), where the page scrolls. It shows its columns side by side where the list itself is at least 830px wide, and stacked rows below that, so also on a desktop layout in a narrow window or on a tablet in portrait. A table with more columns than any screen is a `MatrixTable`, which scrolls inside its own frame.
+
 ## Installable app
 
 - **(O)** A progressive web app that can be installed on phones and desktops.
