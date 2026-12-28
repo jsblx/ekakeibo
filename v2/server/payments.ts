@@ -59,7 +59,12 @@ export function readParts(value: unknown, { total, currency, known }: { total: s
     if (id && !ids.delete(id)) throw notFound()
     const exact = requireAmount(amount, currency)
     if (signOf(exact) === 0 || signOf(exact) !== signOf(total)) throw new Refusal(400, 'invalid_parts')
-    return { id, amount: exact, categoryId: optionalUuid(categoryId), note: readNote(note, MOST_PART_NOTE) }
+    return {
+      id,
+      amount: exact,
+      categoryId: optionalUuid(categoryId),
+      note: readNote(note, MOST_PART_NOTE),
+    }
   })
   if (signOf(subtract(total, totalOf(wanted))) !== 0) throw new Refusal(400, 'parts_do_not_add_up')
   return wanted

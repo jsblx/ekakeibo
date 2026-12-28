@@ -11,16 +11,23 @@ import {
   WRONG_AMOUNT,
 } from '../data/money.ts'
 import type { Currency } from '../data/money.ts'
-import type { Split } from '../data/transfer-types.ts'
-import { MOST_NOTE, type Account, type Category, type LooseEntry, type SharedPayment } from '../data/types.ts'
+import { counterpart, type Seen, type Split, type SplitPart, type Wanted } from '../data/transfer-types.ts'
+import {
+  MOST_NOTE,
+  type Account,
+  type Category,
+  type LooseEntry,
+  type SharedPayment,
+  type Transaction,
+} from '../data/types.ts'
 import { looseAccount, looseCurrency } from './looseAccount.ts'
 
 /**
  * What the drawer of a payment knows and decides, without React. The payment as it was saved is read
  * from the server when the drawer opens and copied once (`Saved`); what is typed is kept beside it
  * (`Draft`). Whatever the drawer says or sends comes from comparing these two, each question answered in
- * one place. A save names the version of that copy, and the server refuses it if the payment has changed
- * since: nothing here guesses what is saved now.
+ * one place. A save names the version of that copy and says what was in it. If the payment has changed
+ * since, the server combines the two changes or refuses: nothing here guesses what is saved now.
  */
 
 type Direction = 'in' | 'out'
@@ -44,6 +51,8 @@ interface SavedPart {
   categoryId: string
   note: string
   isTransfer: boolean
+  /** Of a side of a transfer: what names the other side. */
+  transfer?: string
 }
 
 /** The payment as the drawer found it. */
@@ -51,7 +60,7 @@ export interface Saved extends Fields {
   /** Undefined for a new payment. */
   id?: string
   currency?: Currency
-  /** What the server calls this state of it. */
+  /** What the server calls this state of it. None if it was not read from the server. */
   version?: string
   /** The other side, if the payment is one side of a transfer. */
   other?: Split['other']
@@ -129,14 +138,16 @@ export const savedEntry = ({ id, version, date, description, categoryId, money, 
   isLoose: true,
 })
 
+const savedPart = (part: SplitPart): SavedPart => ({
+  ...part,
+  amount: absolute(part.amount),
+  categoryId: part.categoryId ?? '',
+  note: part.note ?? '',
+})
+
 /** A payment as the server read it. `id` is the part that was opened; with one part, it is not split. */
 export function savedSplit(id: string, split: Split): Saved {
-  const parts = split.parts.map((part) => ({
-    ...part,
-    amount: absolute(part.amount),
-    categoryId: part.categoryId ?? '',
-    note: part.note ?? '',
-  }))
+  const parts = split.parts.map(savedPart)
   const only = parts.length > 1 ? null : parts[0]
   return {
     id,
@@ -152,6 +163,31 @@ export function savedSplit(id: string, split: Split): Saved {
     other: split.other,
     parts: only ? null : parts,
     isTransfer: only?.isTransfer ?? false,
+    isLoose: false,
+  }
+}
+
+/**
+ * A saved payment from its row in a list, to open it without a connection. The row of a part has all
+ * parts with it. Null if it does not.
+ */
+export function savedFromList(opened: Transaction): Saved | null {
+  const { id, date, description, accountId, categoryId, money, note, transfer, splitId, split, allParts } = opened
+  if (splitId && !(split && allParts)) return null
+  const amount = split?.amount ?? money.amount
+  return {
+    id,
+    date,
+    description,
+    accountId,
+    categoryId: splitId ? '' : (categoryId ?? ''),
+    amount: absolute(amount),
+    direction: directionOf(amount),
+    currency: money.currency,
+    note: note ?? '',
+    other: splitId ? null : (transfer?.other ?? null),
+    parts: allParts?.map(savedPart) ?? null,
+    isTransfer: !splitId && transfer !== undefined,
     isLoose: false,
   }
 }
@@ -393,7 +429,17 @@ export interface PaymentRequest {
   }
 }
 
-/** The request that saves the payment, whole or split, or what is wrong. */
+/** The request of the drawer for a payment that is saved: all that it showed first, and all that it shows now. */
+export interface CombineRequest {
+  method: 'PATCH'
+  path: string
+  body: { seen: Seen; wanted: Wanted }
+}
+
+/**
+ * The request that saves the payment, whole or split, or what is wrong. For a payment that is saved,
+ * this is the one that is refused after any change elsewhere; the drawer sends it as `combined` has it.
+ */
 export function toRequest(saved: Saved, draft: FilledDraft): PaymentRequest | Wrong {
   const { currency, direction, parts } = draft
   if (!draft.hasAccount) return { wrong: 'Your accounts could not be loaded. Try again in a moment.', field: '' }
@@ -447,6 +493,68 @@ export function toRequest(saved: Saved, draft: FilledDraft): PaymentRequest | Wr
   return saved.id
     ? { method: 'PATCH', path: `transactions/${saved.id}`, body: { ...body, version: saved.version } }
     : { method: 'POST', path: 'transactions', body: { ...body, note: note || undefined } }
+}
+
+/** A saved payment as the drawer showed it, as the server compares it. */
+export function seenOf(saved: Saved): Seen {
+  const amount = (typed: string) => withSign(typed, saved.direction)
+  const rows = saved.parts
+    ? saved.parts.map((part) => ({
+        id: part.id,
+        amount: amount(part.amount),
+        categoryId: part.categoryId || null,
+        note: part.note || null,
+        transfer: part.isTransfer ? (part.transfer ?? '') : null,
+      }))
+    : [
+        {
+          id: saved.id!,
+          amount: amount(saved.amount),
+          categoryId: saved.categoryId || null,
+          note: null,
+          transfer: saved.isTransfer
+            ? saved.other
+              ? counterpart({ ...saved.other, amount: saved.other.money.amount })
+              : ''
+            : null,
+        },
+      ]
+  return {
+    date: saved.date,
+    description: saved.description,
+    accountId: saved.accountId,
+    note: saved.note || null,
+    rows,
+  }
+}
+
+/**
+ * The request for a saved payment that the server can combine with what was changed elsewhere. It has
+ * exactly what was seen and exactly what the drawer shows now, every note too: nothing is left for the
+ * server to guess. `newId` names a new part, the same one each time it is sent.
+ */
+export function combined(
+  { path, body }: PaymentRequest,
+  saved: Saved,
+  draft: Draft,
+  newId: (key: number) => string,
+): CombineRequest {
+  const noteOf = (typed: string) => typed.trim() || null
+  const { date, description, accountId, amount, categoryId, parts } = body
+  const rows = parts
+    ? parts.map((part, i) => ({
+        id: part.id ?? newId(draft.parts![i]!.key),
+        amount: part.amount,
+        categoryId: part.categoryId,
+        note: noteOf(draft.parts![i]!.note),
+      }))
+    : // Of parts that are joined, the first stays.
+      [{ id: saved.parts?.[0]?.id ?? saved.id!, amount, categoryId, note: null }]
+  return {
+    method: 'PATCH',
+    path,
+    body: { seen: seenOf(saved), wanted: { date, description, accountId: accountId!, note: noteOf(draft.note), rows } },
+  }
 }
 
 // --- On an account of somebody else ---

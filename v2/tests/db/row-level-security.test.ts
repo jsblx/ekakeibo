@@ -93,9 +93,11 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
 const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'loose_entries', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
 // Apart from the books: the server may add to it and read it, and nothing else.
 const DISMISSED = 'dismissed_suggestions'
+// Which changes are saved already: each person's own.
+const SAVED = 'saved_requests'
 // Written by triggers. The server may read it, and nothing else.
 const KEPT = 'budget_months'
-const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS, DISMISSED, KEPT]
+const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS, DISMISSED, KEPT, SAVED]
 const INTERNAL = ['allowed_emails', 'sessions', 'sign_in_log', 'rate_limits']
 
 test('every table has row level security, and is known here', async () => {
@@ -141,6 +143,22 @@ describe('reading without any condition', () => {
         run(visitor, `insert into ekakeibo.${DISMISSED} (owner_id, kind, key) values ($1, 'rule', 'x')`, [owner.id]),
       ).rejects.toThrow('row-level security')
     }
+  })
+
+  test('which changes a person has saved is for them alone', async () => {
+    const theirs = `insert into ekakeibo.${SAVED} (person_id, key, wanted) values ($1, gen_random_uuid(), '{"note": "Mine"}')`
+    for (const visitor of [shared, member, stranger]) {
+      await expect(run(visitor, theirs, [owner.id])).rejects.toThrow('row-level security')
+    }
+    await t.owner.query(theirs, [owner.id])
+    expect((await run(owner, `select * from ekakeibo.${SAVED}`)).rows).toHaveLength(1)
+    for (const visitor of [null, shared, member, stranger]) {
+      expect((await run(visitor, `select * from ekakeibo.${SAVED}`)).rows).toEqual([])
+      expect((await run(visitor, `delete from ekakeibo.${SAVED}`)).rowCount).toBe(0)
+    }
+    // What a try asked for is as personal as the payment, and is never changed afterwards.
+    await expect(run(owner, `update ekakeibo.${SAVED} set wanted = null`)).rejects.toThrow('permission denied')
+    await t.owner.query(`delete from ekakeibo.${SAVED}`)
   })
 
   test('what was planned in each month is for the owner of the budget alone', async () => {

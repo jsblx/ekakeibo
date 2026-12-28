@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { isChangedElsewhere } from '../data/api.ts'
 import type { AccountDetails, Group } from '../data/sharing-types.ts'
+import type { Retries } from '../data/retries.ts'
 import { useChange, usePerson } from '../data/sharing.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
@@ -93,11 +94,13 @@ interface ConfirmDialogProps {
   onNewest?: () => void
   /** Told of that refusal, for what stays open behind this. */
   onElsewhere?: (refused: Error) => void
+  /** Of what stays open behind this, so that a try from here is known after it was closed. */
+  retries?: Retries
 }
 
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { title, text, action, change, onClose, onDone = onClose, onSaved, onNewest, onElsewhere } = props
-  const save = useChange(onSaved)
+  const { title, text, action, change, onClose, onDone = onClose, onSaved, onNewest, onElsewhere, retries } = props
+  const save = useChange(onSaved, retries)
   const elsewhere = onNewest && isChangedElsewhere(save.error) ? save.error!.message : ''
   const close = () => {
     if (!save.isPending) onClose()

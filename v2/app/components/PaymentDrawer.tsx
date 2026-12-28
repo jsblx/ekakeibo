@@ -1,13 +1,20 @@
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ApiError, isChangedElsewhere } from '../data/api.ts'
+import { ApiError, isChangedElsewhere, isUnanswered } from '../data/api.ts'
 import { formatDay } from '../data/dates.ts'
 import { CURRENCIES, formatMoney, signOf, type Currency } from '../data/money.ts'
 import { useAccounts, useCategories } from '../data/queries.ts'
+import { noRetries } from '../data/retries.ts'
 import { useChange } from '../data/sharing.ts'
 import { MOST_PARTS } from '../data/transfer-types.ts'
 import { useLooseEntry, useSharedPayment, useSplit } from '../data/transfers.ts'
-import { MOST_NOTE, MOST_PART_NOTE, type LooseEntry, type SharedPayment, type Transaction } from '../data/types.ts'
+import {
+  MOST_NOTE,
+  MOST_PART_NOTE,
+  type LooseEntry,
+  type SharedPayment,
+  type Transaction,
+} from '../data/types.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
@@ -18,6 +25,7 @@ import form from './NoteDialogs.module.css'
 import { LoadState } from './Page.tsx'
 import { PairDialog } from './PairDialog.tsx'
 import {
+  combined,
   endedTransfers,
   fillIn,
   isChanged,
@@ -27,6 +35,7 @@ import {
   newPayment,
   partsState,
   savedEntry,
+  savedFromList,
   savedSplit,
   startDraft,
   toRequest,
@@ -49,7 +58,8 @@ export type TransactionStart = 'edit' | 'split' | 'pair' | 'delete'
  * category and the notes.
  *
  * A saved payment of one's own is read from the server before anything can be done with it, and kept as
- * it was read. A save names that version, and the server refuses it if the payment has changed since.
+ * it was read. A save has all that was in it and all that is to be; if the payment has changed since, the
+ * server combines the two or refuses. Without a connection it opens as the list shows it.
  * The rules are in paymentDraft.ts.
  */
 export function PaymentDrawer({
@@ -117,6 +127,11 @@ function ReadPayment({
   // The first answer is kept: the fields and the version that a save names are of the same moment.
   const [saved, setSaved] = useState<Saved | null>(null)
   if (!saved && data) setSaved(savedSplit(transaction.id, data))
+  // Without a connection, as the list shows it. Only the deletion needs the server's own.
+  if (!saved && !data && start !== 'delete' && isUnanswered(error)) {
+    const listed = savedFromList(transaction)
+    if (listed) setSaved(listed)
+  }
   if (!saved) {
     const title = start === 'delete' ? 'Delete transaction?' : `Edit ${transaction.description}`
     return <Reading title={title} error={error} onRetry={() => void refetch()} onClose={onClose} />
@@ -380,7 +395,13 @@ function OwnPayment({
   const formId = useId()
   const accounts = useAccounts()
   const categories = useCategories()
-  const save = useChange()
+  const [retries] = useState(noRetries)
+  const save = useChange(undefined, retries)
+  // The same name each time a new part is sent, so that a try that did arrive is known.
+  const [newIds] = useState(() => new Map<number, string>())
+  const newId = (key: number) => newIds.get(key) ?? newIds.set(key, crypto.randomUUID()).get(key)!
+  // Opened from the list, without a connection. What needs the server's own state waits for one.
+  const fromList = saved.id !== undefined && saved.version === undefined
   // A new payment that was asked for in one currency can go to no account of another.
   const only = saved.id ? undefined : saved.currency
   const mine = accounts.data?.filter((account) => account.isMine && (!only || account.currency === only)) ?? []
@@ -412,7 +433,11 @@ function OwnPayment({
       return
     }
     begin()
-    save.mutate(request, { onSuccess: onClose, onError: (failed) => refused(failed, '[data-save]') })
+    // An entry in no account is no payment yet: its changes are not combined.
+    save.mutate(saved.id && !saved.isLoose ? combined(request, saved, draft, newId) : request, {
+      onSuccess: onClose,
+      onError: (failed) => refused(failed, '[data-save]'),
+    })
   }
 
   function endTransfer() {
@@ -428,6 +453,7 @@ function OwnPayment({
       <ConfirmDialog
         {...deletion(saved)}
         action="Delete"
+        retries={retries}
         onClose={() => setRemoving(false)}
         onDone={onClose}
         onNewest={onNewest}
@@ -686,7 +712,13 @@ function OwnPayment({
               It counts neither as spending nor as income.
             </p>
           )}
-          {saved.id && (
+          {fromList && (
+            <p className={styles.text}>
+              No connection. This is the payment as this device last showed it. Saving, deleting and transfers need a
+              connection.
+            </p>
+          )}
+          {saved.id && !fromList && (
             <div className={styles.buttons}>
               {!saved.parts && saved.isTransfer && (
                 <button
@@ -720,7 +752,7 @@ function OwnPayment({
               </button>
             </div>
           )}
-          {saved.id && !saved.isLoose && !saved.parts && changed && signOf(saved.amount) !== 0 && (
+          {saved.id && !saved.isLoose && !fromList && !saved.parts && changed && signOf(saved.amount) !== 0 && (
             <p className={styles.text}>
               Save or cancel your changes to use “{saved.isTransfer ? 'End transfer' : 'Pair as transfer…'}”.
             </p>
@@ -782,7 +814,11 @@ function MemberForm({
     if (busy || elsewhere) return
     // Also without a change: an earlier try whose answer got lost may have saved one.
     begin()
-    save.mutate(memberRequest(payment, typed), {
+    const request = memberRequest(payment, typed)
+    // What was changed elsewhere stays, unless it is changed here too. The server has to know whether this
+    // was a part: what is chosen for one is never for the whole payment, nor the other way round.
+    const seen = { ...request.body.seen, splitId: payment.splitId ?? null }
+    save.mutate({ ...request, body: { ...request.body, seen, combine: true } }, {
       onSuccess: onClose,
       onError: (failed) => refused(failed, '[data-save]'),
     })

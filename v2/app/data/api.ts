@@ -49,6 +49,9 @@ export class ApiError extends Error {
 /** A change that the server refused because the payment is not as it was read any more. */
 export const isChangedElsewhere = (error: unknown) => error instanceof ApiError && error.code === 'changed'
 
+/** No answer came that says whether a change was saved, so it may have been. */
+export const isUnanswered = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500)
+
 async function request(path: string, init: RequestInit) {
   try {
     return await fetch(`/api/${path}`, init)
@@ -64,6 +67,7 @@ export async function api<T = void>(
   path: string,
   body?: object,
   signal?: AbortSignal,
+  headers: Record<string, string> = {},
 ) {
   const response = await request(path, {
     method,
@@ -71,6 +75,7 @@ export async function api<T = void>(
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       // Only this device knows the day where the person is. The budget of a month is kept by it.
       ...(method === 'GET' ? {} : { 'X-Today': today() }),
+      ...headers,
     },
     body: body ? JSON.stringify(body) : undefined,
     signal,

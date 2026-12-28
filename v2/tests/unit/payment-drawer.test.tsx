@@ -7,11 +7,13 @@ import { PaymentDrawer, type TransactionStart } from '../../app/components/Payme
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
-import type { Split } from '../../app/data/transfer-types.ts'
+import type { Seen, Split, Wanted } from '../../app/data/transfer-types.ts'
 import type { LooseEntry, SharedPayment, Transaction } from '../../app/data/types.ts'
 
 /** What was sent to the server, in order. */
 let sent: { method: string; path: string; body: unknown }[] = []
+/** The key that each of them had, by which the server knows one that is sent again. */
+let keys: string[] = []
 let parts: Split
 /** What the server has of the payment on a shared account, when it is read by itself. */
 let sharedNow: SharedPayment
@@ -27,6 +29,7 @@ const source = createSampleSource({ today: '2030-06-15' })
 
 beforeEach(() => {
   sent = []
+  keys = []
   reads = []
   answer = null
   onClose.mockClear()
@@ -46,6 +49,7 @@ beforeEach(() => {
       return Promise.resolve(Response.json(path.endsWith('/split') ? parts : sharedNow))
     }
     sent.push({ method, path, body: init.body === undefined ? undefined : JSON.parse(init.body as string) })
+    keys.push((init.headers as Record<string, string>)['Idempotency-Key']!)
     if (answer) return answer()
     return Promise.resolve(new Response(null, { status: 204 }))
   })
@@ -114,6 +118,8 @@ async function open(transaction?: Transaction, start?: TransactionStart, client 
   return { client, unmount, showAgain: (newer: Transaction) => rerender(drawer(newer)) }
 }
 
+/** What the drawer sent for a saved payment: all that it showed first, and all that it shows now. */
+const states = (n = -1) => sent.at(n)!.body as { seen: Seen; wanted: Wanted; earlier?: string[] }
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name, { exact: true })
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
 const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -209,7 +215,7 @@ test('splits while adding, and says above Save what is still unassigned', async 
   ])
 })
 
-test('edits everything of a split payment, and sends only the notes that were changed', async () => {
+test('edits everything of a split payment, and sends all that was seen and all that is wanted', async () => {
   parts = splitParts
   await open({ ...saved, splitId: 's', note: 'Saturday', partNote: 'Rice' })
   await screen.findByRole('group', { name: 'Part 2' })
@@ -228,16 +234,27 @@ test('edits everything of a split payment, and sends only the notes that were ch
       method: 'PATCH',
       path: 'transactions/one',
       body: {
-        version: 'v1',
-        accountId: 'chequing',
-        date: '2030-06-11',
-        description: 'Big shop',
-        amount: '-200.35',
-        categoryId: null,
-        parts: [
-          { id: 'one', amount: '-100.00', categoryId: 'Groceries' },
-          { id: 'two', amount: '-100.35', categoryId: 'Gifts', note: 'Candles' },
-        ],
+        wanted: {
+          accountId: 'chequing',
+          date: '2030-06-11',
+          description: 'Big shop',
+          // Every note, also those that stay.
+          note: 'Saturday',
+          rows: [
+            { id: 'one', amount: '-100.00', categoryId: 'Groceries', note: 'Rice' },
+            { id: 'two', amount: '-100.35', categoryId: 'Gifts', note: 'Candles' },
+          ],
+        },
+        seen: {
+          date: '2030-06-10',
+          description: 'Bulk store',
+          accountId: 'chequing',
+          note: 'Saturday',
+          rows: [
+            { id: 'one', amount: '-100.00', categoryId: 'Groceries', note: 'Rice', transfer: null },
+            { id: 'two', amount: '-80.35', categoryId: 'Gifts', note: null, transfer: null },
+          ],
+        },
       },
     },
   ])
@@ -260,15 +277,13 @@ test('joins the parts in the drawer with all their notes, and splitting again br
 
   tap('Join into one')
   await submit()
-  expect(sent).toEqual([
-    {
-      method: 'PATCH',
-      path: 'transactions/one',
-      body: expect.objectContaining({ amount: '-180.35', parts: null }) as unknown,
-    },
-  ])
-  // As the field shows it, so the server puts the notes together.
-  expect(sent[0]!.body).not.toHaveProperty('note')
+  expect(sent).toMatchObject([{ method: 'PATCH', path: 'transactions/one' }])
+  // The note is sent as the field shows it, so nothing is put into it that was not seen.
+  expect(states().wanted).toMatchObject({
+    note: 'Saturday; Rice',
+    rows: [{ id: 'one', amount: '-180.35', categoryId: null, note: null }],
+  })
+  expect(states().wanted.rows).toHaveLength(1)
 })
 
 test.each([
@@ -367,7 +382,8 @@ test('a note that is cleared after joining stays cleared', async () => {
   expect(field('Note').value).toBe('Rice')
   type('Note', '')
   await submit()
-  expect(sent[0]!.body).toMatchObject({ note: null, parts: null })
+  expect(states().wanted).toMatchObject({ note: null, rows: [{ id: 'one', note: null }] })
+  expect(states().wanted.rows).toHaveLength(1)
 })
 
 test('a payment that was joined meanwhile opens as one', async () => {
@@ -376,7 +392,8 @@ test('a payment that was joined meanwhile opens as one', async () => {
   await screen.findByRole('button', { name: 'Split into parts' })
   expect(field('Category').value).toBe('Groceries')
   await submit()
-  expect(sent[0]!.body).not.toHaveProperty('parts')
+  expect(states().seen.rows).toHaveLength(1)
+  expect(states().wanted.rows).toHaveLength(1)
 })
 
 test('the drawer stays above the keyboard of a phone', async () => {
@@ -401,14 +418,12 @@ test('splitting a saved payment keeps it as the first part', async () => {
   type('Amount of part 1 in CAD', '180')
   tap('Put it in part 2')
   await submit()
-  expect(sent[0]!.body).toMatchObject({
-    parts: [
-      { id: 'one', amount: '-180', categoryId: 'Groceries' },
-      { amount: '-0.35', categoryId: null },
-    ],
-  })
-  // Left alone, a note stays as it is on the server.
-  expect(sent[0]!.body).not.toHaveProperty('note')
+  expect(states().wanted.rows).toEqual([
+    { id: 'one', amount: '-180', categoryId: 'Groceries', note: null },
+    { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, amount: '-0.35', categoryId: null, note: null },
+  ])
+  // Left alone, a note stays as it was seen.
+  expect([states().seen.note, states().wanted.note]).toEqual([null, null])
 })
 
 test('a tap beside the drawer closes it only while nothing was changed', async () => {
@@ -451,7 +466,7 @@ test('on a shared account, only what was changed of the category and the notes i
   expect(within(dialog).getAllByRole('textbox')).toHaveLength(1)
   type('Part note', 'Candles')
   await submit()
-  // All three in one, with what was seen. The server writes only what differs from that.
+  // All three in one, with what was seen, and of which part. The server writes only what differs from that.
   expect(sent).toEqual([
     memberSends(
       { categoryId: 'Groceries', note: 'From the owner', partNote: 'Candles' },
@@ -465,7 +480,8 @@ test('on a shared account, only what was changed of the category and the notes i
 const memberSends = (to: object, seen: object) => ({
   method: 'PUT',
   path: 'transactions/one/category-and-notes',
-  body: { ...to, seen },
+  // All of these are a part of the split "s".
+  body: { ...to, seen: { ...seen, splitId: 's' }, combine: true },
 })
 /** What the server answers to a change from a state that is no more. */
 const changedElsewhere = () => Promise.resolve(Response.json({ error: 'changed' }, { status: 409 }))
@@ -487,7 +503,6 @@ const readAgain = (client: QueryClient) =>
     await client.refetchQueries({ queryKey: ['split', 'one'] })
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
-const lastBody = () => sent.at(-1)!.body as { note?: string | null; parts?: { id?: string; note?: string | null }[] }
 
 test.each<[string, () => void, () => void]>([
   ['the amount', () => type('Amount of part 2 in CAD', '80'), () => type('Amount of part 2 in CAD', '80.35')],
@@ -595,9 +610,10 @@ test('a note that a member writes while the drawer is open is neither shown over
   expect(field('Note for part 2').value).toBe('Candles')
   expect(field('Note').value).toBe('')
   await submit()
-  expect(lastBody()).not.toHaveProperty('note')
-  expect(lastBody().parts![0]).not.toHaveProperty('note')
-  expect(lastBody().parts![1]).toMatchObject({ note: 'Candles' })
+  // As it was seen, on both sides: so the server keeps what the member wrote.
+  expect([states().seen.note, states().wanted.note]).toEqual([null, null])
+  expect([states().seen.rows[0]!.note, states().wanted.rows[0]!.note]).toEqual(['Rice', 'Rice'])
+  expect(states().wanted.rows[1]).toMatchObject({ note: 'Candles' })
 })
 
 test('a read that fails later does not take the drawer away', async () => {
@@ -666,11 +682,11 @@ test('a payment that is read again while the drawer is open keeps what it was op
   expect(screen.getByText(/A transfer with Peso Savings/)).toBeTruthy()
   expect(transferEnds()).toBe(false)
   await submit()
-  expect(lastBody()).not.toHaveProperty('note')
-  expect(lastBody()).toMatchObject({ amount: '-180.35' })
+  expect([states().seen.note, states().wanted.note]).toEqual(['Mine', 'Mine'])
+  expect(states().wanted.rows).toMatchObject([{ amount: '-180.35' }])
 })
 
-test('after a lost answer, trying again is refused, as the first try did arrive', async () => {
+test('after a lost answer, another change names the first try, and a refusal is shown', async () => {
   parts = splitParts
   await open({ ...saved, splitId: 's' })
   await screen.findByRole('group', { name: 'Part 2' })
@@ -682,12 +698,16 @@ test('after a lost answer, trying again is refused, as the first try did arrive'
   answer = changedElsewhere
   await submit()
   expect((await screen.findByRole('alert')).textContent).toBe(CHANGED)
-  // The same version both times: nothing is guessed about what the first try saved.
-  expect(sent.map(({ body }) => (body as { version: string }).version)).toEqual(['v1', 'v1'])
+  // The same was seen both times: nothing is guessed about what the first try saved.
+  expect(states(1).seen).toEqual(states(0).seen)
+  expect([states(0).wanted.note, states(1).wanted.note]).toEqual(['Sunday', 'Saturday'])
+  expect(keys[1]).not.toBe(keys[0])
+  expect(states(0)).not.toHaveProperty('earlier')
+  expect(states(1).earlier).toEqual([keys[0]])
   expect(save().disabled).toBe(true)
 })
 
-test('a note that the server refused is not there, so putting it back sends nothing', async () => {
+test('a note that the server refused is not there, so putting it back is no change', async () => {
   await open(saved)
   type('Note', 'Mine')
   answer = () => Promise.resolve(Response.json({ error: 'invalid_date' }, { status: 400 }))
@@ -698,7 +718,8 @@ test('a note that the server refused is not there, so putting it back sends noth
   await submit()
   // Else it would take away what a member may have written since.
   expect(sent).toHaveLength(2)
-  expect(lastBody()).not.toHaveProperty('note')
+  expect([states().seen.note, states().wanted.note]).toEqual([null, null])
+  expect(states()).not.toHaveProperty('earlier')
 })
 
 test('a save that fails is said at once, also while the page is still being read again', async () => {
@@ -750,9 +771,11 @@ test('member: after a lost answer, everything is sent again with what was seen, 
   answer = changedElsewhere
   await submit()
   const before = { categoryId: 'Groceries', note: null, partNote: null }
+  const second = memberSends(before, before)
   expect(sent).toEqual([
     memberSends({ categoryId: 'Gifts', note: 'Mine', partNote: null }, before),
-    memberSends(before, before),
+    // It also names the first try, in case that did arrive.
+    { ...second, body: { ...second.body, earlier: [keys[0]] } },
   ])
   expect((await screen.findByRole('alert')).textContent).toBe(CHANGED)
 })
@@ -838,7 +861,10 @@ test('what the server has counts, not what the list shows: a split made elsewher
   // Until the accounts are there.
   await screen.findAllByRole('option', { name: /Everyday Chequing/ })
   await submit()
-  expect(sent[0]!.body).toMatchObject({ version: 'v1', parts: [{ id: 'one' }, { id: 'two' }] })
+  expect(states()).toMatchObject({
+    seen: { note: 'Saturday', rows: [{ id: 'one', note: 'Rice' }, { id: 'two' }] },
+    wanted: { rows: [{ id: 'one' }, { id: 'two' }] },
+  })
 })
 
 test('each opening reads anew, and nothing of an earlier one is kept', async () => {
@@ -854,11 +880,18 @@ test('each opening reads anew, and nothing of an earlier one is kept', async () 
   expect(reads).toEqual(['transactions/one/split', 'transactions/one/split'])
 })
 
-test.each<TransactionStart>(['edit', 'split', 'delete'])('without a connection, "%s" says so and offers to try again', async (start) => {
+const HALF: Transaction = { ...saved, splitId: 's', split: { amount: '-180.35', parts: 2, balance: '0.00' } }
+
+test.each<[TransactionStart, Transaction]>([
+  ['delete', saved],
+  // The list has one of its two parts.
+  ['edit', HALF],
+  ['split', HALF],
+])('without a connection, "%s" of what is not all in memory says so and offers to try again', async (start, shown) => {
   const read = fetch
   vi.stubGlobal('fetch', offline)
   parts = readOf(saved)
-  show(saved, start)
+  show(shown, start)
   const again = await screen.findByRole('button', { name: 'Try again' })
   expect(screen.queryByLabelText('What for')).toBeNull()
   expect(screen.queryByRole('button', { name: /^(Save|Delete)$/ })).toBeNull()
@@ -912,7 +945,9 @@ test('refused as changed: the text stays, typing does not clear it, and the butt
   expect(save().disabled).toBe(false)
   answer = null
   await submit()
-  expect((sent[1]!.body as { version: string }).version).toBe('v2')
+  // It is made from what was opened last, and has nothing to do with the refused one.
+  expect(states(1).seen.note).toBe('From the phone')
+  expect(states(1)).not.toHaveProperty('earlier')
   expect(onClose).toHaveBeenCalled()
 })
 
@@ -1042,6 +1077,21 @@ test('an entry that gets an account becomes a payment, which the drawer says bef
   expect(sent).toMatchObject([{ method: 'POST', path: 'loose-entries/lent/move', body: { accountId: 'savings', version: 'v1' } }])
 })
 
+test('an entry that gets an account is sent again as the same try after a lost answer', async () => {
+  await openEntry()
+  answer = offline
+  type('Account', 'savings')
+  await submit()
+  await waitFor(() => expect(save().disabled).toBe(false))
+  // The first try arrived, so the server only says that it is done.
+  answer = () => Promise.resolve(new Response(null, { status: 204 }))
+  await submit()
+  expect(keys).toHaveLength(2)
+  expect(keys[1]).toBe(keys[0])
+  expect(sent[1]).toEqual(sent[0])
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+})
+
 test('an entry that was changed elsewhere is not written over, and opens anew', async () => {
   await openEntry()
   answer = () => Promise.resolve(Response.json({ error: 'changed' }, { status: 409 }))
@@ -1086,4 +1136,187 @@ test('a new payment can be in no account, unless it is split; a saved one stays 
 
   await open(saved)
   expect(none()).toBeNull()
+})
+
+test('a change of an entry in no account says nothing about what was seen, also when it is sent again', async () => {
+  await openEntry()
+  type('What for', 'Taxi')
+  answer = offline
+  await submit()
+  await screen.findByRole('alert')
+  type('What for', 'Cab')
+  answer = null
+  await submit()
+  expect(sent).toHaveLength(2)
+  for (const { body } of sent) {
+    expect(body).not.toHaveProperty('seen')
+    expect(body).not.toHaveProperty('earlier')
+  }
+})
+
+// --- Without a connection, and sending again ---
+
+const NO_CONNECTION = /No connection\. This is the payment as this device last showed it/
+
+test.each<TransactionStart>(['edit', 'split'])('without a connection, "%s" opens the payment as the list shows it', async (start) => {
+  const online = fetch
+  vi.stubGlobal('fetch', offline)
+  await open({ ...(start === 'split' ? saved : side), note: 'Mine' }, start)
+  await screen.findByText(NO_CONNECTION)
+  expect(field('What for').value).toBe('Bulk store')
+  expect(field('Amount in CAD').value).toBe('180.35')
+  expect(field('Note').value).toBe('Mine')
+  // What needs the server's own state waits.
+  expect(screen.queryByRole('button', { name: /^(Delete…|End transfer|Pair as transfer…)$/ })).toBeNull()
+
+  type('What for', 'Big shop')
+  if (start === 'split') {
+    type('Amount of part 1 in CAD', '100')
+    tap('Put it in part 2')
+  }
+  await submit()
+  expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
+  expect(field('What for').value).toBe('Big shop')
+
+  vi.stubGlobal('fetch', online)
+  sent = []
+  await submit()
+  // What was seen is what the server compares with.
+  expect(states()).toMatchObject({
+    wanted: { description: 'Big shop', note: 'Mine' },
+    seen: { description: 'Bulk store', note: 'Mine', rows: [{ id: 'one', amount: '-180.35', categoryId: 'Groceries' }] },
+  })
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+})
+
+test('without a connection, a split payment opens with all its parts from any of them, and is saved after it', async () => {
+  // As a list that is filtered by "Gifts" has it: the second part alone.
+  const second: Transaction = {
+    ...saved,
+    id: 'two',
+    categoryId: 'Gifts',
+    money: { amount: '-80.35', currency: 'CAD' },
+    note: 'Saturday',
+    splitId: 's',
+    split: { amount: '-180.35', parts: 2, balance: '0.00' },
+    allParts: [splitParts.parts[0]!, { ...splitParts.parts[1]!, isTransfer: true, transfer: '2030-06-11|Jar|80.35' }],
+  }
+  const online = fetch
+  vi.stubGlobal('fetch', offline)
+  await open(second)
+  await screen.findByRole('group', { name: 'Part 2' })
+  expect(screen.getByText(NO_CONNECTION)).toBeTruthy()
+  expect(field('Amount in CAD').value).toBe('180.35')
+  expect(field('Note').value).toBe('Saturday')
+  expect(field('Note for part 1').value).toBe('Rice')
+  expect(field('Amount of part 2 in CAD').value).toBe('80.35')
+  expect(screen.getByText('A side of a transfer.')).toBeTruthy()
+
+  type('Note for part 1', 'Oil')
+  await submit()
+  await screen.findByRole('alert')
+  vi.stubGlobal('fetch', online)
+  sent = []
+  await submit()
+  expect(states().seen.rows).toEqual([
+    { id: 'one', amount: '-100.00', categoryId: 'Groceries', note: 'Rice', transfer: null },
+    { id: 'two', amount: '-80.35', categoryId: 'Gifts', note: null, transfer: '2030-06-11|Jar|80.35' },
+  ])
+  expect(states().wanted.rows).toMatchObject([{ id: 'one', note: 'Oil' }, { id: 'two', note: null }])
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+})
+
+test('the same change sent again has the same key, another one a key of its own', async () => {
+  await open(saved)
+  type('Note', 'Mine')
+  answer = offline
+  await submit()
+  await screen.findByRole('alert')
+  await submit()
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(keys[1]).toBe(keys[0])
+  expect(sent[1]).toEqual(sent[0])
+  await screen.findByRole('alert')
+  type('Note', 'Mine, still')
+  answer = null
+  await submit()
+  expect(keys[2]).not.toBe(keys[0])
+  expect(states(2).earlier).toEqual([keys[0]])
+})
+
+test('every try without an answer is named, oldest first, and none is ever left out', async () => {
+  await open(saved)
+  answer = offline
+  for (let i = 0; i < 30; i++) {
+    type('Note', `Try ${i}`)
+    await submit()
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeTruthy())
+  }
+  // One that the server refused was not saved, so it is not among them.
+  type('Note', 'Refused')
+  answer = () => Promise.resolve(Response.json({ error: 'invalid_date' }, { status: 400 }))
+  await submit()
+  await screen.findByRole('alert')
+  type('Note', 'Last')
+  answer = null
+  await submit()
+  expect(new Set(keys).size).toBe(32)
+  expect(states().earlier).toEqual(keys.slice(0, 30))
+})
+
+test.each(['the same change', 'another change'])('%s, when a try is so old that the server may have forgotten it, counts as changed elsewhere', async (which) => {
+  await open(saved)
+  type('Note', 'Mine')
+  answer = offline
+  await submit()
+  await screen.findByRole('alert')
+  const day = 24 * 60 * 60 * 1000
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    // Sent again later, it is still as old as when it was sent first.
+    clock.mockReturnValue(now + 5 * day)
+    await submit()
+    await waitFor(() => expect(sent).toHaveLength(2))
+    await screen.findByRole('alert')
+    clock.mockReturnValue(now + 6 * day + 60_000)
+    if (which === 'another change') type('Note', 'Mine, still')
+    answer = null
+    await submit()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(CHANGED))
+    expect(sent).toHaveLength(2)
+    expect(save().disabled).toBe(true)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+test('a new part keeps its name from one try to the next', async () => {
+  await open(saved, 'split')
+  type('Amount of part 1 in CAD', '180')
+  tap('Put it in part 2')
+  answer = offline
+  await submit()
+  await screen.findByRole('alert')
+  type('Note for part 2', 'Candles')
+  answer = null
+  await submit()
+  const added = sent.map((_one, i) => states(i).wanted.rows[1]!.id)
+  expect(added[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(added[1]).toBe(added[0])
+})
+
+test('a deletion that is sent again, also after Cancel, has the same key', async () => {
+  await open(saved)
+  tap('Delete…')
+  answer = offline
+  tap('Delete')
+  await screen.findByRole('alert')
+  tap('Cancel')
+  tap('Delete…')
+  answer = null
+  tap('Delete')
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(keys).toHaveLength(2)
+  expect(keys[1]).toBe(keys[0])
 })
