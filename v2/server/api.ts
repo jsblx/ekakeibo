@@ -2,7 +2,7 @@ import type { Context, Env, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { AccountDetails, Group, Invitation, SessionInfo } from '../app/data/sharing-types.ts'
 import { addBookRoutes } from './books.ts'
-import { hashToken, type PersonScope } from './database.ts'
+import { hashToken, type PersonScope, type ScopeOptions } from './database.ts'
 import { addExportRoutes } from './export.ts'
 import { addImportRoutes } from './imports.ts'
 import { addLooseEntryRoutes } from './loose-entries.ts'
@@ -19,7 +19,7 @@ const REQUESTS_PER_MINUTE = 600
 /** What the routes behind sign-in are made with. */
 export interface PersonRoutes {
   /** Refuses everybody without a session, and runs the rest as the person of the session. */
-  asPerson: <T>(c: Context, work: (scope: PersonScope) => Promise<T>) => Promise<T>
+  asPerson: <T>(c: Context, work: (scope: PersonScope) => Promise<T>, options?: ScopeOptions) => Promise<T>
   /** For a change of one record: none changed means that it is not there for this person. */
   changeOne: (c: Context, text: string, values: (personId: string) => unknown[]) => Promise<Response>
 }
@@ -42,7 +42,7 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
     await next()
   })
 
-  async function asPerson<T>(c: Context, work: (scope: PersonScope) => Promise<T>): Promise<T> {
+  async function asPerson<T>(c: Context, work: (scope: PersonScope) => Promise<T>, options?: ScopeOptions): Promise<T> {
     const token = sessionToken(c)
     const today = c.req.method === 'GET' ? undefined : c.req.header('X-Today')
     const done = token
@@ -50,7 +50,7 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
           // For the triggers that keep the budget of each month. Without it, the day in UTC counts.
           if (today !== undefined) await scope.query(`select set_config('ekakeibo.today', $1, true)`, [requireDate(today)])
           return work(scope)
-        })
+        }, options)
       : null
     if (!done) throw new Refusal(401, 'signed_out')
     return done.result

@@ -42,6 +42,11 @@ export interface PersonScope {
   query: Query
 }
 
+export interface ScopeOptions {
+  /** A write then fails if its row was changed since the transaction first read, and not only waits. */
+  repeatableRead?: boolean
+}
+
 export const hashToken = (token: string) => createHash('sha256').update(token).digest()
 
 /** All access of the server to the database. `verify` is replaced only in tests. */
@@ -88,9 +93,13 @@ export function createDatabase(pool: pg.Pool, verify: (client: pg.ClientBase) =>
      * Runs `work` as the person of this session, in one transaction. Returns null without running it
      * if the session is unknown, too old or ended.
      */
-    asPerson: <T>(token: string, work: (scope: PersonScope) => Promise<T>): Promise<{ result: T } | null> =>
+    asPerson: <T>(
+      token: string,
+      work: (scope: PersonScope) => Promise<T>,
+      { repeatableRead = false }: ScopeOptions = {},
+    ): Promise<{ result: T } | null> =>
       withClient(async (client) => {
-        await client.query('begin')
+        await client.query(repeatableRead ? 'begin isolation level repeatable read' : 'begin')
         try {
           const { rows } = await client.query<{ id: string | null }>('select ekakeibo.open_session($1) as id', [
             hashToken(token),

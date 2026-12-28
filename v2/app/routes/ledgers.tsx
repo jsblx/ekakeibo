@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { TransactionDialog, type TransactionStart } from '../components/BookDialogs.tsx'
+import { PaymentDrawer, type TransactionStart } from '../components/PaymentDrawer.tsx'
 import type { Column } from '../components/DataList.tsx'
 import { editColumn } from '../components/editColumn.tsx'
 import { Money } from '../components/Money.tsx'
@@ -161,7 +161,7 @@ export default function Ledgers() {
         />
       )}
       {open && (
-        <TransactionDialog
+        <PaymentDrawer
           transaction={open.transaction}
           start={open.start}
           accountId={accountId || inCurrency.find((account) => account.isMine)?.id}

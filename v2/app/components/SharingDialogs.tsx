@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { isChangedElsewhere } from '../data/api.ts'
 import type { AccountDetails, Group } from '../data/sharing-types.ts'
 import { useChange, usePerson } from '../data/sharing.ts'
+import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
 import form from './NoteDialogs.module.css'
@@ -87,10 +89,16 @@ interface ConfirmDialogProps {
   onDone?: () => void
   /** Before the data is read again. */
   onSaved?: () => void | Promise<void>
+  /** For a payment: reads it anew, after the change was refused because it was changed elsewhere. */
+  onNewest?: () => void
+  /** Told of that refusal, for what stays open behind this. */
+  onElsewhere?: (refused: Error) => void
 }
 
-export function ConfirmDialog({ title, text, action, change, onClose, onDone = onClose, onSaved }: ConfirmDialogProps) {
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  const { title, text, action, change, onClose, onDone = onClose, onSaved, onNewest, onElsewhere } = props
   const save = useChange(onSaved)
+  const elsewhere = onNewest && isChangedElsewhere(save.error) ? save.error!.message : ''
   const close = () => {
     if (!save.isPending) onClose()
   }
@@ -98,7 +106,7 @@ export function ConfirmDialog({ title, text, action, change, onClose, onDone = o
     <Dialog title={title} onClose={close}>
       <div className={form.form}>
         <p>{text}</p>
-        <Problem error={save.error} />
+        {elsewhere ? <ChangedElsewhere message={elsewhere} onNewest={onNewest!} /> : <Problem error={save.error} />}
         <div className={form.actions}>
           <button type="button" className={controls.quietButton} onClick={close} disabled={save.isPending}>
             Cancel
@@ -106,8 +114,15 @@ export function ConfirmDialog({ title, text, action, change, onClose, onDone = o
           <button
             type="button"
             className={controls.dangerButton}
-            disabled={save.isPending}
-            onClick={() => save.mutate(change, { onSuccess: onDone })}
+            disabled={save.isPending || Boolean(elsewhere)}
+            onClick={() =>
+              save.mutate(change, {
+                onSuccess: onDone,
+                onError: (failed) => {
+                  if (isChangedElsewhere(failed)) onElsewhere?.(failed)
+                },
+              })
+            }
           >
             {action}
           </button>

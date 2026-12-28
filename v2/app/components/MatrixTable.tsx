@@ -64,7 +64,7 @@ export function MatrixTable({ label, columns, rows }: { label: string; columns: 
           return (
             <div
               key={key}
-              className={`${styles.row} ${styles.placed} ${styles[row.type]}`}
+              className={`${styles.row} ${styles.placed} ${row.type === 'line' ? '' : styles[row.type]}`}
               role="row"
               aria-rowindex={index + 2}
               data-row={index}

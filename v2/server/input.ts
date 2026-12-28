@@ -23,6 +23,13 @@ export function requireName(value: unknown): string {
   return name
 }
 
+/**
+ * The version that a DELETE names, which needs no other body. One without it is refused once the
+ * payment is found.
+ */
+export const readVersion = async (c: Context) =>
+  ((await c.req.json().catch(() => null)) as { version?: unknown } | null)?.version
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 /** An id from the address of the request. One that cannot exist is simply not found. */

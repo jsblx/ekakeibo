@@ -120,6 +120,28 @@
   font-weight: 600;
 }
 
+/* A drawer: the form scrolls, and what stands under it stays. */
+.drawer[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92dvh, calc(100% - var(--space-2)));
+  overflow: hidden;
+}
+
+.drawer .content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 0;
+}
+
+.footer {
+  flex: none;
+  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+}
+
 /* With room to spare it stands in the middle, as the other windows do. */
 @media (min-width: 769px) {
   .sheet {

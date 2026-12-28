@@ -26,22 +26,28 @@ const MESSAGES: Record<string, string> = {
   not_a_transfer:
     'These two cannot be a transfer. It takes money out of one of your accounts and into another one, and in one currency the same amount.',
   already_paired: 'One of these is a side of a transfer already.',
-  is_split: 'This transaction is split. Join its parts first.',
+  is_split: 'This payment was split in the meantime. Close this and open it again.',
   invalid_parts: 'Give each of 2 to 50 parts an amount above zero.',
   parts_do_not_add_up: 'The parts must add up to the amount of the transaction.',
   too_many: 'There are too many of these already. Delete one first.',
   too_many_requests: 'Too many requests. Wait a minute and try again.',
   conflict: 'Somebody else changed this at the same time. Try again.',
+  changed: 'This payment was changed elsewhere. Open the newest version and make your change again.',
 }
 
 export class ApiError extends Error {
   /** 0 without an answer from our server. */
   readonly status: number
+  readonly code: string
   constructor(status: number, code = '') {
     super(MESSAGES[code] ?? 'That did not work. Check your connection and try again.')
     this.status = status
+    this.code = code
   }
 }
+
+/** A change that the server refused because the payment is not as it was read any more. */
+export const isChangedElsewhere = (error: unknown) => error instanceof ApiError && error.code === 'changed'
 
 async function request(path: string, init: RequestInit) {
   try {
@@ -53,7 +59,12 @@ async function request(path: string, init: RequestInit) {
 
 const refusal = (status: number, answer: unknown) => new ApiError(status, (answer as { error?: string } | null)?.error)
 
-export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object) {
+export async function api<T = void>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: object,
+  signal?: AbortSignal,
+) {
   const response = await request(path, {
     method,
     headers: {
@@ -62,6 +73,7 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | '
       ...(method === 'GET' ? {} : { 'X-Today': today() }),
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   })
   if (response.status === 204) return undefined as T
   // An answer that is not JSON does not come from our server, but for example from hotel Wi-Fi.

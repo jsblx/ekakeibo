@@ -96,12 +96,13 @@ describe('transfers', () => {
       ['200.00', ''],
     ])
 
-    await me.make('DELETE', `transactions/${into}/transfer`)
+    const version = await me.version(into)
+    await me.make('DELETE', `transactions/${into}/transfer`, { version })
     // Each side counts again, the one going in as income.
     expect(await spent()).toEqual([{ currency: 'CAD', income: '200.00', spending: '-200.00', net: '0.00' }])
     expect((await find(out)).transfer).toBeUndefined()
     expect((await find(out)).categoryId).toBe(food)
-    expect((await me.request('DELETE', `transactions/${into}/transfer`)).status).toBe(404)
+    expect((await me.request('DELETE', `transactions/${into}/transfer`, { version: await me.version(into) })).status).toBe(404)
   })
 
   test('between currencies, each keeps its amount, and the running cash of a report still adds up', async () => {
@@ -195,8 +196,9 @@ describe('transfers', () => {
   test('a change of the amount or account of a side ends the transfer, any other change does not', async () => {
     const out = await add(chequing, '-50.00')
     const into = await add(savings, '50.00')
-    const change = (id: string, accountId: string, amount: string, more: object = {}) =>
+    const change = async (id: string, accountId: string, amount: string, more: object = {}) =>
       me.make('PATCH', `transactions/${id}`, {
+        version: await me.version(id),
         accountId,
         amount,
         date: '2030-06-10',
@@ -238,7 +240,7 @@ describe('transfers', () => {
     const into = (await list()).items.find((item) => item.description === 'In')!.id
     await paired(out, into)
     const path = what === 'the transaction' ? `transactions/${into}` : what === 'its account' ? `accounts/${savings}` : `imports/${id}`
-    await me.make('DELETE', path)
+    await me.make('DELETE', path, what === 'the transaction' ? { version: await me.version(into) } : undefined)
     expect((await find(out)).transfer).toBeUndefined()
     expect(await spent()).toEqual([{ currency: 'CAD', income: '0.00', spending: '-50.00', net: '-50.00' }])
   })
@@ -281,7 +283,8 @@ describe('transfers', () => {
 
 describe('splits', () => {
   const parts = (id: string) => me.get<Split>(`transactions/${id}/split`)
-  const split = (id: string, wanted: object[]) => me.request('PUT', `transactions/${id}/split`, { parts: wanted })
+  const split = async (id: string, wanted: object[]) =>
+    me.request('PUT', `transactions/${id}/split`, { parts: wanted, version: await me.version(id) })
   const done = async (id: string, wanted: object[]) => expect((await split(id, wanted)).status).toBe(204)
   const rows = async () =>
     (await list()).items
@@ -315,10 +318,11 @@ describe('splits', () => {
     ])
     expect((await parts(other)).parts.map((part) => part.amount).sort()).toEqual(['-25.00', '-25.00', '-50.00'])
 
-    await me.make('DELETE', `transactions/${other}/split`)
+    await me.make('DELETE', `transactions/${other}/split`, { version: await me.version(other) })
     expect(await rows()).toEqual([['-100.00', null, '900.00']])
     expect((await list()).items[0]!.splitId).toBeUndefined()
-    expect((await me.request('DELETE', `transactions/${(await list()).items[0]!.id}/split`)).status).toBe(404)
+    const whole = (await list()).items[0]!.id
+    expect((await me.request('DELETE', `transactions/${whole}/split`, { version: await me.version(whole) })).status).toBe(404)
   })
 
   test('joining keeps a category that all parts had', async () => {
@@ -327,7 +331,7 @@ describe('splits', () => {
       { id, amount: '-4.00', categoryId: food },
       { amount: '-6.00', categoryId: food },
     ])
-    await me.make('DELETE', `transactions/${id}/split`)
+    await me.make('DELETE', `transactions/${id}/split`, { version: await me.version(id) })
     expect(await rows()).toEqual([['-10.00', 'Food', '990.00']])
   })
 
@@ -354,12 +358,17 @@ describe('splits', () => {
 
   test('two changes at the same moment keep the total', async () => {
     const id = await add(chequing, '-10.00')
+    // Both from the same state, so that the second is refused.
+    const version = await me.version(id)
     await Promise.all(
       ['-4.00', '-3.00'].map((amount) =>
-        split(id, [
-          { id, amount, categoryId: null },
-          { amount: amount === '-4.00' ? '-6.00' : '-7.00', categoryId: null },
-        ]),
+        me.request('PUT', `transactions/${id}/split`, {
+          version,
+          parts: [
+            { id, amount, categoryId: null },
+            { amount: amount === '-4.00' ? '-6.00' : '-7.00', categoryId: null },
+          ],
+        }),
       ),
     )
     expect((await parts(id)).money.amount).toBe('-10.00')
@@ -374,6 +383,7 @@ describe('splits', () => {
       { amount: '-6.00', categoryId: fun },
     ])
     const changed = await me.request('PATCH', `transactions/${id}`, {
+      version: await me.version(id),
       accountId: savings,
       categoryId: null,
       date: '2030-06-10',
@@ -383,20 +393,29 @@ describe('splits', () => {
     expect(await answer(changed)).toEqual([409, { error: 'is_split' }])
     // The category of one part is changed like that of any transaction.
     await me.make('PUT', `transactions/${id}/category`, { categoryId: fun })
-    await me.make('DELETE', `transactions/${id}`)
+    await me.make('DELETE', `transactions/${id}`, { version: await me.version(id) })
     expect((await list()).items.map((item) => item.id)).toEqual([keep])
   })
 
   test('a delete at the same moment as a split leaves no part behind', async () => {
     for (let i = 0; i < 5; i++) {
       const id = await add(chequing, '-10.00')
-      await Promise.all([
-        split(id, [
-          { id, amount: '-4.00', categoryId: null },
-          { amount: '-6.00', categoryId: null },
-        ]),
-        me.request('DELETE', `transactions/${id}`),
+      const version = await me.version(id)
+      const [, deleting] = await Promise.all([
+        me.request('PUT', `transactions/${id}/split`, {
+          version,
+          parts: [
+            { id, amount: '-4.00', categoryId: null },
+            { amount: '-6.00', categoryId: null },
+          ],
+        }),
+        me.request('DELETE', `transactions/${id}`, { version }),
       ])
+      // If the split was first, the deletion was made from before it: it is refused, and made anew.
+      if (deleting.status !== 204) {
+        expect(await answer(deleting)).toEqual([409, { error: 'changed' }])
+        await me.make('DELETE', `transactions/${id}`, { version: await me.version(id) })
+      }
       expect((await list()).total).toBe(0)
     }
   })
@@ -418,7 +437,7 @@ describe('splits', () => {
       { id: fee, amount: '-1.00', categoryId: food },
     ])
     expect((await find(into)).transfer).toBeDefined()
-    await me.make('DELETE', `transactions/${id}/split`)
+    await me.make('DELETE', `transactions/${id}/split`, { version: await me.version(id) })
     expect((await find(into)).transfer).toBeUndefined()
     expect((await balances()).Chequing).toBe('899.00')
   })
@@ -458,6 +477,7 @@ describe('suggested rules', () => {
     expect(await suggestions()).toEqual([])
     // Changing the whole transaction corrects it too.
     await me.make('PATCH', `transactions/${ids[1]}`, {
+      version: await me.version(ids[1]!),
       accountId: chequing,
       amount: '-5.00',
       date: '2030-06-10',

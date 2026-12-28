@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { today } from '../data/dates.ts'
-import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf } from '../data/money.ts'
+import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf, WRONG_AMOUNT } from '../data/money.ts'
 import type { Project, ProjectEntry } from '../data/project-types.ts'
-import { CurrencyOptions, WRONG_AMOUNT } from './BookDialogs.tsx'
+import { CurrencyOptions } from './BookDialogs.tsx'
 import { SelectField } from './Controls.tsx'
 import { Pair, RecordDialog, TextField } from './Fields.tsx'
 

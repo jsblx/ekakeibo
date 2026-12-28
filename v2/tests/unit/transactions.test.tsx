@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { toLines } from '../../app/components/transactionLines.tsx'
+import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { DataContext } from '../../app/data/queries.ts'
 import type { AccountSummary, DataSource, Transaction, TransactionFilter } from '../../app/data/types.ts'
 import Transactions from '../../app/routes/transactions.tsx'
@@ -129,6 +129,20 @@ test('the parts of a split come after their bank line, in the order they were sa
     ['part', 'b'],
     ['one', 'fare'],
   ])
+})
+
+test('the menu of a row offers only what the drawer can do with it', () => {
+  const offered = (values: Partial<Transaction>) =>
+    toLines([transaction({ id: 'x', ...values })]).map((line) =>
+      lineDetails(line, { once: false, suggested: new Set(), onOpen: vi.fn() }).actions!.map(({ label }) => label),
+    )
+  expect(offered({})).toEqual([['Edit', 'Split into parts…', 'Pair as transfer…', 'Delete…']])
+  // A transfer is one payment on each side, so it is not split.
+  expect(offered({ transfer: { other: null } })).toEqual([['Edit', 'Delete…']])
+  // On somebody else's account, the drawer has the category and the notes.
+  expect(offered({ isMine: false })).toEqual([['Category and note']])
+  expect(offered({ ...market, isMine: false })).toEqual([[], ['Category and note']])
+  expect(offered(market)).toEqual([['Change the parts'], ['Change the parts']])
 })
 
 test('days are headings with their sum, and each row says what it was for, then the category', async () => {

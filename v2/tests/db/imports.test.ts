@@ -77,7 +77,11 @@ test('an import is saved in the order of the file, listed, and undone as a whole
 test('undoing also takes what was changed or moved, but deleting the account leaves what was moved', async () => {
   const change = async (description: string) => {
     const { id } = (await list()).items.find((item) => item.description === description)!
-    await me.make('PATCH', `transactions/${id}`, { accountId: php, ...row('2030-04-01', '-9.00', 'Moved', fun) })
+    await me.make('PATCH', `transactions/${id}`, {
+      version: await me.version(id),
+      accountId: php,
+      ...row('2030-04-01', '-9.00', 'Moved', fun),
+    })
   }
   const id = await saved([row('2030-03-01', '-1.00', 'One'), row('2030-03-01', '-2.00', 'Two')])
   await change('One')

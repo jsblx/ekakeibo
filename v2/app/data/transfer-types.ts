@@ -39,10 +39,15 @@ export interface SplitPart {
 export interface Split {
   date: string
   description: string
+  accountId: string
   accountName: string
   /** All parts together. */
   money: Money
   /** About the whole payment. */
   note: string | null
   parts: SplitPart[]
+  /** Names the state of the payment. Every change to it names the version it was made from. */
+  version: string
+  /** Of a payment that is not split and is a side of a transfer: the other side. */
+  other?: Omit<TransferSide, 'id' | 'description'> | null
 }

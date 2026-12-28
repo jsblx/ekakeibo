@@ -1,0 +1,254 @@
+/* The drawer that adds, edits and splits a payment: rows from edge to edge, the parts on a rail. */
+
+/* The one group that switches off all fields while it saves. */
+.form {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 54px;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.label {
+  flex: none;
+  width: 104px;
+  color: var(--color-text-muted);
+}
+
+.row input,
+.row select {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  background: transparent;
+  border: 0;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-name);
+  text-align: right;
+  text-align-last: right;
+  outline-offset: -2px;
+}
+
+.form option {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+/* Paid or received, and the amount, large. */
+.row .direction {
+  flex: none;
+  height: 64px;
+  color: var(--color-text-muted);
+  font-size: var(--text-body);
+  text-align: left;
+  text-align-last: left;
+}
+
+.row .amount {
+  height: 64px;
+  font-family: var(--font-figure);
+  font-size: 34px;
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+}
+
+.link {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 0;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* At the end of a row, its text stands in line with what is above. */
+.row .link {
+  margin-right: calc(-1 * var(--space-3));
+}
+
+.between {
+  justify-content: space-between;
+}
+
+.fixed {
+  flex: 1;
+  text-align: right;
+}
+
+.part {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px 44px;
+  gap: 6px var(--space-2);
+  padding: var(--space-1) var(--space-1) 10px 42px;
+}
+
+/* With two parts, none can be removed. */
+.two {
+  grid-template-columns: minmax(0, 1fr) 116px;
+  padding-right: var(--space-4);
+}
+
+/* The rail that ties the parts to the payment above them. */
+.part::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  bottom: 0;
+  left: 22px;
+  border-left: 2px solid color-mix(in srgb, var(--color-accent) 78%, var(--color-bg));
+}
+
+.part:not(:has(~ .part))::before {
+  bottom: auto;
+  height: 36px;
+}
+
+.part::after {
+  content: '';
+  position: absolute;
+  top: 28px;
+  left: 22px;
+  width: 12px;
+  border-top: 2px solid color-mix(in srgb, var(--color-accent) 78%, var(--color-bg));
+}
+
+.part input,
+.part select {
+  min-width: 0;
+  height: 48px;
+  padding: 0 var(--space-2);
+  background-color: var(--color-bg);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-name);
+}
+
+.part .partAmount {
+  font-family: var(--font-figure);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  text-align: right;
+}
+
+.part select,
+.part .transferPart {
+  grid-column: 1 / 3;
+}
+
+.transferPart {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.addPart {
+  margin-left: 30px;
+}
+
+/* Instead of the form: the payment is not there any more. */
+.gone {
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.text {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+/* What did not work, and that a transfer ends: each on a line of its own above what is unassigned. */
+.says {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+/* What says nothing takes no room, but stays there, so that a screen reader hears when it says something. */
+.says:empty {
+  padding: 0;
+}
+
+/* Refused because the payment was changed elsewhere: why, and the button that reads it anew. */
+.elsewhere {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.elsewhere p {
+  color: var(--color-over);
+}
+
+/* What is still unassigned, right above Save. */
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-4);
+  padding-right: var(--space-1);
+}
+
+.status p {
+  flex: 1;
+}
+
+.status p:empty {
+  display: none;
+}
+
+.status:has(p:not(:empty)) {
+  min-height: 48px;
+}
+
+.status b {
+  font-family: var(--font-figure);
+  font-size: var(--text-amount);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+}
+
+.low {
+  color: var(--color-low);
+}
+
+.over {
+  color: var(--color-over);
+}
+
+.save {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.save button {
+  flex: 1;
+}

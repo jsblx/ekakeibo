@@ -50,6 +50,11 @@ export class Visitor {
     return response.status === 204 ? '' : ((await response.json()) as { id: string }).id
   }
 
+  /** What the server calls the state of a payment now. Every change to one names it. */
+  async version(transaction: string) {
+    return (await this.get<{ version: string }>(`transactions/${transaction}/split`)).version
+  }
+
   async signIn(email: string, { code = '', headers = {} }: { code?: string; headers?: Record<string, string> } = {}) {
     const response = await this.app.request(`${ORIGIN}/api/local-sign-in`, {
       method: 'POST',

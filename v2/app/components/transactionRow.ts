@@ -1,8 +1,8 @@
 import { formatDay } from '../data/dates.ts'
 import { formatMoney, signOf } from '../data/money.ts'
 import type { Transaction } from '../data/types.ts'
-import type { TransactionStart } from './BookDialogs.tsx'
 import type { RowDetails } from './DataList.tsx'
+import type { TransactionStart } from './PaymentDrawer.tsx'
 import { categoryText } from './transactionText.ts'
 
 /**
@@ -34,13 +34,14 @@ export function transactionRow(
     actions: !onOpen
       ? []
       : !t.isMine
-        ? // On somebody else's account, only the category may be changed.
-          [to('Set category', 'edit')]
+        ? // On somebody else's account, only the category and the notes may be changed.
+          [to('Category and note', 'edit')]
         : t.splitId
           ? [to('Change the parts', 'edit')]
           : [
               to('Edit', 'edit'),
-              ...(moves ? [to('Split into parts…', 'split')] : []),
+              // A transfer is one payment on each side.
+              ...(moves && !t.transfer ? [to('Split into parts…', 'split')] : []),
               ...(moves && !t.transfer ? [to('Pair as transfer…', 'pair')] : []),
               to('Delete…', 'delete', true),
             ],

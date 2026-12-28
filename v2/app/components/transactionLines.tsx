@@ -1,10 +1,10 @@
 import { formatDay } from '../data/dates.ts'
 import { absolute, formatMoney, formatPercent, percentText, signOf, type Money as Value } from '../data/money.ts'
 import type { Transaction } from '../data/types.ts'
-import type { TransactionStart } from './BookDialogs.tsx'
 import type { Column, RowDetails } from './DataList.tsx'
 import { editColumn } from './editColumn.tsx'
 import { Amount, Money } from './Money.tsx'
+import type { TransactionStart } from './PaymentDrawer.tsx'
 import styles from './transactionLines.module.css'
 import { categoryText } from './transactionText.ts'
 
@@ -140,7 +140,7 @@ export function lineColumns({ once, suggested, onOpen }: Options): Column<Line>[
     ...columns,
     {
       ...edit,
-      // The owner changes a split at its bank line; somebody else sets the category of each part.
+      // The owner changes a split at its bank line; somebody else sets the category and the note of each part.
       cell: (line) =>
         line.kind === 'one' || (line.kind === 'bank') === line.t.isMine ? edit.cell(line.t) : null,
     },
@@ -179,7 +179,7 @@ export function lineDetails(line: Line, { onOpen }: Options): RowDetails {
         ['Share', formatPercent(share)],
         ['Counts in', t.transfer ? 'no category, it is a transfer' : (t.item ?? 'no category yet')],
       ],
-      actions: !onOpen ? [] : t.isMine ? [to('Change the parts', 'edit')] : [to('Set category', 'edit')],
+      actions: !onOpen ? [] : t.isMine ? [to('Change the parts', 'edit')] : [to('Category and note', 'edit')],
     }
   }
 
@@ -211,11 +211,12 @@ export function lineDetails(line: Line, { onOpen }: Options): RowDetails {
     actions: !onOpen
       ? []
       : !t.isMine
-        ? // On somebody else's account, only the category may be changed.
-          [to('Set category', 'edit')]
+        ? // On somebody else's account, only the category and the notes may be changed.
+          [to('Category and note', 'edit')]
         : [
             to('Edit', 'edit'),
-            ...(moves ? [to('Split into parts…', 'split')] : []),
+            // A transfer is one payment on each side.
+            ...(moves && !t.transfer ? [to('Split into parts…', 'split')] : []),
             ...(moves && !t.transfer ? [to('Pair as transfer…', 'pair')] : []),
             to('Delete…', 'delete', true),
           ],
