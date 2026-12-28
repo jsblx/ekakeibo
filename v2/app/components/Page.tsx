@@ -427,7 +427,7 @@ export function Figure({
         const [sign, code, number] = splitMoney(money, { signed })
         return (
           // The large one stays the same when it shows another currency, so its button keeps the focus.
-          <dl key={i === 0 ? 'large' : money.currency} className={i === 0 ? styles.figure : `${styles.figure} ${styles.further}`}>
+          <dl key={i === 0 ? 'large' : money.currency} className={i === 0 ? undefined : styles.further}>
             <div className={styles.big}>
               <dt>{words}</dt>
               <dd>

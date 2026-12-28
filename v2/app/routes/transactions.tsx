@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { AccountHeader, mainCurrency, type AccountView } from '../components/AccountHeader.tsx'
-import { TransactionDialog, type TransactionStart } from '../components/BookDialogs.tsx'
+import { PaymentDrawer, type TransactionStart } from '../components/PaymentDrawer.tsx'
 import { useSearch } from '../components/Controls.tsx'
 import { DataList, toEntries } from '../components/DataList.tsx'
 import { useCategoryChoices } from '../components/filters.ts'
@@ -240,7 +240,7 @@ export default function Transactions() {
         <LoadState failed={query.isError} onRetry={() => void query.refetch()} />
       )}
       {open && (
-        <TransactionDialog
+        <PaymentDrawer
           transaction={open.transaction}
           start={open.start}
           accountId={accountId || undefined}

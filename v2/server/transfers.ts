@@ -4,8 +4,9 @@ import { addAmounts, signOf } from '../app/data/money.ts'
 import { MOST_SUGGESTED_PAIRS, type TransferSide, type TransferSuggestion } from '../app/data/transfer-types.ts'
 import type { PersonRoutes } from './api.ts'
 import type { Query } from './database.ts'
-import { readBody, requireId, requireUuid } from './input.ts'
+import { readBody, readVersion, requireId, requireUuid } from './input.ts'
 import { notFound, Refusal } from './request.ts'
+import { lockPayment } from './splits.ts'
 
 /**
  * Transfers between a person's own accounts. Both sides are transactions that are there already; they
@@ -50,7 +51,7 @@ async function readOwnPair(query: Query, me: string, one: string, other: string)
   return rows
 }
 
-export function addTransferRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
+export function addTransferRoutes(app: Hono, { asPerson }: PersonRoutes) {
   app.put('/api/transactions/:transaction/transfer', async (c) => {
     const transaction = requireId(c, 'transaction')
     const other = requireUuid((await readBody(c)).transactionId).toLowerCase()
@@ -75,15 +76,19 @@ export function addTransferRoutes(app: Hono, { asPerson, changeOne }: PersonRout
   })
 
   // Both sides stay, each as spending or income again.
-  app.delete('/api/transactions/:transaction/transfer', (c) => {
-    const transaction = requireId(c, 'transaction')
-    return changeOne(
-      c,
-      `update ekakeibo.transactions set transfer_id = null
-       where owner_id = $1 and transfer_id = (
-         select t.transfer_id from ekakeibo.transactions t where t.id = $2 and t.owner_id = $1)`,
-      (me) => [me, transaction],
-    )
+  app.delete('/api/transactions/:transaction/transfer', async (c) => {
+    const transaction = requireId(c, 'transaction').toLowerCase()
+    const version = await readVersion(c)
+    await asPerson(c, async ({ personId, query }) => {
+      const rows = await lockPayment(query, personId, transaction, version)
+      const transfer = rows.find((row) => row.id === transaction)?.transferId
+      if (!transfer) throw notFound()
+      await query('update ekakeibo.transactions set transfer_id = null where owner_id = $1 and transfer_id = $2', [
+        personId,
+        transfer,
+      ])
+    })
+    return c.body(null, 204)
   })
 
   /** What could be the other side, the closest day first. */

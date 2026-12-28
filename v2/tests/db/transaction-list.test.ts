@@ -39,7 +39,7 @@ const summary = (query = '') => me.get<AccountSummary>(`account-summary?month=20
 const pair = async (one: string, other: string) =>
   expect((await me.request('PUT', `transactions/${one}/transfer`, { transactionId: other })).status).toBe(204)
 const split = async (id: string, parts: object[]) =>
-  expect((await me.request('PUT', `transactions/${id}/split`, { parts })).status).toBe(204)
+  expect((await me.request('PUT', `transactions/${id}/split`, { parts, version: await me.version(id) })).status).toBe(204)
 const rows = (page: TransactionPage) => page.items.map((item) => [item.description, item.money.amount, item.balance])
 
 describe('split payments in the list', () => {

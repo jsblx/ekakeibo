@@ -11,6 +11,13 @@ interface Props {
   about?: ReactNode
   onClose: () => void
   children: ReactNode
+  /**
+   * With this, the sheet is a drawer with a form: it stays at the bottom, above the keyboard of a
+   * phone, while the rest scrolls.
+   */
+  footer?: ReactNode
+  /** A tap beside it then does nothing, so that what was typed is not lost by it. */
+  keepOpen?: boolean
 }
 
 /**
@@ -21,11 +28,12 @@ interface Props {
  * over the colours and type of that area. React still passes its events on to the components around that
  * button: one that listens for gestures has to leave out those from a sheet, as `Hero` does.
  */
-export function Sheet({ title, label, about, onClose, children }: Props) {
+export function Sheet({ title, label, about, onClose, children, footer, keepOpen = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const pressedOutside = useRef(false)
   const titleId = useId()
   const aboutId = useId()
+  const isDrawer = footer !== undefined
 
   // A layout effect, so that it is closed while still in the document: only then the focus goes back.
   useLayoutEffect(() => {
@@ -34,11 +42,34 @@ export function Sheet({ title, label, about, onClose, children }: Props) {
     return () => element?.close()
   }, [])
 
+  // The keyboard of a phone lies over the bottom of the page without moving it, so a drawer has to
+  // move up by as much itself.
+  useLayoutEffect(() => {
+    const element = dialog.current
+    const seen = window.visualViewport
+    if (!isDrawer || !element || !seen) return
+    const fit = () => {
+      // Not while somebody has zoomed in: that also makes less of the page seen.
+      const covered = seen.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - seen.height - seen.offsetTop)
+      const up = Math.round(covered)
+      element.style.marginBottom = up ? `${up}px` : ''
+      element.style.maxHeight = up ? `calc(100% - ${up}px - var(--space-2))` : ''
+      if (up && element.contains(document.activeElement)) document.activeElement?.scrollIntoView({ block: 'nearest' })
+    }
+    fit()
+    seen.addEventListener('resize', fit)
+    seen.addEventListener('scroll', fit)
+    return () => {
+      seen.removeEventListener('resize', fit)
+      seen.removeEventListener('scroll', fit)
+    }
+  }, [isDrawer])
+
   // Only after a tap or a key, so never while the page is made without a document.
   return createPortal(
     <dialog
       ref={dialog}
-      className={styles.sheet}
+      className={isDrawer ? `${styles.sheet} ${styles.drawer}` : styles.sheet}
       aria-labelledby={label ? undefined : titleId}
       aria-label={label}
       aria-describedby={about ? aboutId : undefined}
@@ -50,10 +81,13 @@ export function Sheet({ title, label, about, onClose, children }: Props) {
       // A tap beside it closes it. Not one that began inside, or a finger still down from holding a row.
       onPointerDown={(event) => (pressedOutside.current = event.target === dialog.current)}
       onClick={(event) => {
-        if (pressedOutside.current && event.target === dialog.current) onClose()
+        if (!keepOpen && pressedOutside.current && event.target === dialog.current) onClose()
       }}
-      // A long press that opened this must not also open the menu of the browser.
-      onContextMenu={(event) => event.preventDefault()}
+      // A long press that opened this must not also open the menu of the browser. In a field, that menu
+      // is how to paste.
+      onContextMenu={(event) => {
+        if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+      }}
     >
       <div className={styles.content}>
         <div className={styles.head}>
@@ -68,6 +102,7 @@ export function Sheet({ title, label, about, onClose, children }: Props) {
         </div>
         {children}
       </div>
+      {isDrawer && <div className={styles.footer}>{footer}</div>}
     </dialog>,
     document.body,
   )

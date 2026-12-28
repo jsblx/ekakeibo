@@ -42,6 +42,36 @@ export function Pair({ children }: { children: ReactNode }) {
 }
 
 /** The categories of one person, by group. */
+function useCategoryGroups(ownerId?: string) {
+  const categories = useCategories()
+  const offered = (categories.data ?? []).filter((known) => (ownerId ? known.ownerId === ownerId : known.isMine))
+  const groups = new Map<string, Category[]>()
+  for (const known of offered) groups.set(known.category, [...(groups.get(known.category) ?? []), known])
+  return { offered, groups: [...groups] }
+}
+
+const optionGroups = (groups: [string, Category[]][]) =>
+  groups.map(([group, members]) => (
+    <optgroup key={group} label={group}>
+      {members.map((known) => (
+        <option key={known.id} value={known.id}>
+          {known.item}
+        </option>
+      ))}
+    </optgroup>
+  ))
+
+/** What a select of one's own categories offers; `none` is what stands for no category. */
+export function CategoryOptions({ none }: { none: string }) {
+  const { groups } = useCategoryGroups()
+  return (
+    <>
+      <option value="">{none}</option>
+      {optionGroups(groups)}
+    </>
+  )
+}
+
 export function CategoryField({
   ownerId,
   value,
@@ -54,10 +84,7 @@ export function CategoryField({
   onChange: (id: string, category: Category | undefined) => void
   required?: boolean
 }) {
-  const categories = useCategories()
-  const offered = (categories.data ?? []).filter((known) => (ownerId ? known.ownerId === ownerId : known.isMine))
-  const groups = new Map<string, Category[]>()
-  for (const known of offered) groups.set(known.category, [...(groups.get(known.category) ?? []), known])
+  const { offered, groups } = useCategoryGroups(ownerId)
   return (
     <label className={controls.field}>
       Category
@@ -68,15 +95,7 @@ export function CategoryField({
         onChange={(event) => onChange(event.target.value, offered.find((known) => known.id === event.target.value))}
       >
         <option value="">{required ? 'Choose…' : 'No category'}</option>
-        {[...groups].map(([group, members]) => (
-          <optgroup key={group} label={group}>
-            {members.map((known) => (
-              <option key={known.id} value={known.id}>
-                {known.item}
-              </option>
-            ))}
-          </optgroup>
-        ))}
+        {optionGroups(groups)}
       </select>
     </label>
   )

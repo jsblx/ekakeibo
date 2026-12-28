@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from './api.ts'
 import { withQuery } from './server-source.ts'
 import type { Split, TransferSide, TransferSuggestion } from './transfer-types.ts'
+import type { SharedPayment } from './types.ts'
 
 /** The hooks for transfers and splits. Changes are saved with useChange in sharing.ts. */
 
@@ -28,15 +29,26 @@ export function useTransferSuggestions({ enabled = true } = {}) {
 }
 
 /**
- * The parts to change. Not under 'data': after a save the part that was opened may be gone, and what
- * somebody is typing must not be replaced. So it is read once, anew each time it is opened.
+ * A payment as it is saved now, to change it. Not under 'data': after a save the part that was opened
+ * may be gone. Each opening of a drawer has its own `opening`, and nothing is kept once it closes, so
+ * no older copy can ever be what a change starts from.
  */
-export function useSplit(transaction: string) {
+const fresh = { ...read, staleTime: Infinity, gcTime: 0, retry: false } as const
+
+/** One of one's own, with all of its parts and the version that a change has to name. */
+export function useSplit(transaction: string, opening: number) {
   return useQuery({
-    ...read,
-    queryKey: ['split', transaction],
-    queryFn: () => api<Split>('GET', `transactions/${transaction}/split`),
-    staleTime: Infinity,
-    gcTime: 0,
+    ...fresh,
+    queryKey: ['split', transaction, opening],
+    queryFn: ({ signal }) => api<Split>('GET', `transactions/${transaction}/split`, undefined, signal),
+  })
+}
+
+/** One on an account of somebody else, as far as it is shown there. */
+export function useSharedPayment(transaction: string, opening: number) {
+  return useQuery({
+    ...fresh,
+    queryKey: ['payment', transaction, opening],
+    queryFn: ({ signal }) => api<SharedPayment>('GET', `transactions/${transaction}`, undefined, signal),
   })
 }

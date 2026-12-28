@@ -164,6 +164,9 @@ export const formatPercent = (percent: string | null, { signed = false } = {}) =
 export const decimalsOf = (currency: Currency) =>
   formatter(currency, false).resolvedOptions().maximumFractionDigits ?? 2
 
+/** What is said when `readAmount` finds none. */
+export const WRONG_AMOUNT = 'Write the amount as a number, like 12.50.'
+
 /**
  * What somebody typed as an amount of money, exactly, or null if it is none in this currency. Phones
  * in some languages type a comma for the decimal point.

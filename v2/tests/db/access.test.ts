@@ -173,6 +173,12 @@ describe.each([
   })
 
   const requests = (): [Method, string, object?][] => [
+    ['GET', `transactions/${sharedTransaction}`],
+    [
+      'PUT',
+      `transactions/${sharedTransaction}/category-and-notes`,
+      { categoryId: null, note: 'x', partNote: null, seen: { categoryId: category, note: null, partNote: null } },
+    ],
     ['GET', 'accounts'],
     ['GET', 'groups'],
     ['GET', 'invitations'],
@@ -199,6 +205,7 @@ describe.each([
     ['GET', `account-summary?month=2030-06&account=${sharedAccount}`],
     ['POST', 'transactions', transaction(sharedAccount)],
     ['PATCH', `transactions/${sharedTransaction}`, transaction(sharedAccount)],
+    ['PATCH', `transactions/${sharedTransaction}`, transaction(sharedAccount, { parts: PARTS })],
     ['DELETE', `transactions/${sharedTransaction}`],
     ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: null }],
     ['GET', `budgets?today=${TODAY}`],
@@ -395,13 +402,27 @@ describe.each([
         kind: 'spending',
       })
       const ownTransaction = await visitor.make('POST', 'transactions', transaction(own, { categoryId: null }))
+      // The versions as they are, so that only the rights can be what refuses.
+      const [ownVersion, splitVersion] = [await visitor.version(ownTransaction), await owner.version(splitPayment)]
+      const versionOf = { [sharedTransaction]: await owner.version(sharedTransaction), [privateTransaction]: await owner.version(privateTransaction) }
+      /** The category and notes of a payment as they are, with a note to add. */
+      const notesFor = (seen: string | null) => ({
+        categoryId: null,
+        note: 'Taken',
+        partNote: null,
+        seen: { categoryId: seen, note: null, partNote: null },
+      })
       const changes: [Method, string, object?][] = [
+        ['GET', `transactions/${privateTransaction}`],
+        ['GET', `transactions/${splitPayment}`],
+        ['PUT', `transactions/${privateTransaction}/category-and-notes`, notesFor(category)],
+        ['PUT', `transactions/${splitPayment}/category-and-notes`, notesFor(null)],
         ['POST', 'transactions', transaction(sharedAccount, { categoryId: null })],
         ['POST', 'transactions', transaction(privateAccount, { categoryId: null })],
         // One's own account with a category of the owner, and the other way round.
         ['POST', 'transactions', transaction(own)],
-        ['PATCH', `transactions/${ownTransaction}`, transaction(own)],
-        ['PATCH', `transactions/${ownTransaction}`, transaction(sharedAccount, { categoryId: null })],
+        ['PATCH', `transactions/${ownTransaction}`, transaction(own, { version: ownVersion })],
+        ['PATCH', `transactions/${ownTransaction}`, transaction(sharedAccount, { categoryId: null, version: ownVersion })],
         ['PATCH', `categories/${category}`, { code: 'X', item: 'X', category: 'X', kind: 'income' }],
         ['DELETE', `categories/${category}`],
         ['PATCH', `budgets/${budget}`, { amount: '1', period: 'yearly' }],
@@ -418,6 +439,16 @@ describe.each([
         ['PUT', `transactions/${privateTransaction}/note`, { note: 'Taken' }],
         ['PUT', `transactions/${splitPayment}/note`, { note: null }],
         ['PUT', `transactions/${splitPayment}/part-note`, { note: null }],
+        // The whole payment in one step: split anew, or made one again.
+        ['PATCH', `transactions/${splitPayment}`, transaction(privateAccount, { parts: PARTS, version: splitVersion })],
+        ['PATCH', `transactions/${splitPayment}`, transaction(own, { categoryId: null, parts: null, version: splitVersion })],
+        // One's own payment, but onto the account of the owner, or with the owner's category on a part.
+        ['PATCH', `transactions/${ownTransaction}`, transaction(sharedAccount, { parts: PARTS, version: ownVersion })],
+        [
+          'PATCH',
+          `transactions/${ownTransaction}`,
+          transaction(own, { parts: [{ ...PARTS[0], categoryId: category }, PARTS[1]], version: ownVersion }),
+        ],
         ['POST', 'loose-entries', loose()],
         ['PATCH', `loose-entries/${looseEntry}`, loose({ categoryId: null })],
         ['DELETE', `loose-entries/${looseEntry}`],
@@ -441,13 +472,16 @@ describe.each([
       ]
       for (const id of [sharedTransaction, privateTransaction]) {
         changes.push(
-          ['PATCH', `transactions/${id}`, transaction(sharedAccount)],
-          ['PATCH', `transactions/${id}`, transaction(own, { categoryId: null })],
-          ['DELETE', `transactions/${id}`],
+          ['PATCH', `transactions/${id}`, transaction(sharedAccount, { version: versionOf[id] })],
+          ['PATCH', `transactions/${id}`, transaction(own, { categoryId: null, version: versionOf[id] })],
+          ['PATCH', `transactions/${id}`, transaction(sharedAccount, { parts: PARTS, version: versionOf[id] })],
+          ['DELETE', `transactions/${id}`, { version: versionOf[id] }],
         )
       }
       if (visitor !== shared) {
         changes.push(
+          ['GET', `transactions/${sharedTransaction}`],
+          ['PUT', `transactions/${sharedTransaction}/category-and-notes`, notesFor(category)],
           ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: null }],
           ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: category }],
           ['PUT', `transactions/${sharedTransaction}/note`, { note: 'Taken' }],
@@ -502,7 +536,10 @@ describe.each([
     expect((await rowFor(owner)).noteBy).toMatch(/^shared/)
     // It stays theirs, whatever the owner does with the parts.
     const { parts } = await owner.get<Split>(`transactions/${id}/split`)
-    await owner.make('PUT', `transactions/${id}/split`, { parts: [...parts.slice(0, 1), { amount: '-0.50', categoryId: null }] })
+    await owner.make('PUT', `transactions/${id}/split`, {
+      parts: [...parts.slice(0, 1), { amount: '-0.50', categoryId: null }],
+      version: await owner.version(id),
+    })
     const { items } = await owner.get<TransactionPage>(`transactions?account=${sharedAccount}&search=for us`)
     expect(items.map(({ noteBy }) => noteBy?.split('-')[0])).toEqual(['shared', 'shared'])
     expect(await set(shared, 'note', 'For all of us')).toBe(204)
@@ -512,7 +549,7 @@ describe.each([
     expect(await set(shared, 'note', null)).toBe(404)
     expect(await rowFor(shared)).toMatchObject({ note: 'Yes, for all' })
     expect(await set(owner, 'note', null)).toBe(204)
-    await owner.make('DELETE', `transactions/${id}`)
+    await owner.make('DELETE', `transactions/${id}`, { version: await owner.version(id) })
   })
 
   test('looking through a file tells nobody about the rules, merchants and transactions of others', async () => {
@@ -737,14 +774,15 @@ describe.each([
     const nothingFor = async (visitor: Visitor) => {
       expect(await visitor.get('transfer-suggestions'), 'transfers').toEqual([])
       expect(await visitor.get('rule-suggestions'), 'rules').toEqual([])
+      const [ofOut, ofOther] = [await owner.version(out), await owner.version(other)]
       const changes: [Method, string, object?][] = [
         ['GET', `transactions/${out}/transfer-candidates`],
         ['PUT', `transactions/${out}/transfer`, { transactionId: into }],
-        ['DELETE', `transactions/${out}/transfer`],
+        ['DELETE', `transactions/${out}/transfer`, { version: ofOut }],
         ['POST', 'transfer-suggestions/dismiss', { outId: out, inId: into }],
         ['GET', `transactions/${other}/split`],
-        ['PUT', `transactions/${other}/split`, { parts }],
-        ['DELETE', `transactions/${other}/split`],
+        ['PUT', `transactions/${other}/split`, { parts, version: ofOther }],
+        ['DELETE', `transactions/${other}/split`, { version: ofOther }],
         ['POST', 'rule-suggestions/dismiss', { words: 'harbour books', categoryId: category }],
       ]
       for (const [method, path, body] of changes) {
@@ -772,7 +810,7 @@ describe.each([
     }
 
     await owner.make('PUT', `transactions/${out}/transfer`, { transactionId: into })
-    await owner.make('PUT', `transactions/${other}/split`, { parts })
+    await owner.make('PUT', `transactions/${other}/split`, { parts, version: await owner.version(other) })
     for (const visitor of [shared, member, stranger]) await nothingFor(visitor)
     // With one side shared: that it is a transfer, and nothing about the other side.
     const side = async () =>

@@ -67,6 +67,27 @@ export interface Transaction {
   transfer?: { other: { date: string; accountName: string; money: Money } | null }
 }
 
+/** One payment read by itself, with what is shown where only its category and notes can be changed. */
+export type SharedPayment = Pick<
+  Transaction,
+  | 'id'
+  | 'date'
+  | 'description'
+  | 'categoryId'
+  | 'accountId'
+  | 'accountName'
+  | 'money'
+  | 'isMine'
+  | 'splitId'
+  | 'note'
+  | 'noteBy'
+  | 'partNote'
+  | 'partNoteBy'
+> & {
+  /** There if it is a side of a transfer. */
+  transfer?: object
+}
+
 export type Period = 'monthly' | 'yearly'
 
 export interface BudgetFigures {

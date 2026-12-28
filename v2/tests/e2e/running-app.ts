@@ -94,6 +94,8 @@ export async function screenshot(page: Page, name: string, { fullPage = true } =
 }
 
 export async function expectGoodLayout(page: Page) {
+  // A sheet that still slides in measures a hair under its height.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)))
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   const small = await page
     .locator('main, dialog')

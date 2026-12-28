@@ -84,6 +84,7 @@ describe('one person', () => {
   test('a transaction can be changed in every part, moved and deleted', async () => {
     const id = await add('2030-03-01', '-5.00')
     await me.make('PATCH', `transactions/${id}`, {
+      version: await me.version(id),
       accountId: php,
       categoryId: salary,
       date: '2030-04-01',
@@ -100,7 +101,7 @@ describe('one person', () => {
         money: { amount: '8.00', currency: 'PHP' },
       }),
     ])
-    await me.make('DELETE', `transactions/${id}`)
+    await me.make('DELETE', `transactions/${id}`, { version: await me.version(id) })
     expect((await list()).total).toBe(0)
     expect((await me.request('DELETE', `transactions/${id}`)).status).toBe(404)
   })
@@ -250,7 +251,7 @@ describe('one person', () => {
       { id: whole, amount: '-15.00', categoryId: food },
       { amount: '-5.00', categoryId: food },
     ]
-    expect((await me.request('PUT', `transactions/${whole}/split`, { parts })).status).toBe(204)
+    expect((await me.request('PUT', `transactions/${whole}/split`, { parts, version: await me.version(whole) })).status).toBe(204)
     await add('2030-03-11', '-1.00')
     const { lines } = await me.get<CashFlow>('cash-flow?month=2030-03&hideZero=true')
     expect(lines.map(({ money, count }) => [money.amount, count])).toEqual([['-21.00', 2]])
@@ -450,9 +451,9 @@ describe('with thousands of made-up transactions', () => {
   test('a record deleted between two pages does not make the second skip one', async () => {
     const first = await alex.get<TransactionPage>('transactions')
     const expected = (await alex.get<TransactionPage>(`transactions?cursor=${first.nextCursor}`)).items
-    await alex.make('DELETE', `transactions/${first.items[3]!.id}`)
+    await alex.make('DELETE', `transactions/${first.items[3]!.id}`, { version: await alex.version(first.items[3]!.id) })
     // The last one, which the cursor names.
-    await alex.make('DELETE', `transactions/${first.items.at(-1)!.id}`)
+    await alex.make('DELETE', `transactions/${first.items.at(-1)!.id}`, { version: await alex.version(first.items.at(-1)!.id) })
     const second = (await alex.get<TransactionPage>(`transactions?cursor=${first.nextCursor}`)).items
     expect(second.map(({ id }) => id)).toEqual(expected.map(({ id }) => id))
   })

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -64,15 +65,15 @@ describe('a note on a payment', () => {
     expect(await only()).toMatchObject({ note: 'Sam pays half' })
     expect((await only()).noteBy).toBeUndefined()
     // As a page does that does not know about notes.
-    await me.make('PATCH', `transactions/${id}`, payment({ description: 'Market' }))
+    await me.make('PATCH', `transactions/${id}`, payment({ description: 'Market', version: await me.version(id) }))
     expect(await only()).toMatchObject({ description: 'Market', note: 'Sam pays half' })
-    await me.make('PATCH', `transactions/${id}`, payment({ note: 'Paid back' }))
+    await me.make('PATCH', `transactions/${id}`, payment({ note: 'Paid back', version: await me.version(id) }))
     expect((await only()).note).toBe('Paid back')
     await me.make('PUT', `transactions/${id}/note`, { note: 'Really' })
     expect((await only()).note).toBe('Really')
     for (const note of ['', null]) {
-      await me.make('PATCH', `transactions/${id}`, payment({ note: 'Again' }))
-      await me.make('PATCH', `transactions/${id}`, payment({ note }))
+      await me.make('PATCH', `transactions/${id}`, payment({ note: 'Again', version: await me.version(id) }))
+      await me.make('PATCH', `transactions/${id}`, payment({ note, version: await me.version(id) }))
       expect((await only()).note).toBeUndefined()
     }
   })
@@ -94,7 +95,7 @@ describe('a note on a payment', () => {
       { id, amount: '-6.00', categoryId: food, note: 'Rice' },
       { amount: '-4.00', categoryId: fun, note: 'Balloons' },
     ]
-    await me.make('PUT', `transactions/${id}/split`, { parts: wanted })
+    await me.make('PUT', `transactions/${id}/split`, { parts: wanted, version: await me.version(id) })
     expect(await notesOf(id)).toEqual(['For the party', 'Rice', 'Balloons'])
     expect((await list()).items.map(({ note, partNote }) => [note, partNote])).toEqual([
       ['For the party', 'Balloons'],
@@ -105,6 +106,7 @@ describe('a note on a payment', () => {
     const { parts } = await split(id)
     const other = parts[1]!.id
     await me.make('PUT', `transactions/${id}/split`, {
+      version: await me.version(id),
       parts: [
         ...parts.map((part) => ({ id: part.id, amount: part.id === id ? '-5.00' : '-4.00', categoryId: fun })),
         { amount: '-1.00', categoryId: null },
@@ -117,7 +119,7 @@ describe('a note on a payment', () => {
     expect(new Set((await list()).items.map(({ note }) => note))).toEqual(new Set(['For the feast']))
     expect(await notesOf(id)).toEqual(['For the feast', 'Rice', 'Kites', null])
 
-    await me.make('DELETE', `transactions/${other}/split`)
+    await me.make('DELETE', `transactions/${other}/split`, { version: await me.version(other) })
     const whole = await only()
     expect(whole).toMatchObject({ note: 'For the feast; Rice; Kites', money: { amount: '-10.00' } })
     expect(whole.partNote).toBeUndefined()
@@ -129,27 +131,31 @@ describe('a note on a payment', () => {
       { amount: '-4.00', categoryId: null },
     ]
     const id = await add({ note: 'x'.repeat(5000), parts })
-    expect(await answer(await me.request('DELETE', `transactions/${id}/split`))).toEqual([409, { error: 'notes_too_long' }])
+    expect(await answer(await me.request('DELETE', `transactions/${id}/split`, { version: await me.version(id) }))).toEqual([409, { error: 'notes_too_long' }])
     expect((await split(id)).parts).toHaveLength(2)
     await me.make('PUT', `transactions/${id}/note`, { note: null })
-    await me.make('DELETE', `transactions/${id}/split`)
+    await me.make('DELETE', `transactions/${id}/split`, { version: await me.version(id) })
     expect((await only()).note).toBe('Rice')
   })
 
   test('a note saved at the same moment as a split is on all parts', async () => {
     for (let i = 0; i < 5; i++) {
       const id = await add({ note: 'Before' })
-      await Promise.all([
-        me.make('PUT', `transactions/${id}/split`, {
-          parts: [
-            { id, amount: '-6.00', categoryId: null },
-            { amount: '-4.00', categoryId: null },
-          ],
-        }),
+      const parts = [
+        { id, amount: '-6.00', categoryId: null },
+        { amount: '-4.00', categoryId: null },
+      ]
+      const [splitting] = await Promise.all([
+        me.request('PUT', `transactions/${id}/split`, { parts, version: await me.version(id) }),
         me.make('PUT', `transactions/${id}/note`, { note: 'After' }),
       ])
+      // If the note was first, the split was made from before it: it is refused, and made anew.
+      if (splitting.status !== 204) {
+        expect(await answer(splitting)).toEqual([409, { error: 'changed' }])
+        await me.make('PUT', `transactions/${id}/split`, { parts, version: await me.version(id) })
+      }
       expect((await list()).items.map(({ note }) => note)).toEqual(['After', 'After'])
-      await me.make('DELETE', `transactions/${id}`)
+      await me.make('DELETE', `transactions/${id}`, { version: await me.version(id) })
     }
   })
 
@@ -182,6 +188,104 @@ describe('a note on a payment', () => {
     await t.owner.query(`update ekakeibo.transactions set note = 'Old', note_author_id = $2 where id = $1`, [id, rows[0]!.id])
     await t.owner.query('delete from ekakeibo.people where id = $1', [rows[0]!.id])
     expect(await only()).toMatchObject({ note: 'Old', noteBy: 'Somebody who left' })
+  })
+})
+
+describe('a payment changed as a whole, as the drawer saves it', () => {
+  const part = (amount: string, more: object = {}) => ({ amount, categoryId: null, ...more })
+  const change = async (id: string, more: object) =>
+    me.request('PATCH', `transactions/${id}`, payment({ version: await me.version(id), ...more }))
+  const done = async (id: string, more: object) => expect((await change(id, more)).status).toBe(204)
+
+  test('is split, and gets another account, day, name, amount and parts in one step', async () => {
+    const id = await add({ note: 'Saturday' })
+    await done(id, { parts: [part('-6.00', { id, categoryId: food, note: 'Rice' }), part('-4.00')] })
+    const before = await split(id)
+    expect(before.parts).toMatchObject([
+      { id, amount: '-6.00', categoryId: food, note: 'Rice' },
+      { amount: '-4.00', categoryId: null, note: null },
+    ])
+    const [first, second] = before.parts
+
+    await done(second!.id, {
+      accountId: php,
+      date: '2030-06-11',
+      description: 'Bulk store',
+      amount: '-20.00',
+      // Nothing is said about the note of the first part and of the payment: they stay.
+      parts: [part('-15.00', { id: first!.id, categoryId: food }), part('-3.00', { note: 'Basket' }), part('-2.00')],
+    })
+    expect(await split(id)).toMatchObject({
+      accountId: php,
+      date: '2030-06-11',
+      description: 'Bulk store',
+      money: { amount: '-20.00', currency: 'PHP' },
+      note: 'Saturday',
+      parts: [
+        { id, amount: '-15.00', note: 'Rice' },
+        { amount: '-3.00', note: 'Basket' },
+        { amount: '-2.00', note: null },
+      ],
+    })
+    const { items } = await list()
+    expect(items).toHaveLength(3)
+    expect(items.every((item) => item.accountId === php && item.date === '2030-06-11' && item.note === 'Saturday')).toBe(true)
+    expect((await balances()).sort()).toEqual(['-20.00', '100.00'])
+  })
+
+  test('is made one again, with the notes of all parts or the one that is sent', async () => {
+    const parts = [part('-6.00', { note: 'Rice' }), part('-4.00', { note: 'Kites' })]
+    const id = await add({ note: 'Feast', parts })
+    await done(id, { amount: '-12.00', categoryId: fun, parts: null })
+    expect(await only()).toMatchObject({ note: 'Feast; Rice; Kites', categoryId: fun, money: { amount: '-12.00' } })
+    expect((await only()).splitId).toBeUndefined()
+    expect((await only()).partNote).toBeUndefined()
+
+    const other = await add({ description: 'Second', note: 'Old', parts })
+    await done(other, { description: 'Second', note: null, parts: null })
+    const { items } = await list('?search=Second')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.note).toBeUndefined()
+  })
+
+  test('is refused whole, and then nothing changes', async () => {
+    const id = await add({ note: 'x'.repeat(5000), parts: [part('-6.00', { note: 'Rice' }), part('-4.00')] })
+    const before = await split(id)
+    const [first, second] = before.parts
+    const kept = [part('-6.00', { id: first!.id }), part('-4.00', { id: second!.id })]
+    for (const [more, status, error] of [
+      // One part alone is not changed.
+      [{}, 409, 'is_split'],
+      [{ amount: '-11.00', parts: kept }, 400, 'parts_do_not_add_up'],
+      [{ parts: [part('-10.00', { id })] }, 400, 'invalid_parts'],
+      [{ parts: [part('-6.00', { id: randomUUID() }), part('-4.00')] }, 404, 'not_found'],
+      [{ parts: [part('-6.00', { categoryId: randomUUID() }), part('-4.00')] }, 404, 'not_found'],
+      [{ accountId: randomUUID(), parts: kept }, 404, 'not_found'],
+      // The notes of the parts do not fit behind it.
+      [{ parts: null }, 409, 'notes_too_long'],
+    ] as const) {
+      expect(await answer(await change(id, { description: 'Changed', ...more })), JSON.stringify(more).slice(0, 80)).toEqual([
+        status,
+        { error },
+      ])
+    }
+    expect(await split(id)).toEqual(before)
+  })
+
+  test('keeps a transfer of a part whose amount and account stay', async () => {
+    const savings = await me.make('POST', 'accounts', { name: 'Savings', currency: 'CAD' })
+    const id = await add({ amount: '-101.00' })
+    const into = await add({ accountId: savings, amount: '100.00' })
+    await done(id, { amount: '-101.00', parts: [part('-100.00', { id }), part('-1.00')] })
+    await me.make('PUT', `transactions/${id}/transfer`, { transactionId: into })
+    const fee = (await split(id)).parts.find((one) => one.id !== id)!.id
+    const sides = async () => (await list()).items.filter((item) => item.transfer).length
+
+    const parts = [part('-100.00', { id }), part('-2.00', { id: fee })]
+    await done(id, { amount: '-102.00', description: 'Sent', parts })
+    expect(await sides()).toBe(2)
+    await done(id, { amount: '-102.00', parts: null })
+    expect(await sides()).toBe(0)
   })
 })
 

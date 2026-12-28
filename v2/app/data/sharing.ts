@@ -48,13 +48,16 @@ export function useChange(onSaved?: () => void | Promise<void>) {
     networkMode: 'always',
     mutationFn: ({ method, path, body }: Change) => api(method, path, body),
     onSuccess: () => onSaved?.(),
-    // Also after a failure: somebody else may have changed it first.
-    onSettled: (_data, error, { method, path }) =>
-      client.invalidateQueries({
+    // Also after a failure: somebody else may have changed it first. But then without waiting for it,
+    // which can take long without a connection: what went wrong is said at once.
+    onSettled: (_data, error, { method, path }) => {
+      const read = client.invalidateQueries({
         queryKey: ['data'],
         // Not what was just deleted: its page may still be there for a moment, and would get a 404.
         predicate: ({ queryKey }) => Boolean(error) || method !== 'DELETE' || queryKey.slice(1).join('/') !== path,
-      }),
+      })
+      return error ? undefined : read
+    },
   })
 }
 

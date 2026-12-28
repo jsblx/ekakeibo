@@ -7,6 +7,7 @@ const PATHS = {
   down: 'M6 9l6 6 6-6',
   previous: 'M15 6l-6 6 6 6',
   next: 'M9 6l6 6-6 6',
+  remove: 'M3 6h18M19 6l-1 15H6L5 6M9 6V3h6v3',
   edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   pair: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
 }

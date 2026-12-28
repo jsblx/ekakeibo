@@ -71,6 +71,24 @@ test('all pages show their data, fit the screen and can be tapped', async ({ pag
   await screenshot(page, 'more', { fullPage: false })
 })
 
+test('"Rename" and "Sign out" under "You" stand apart on a wide screen', async ({ page, isMobile }) => {
+  await page.goto(`${app.origin}/more`)
+  const you = page.getByRole('table', { name: 'You' })
+  await expect(you.getByRole('cell').first()).toBeVisible()
+  const rename = you.getByRole('button', { name: 'Rename', exact: true })
+  const signOut = you.getByRole('button', { name: 'Sign out', exact: true })
+  if (isMobile) {
+    // There, holding the row offers both.
+    await expect(rename).toBeHidden()
+    await expect(signOut).toBeHidden()
+    return
+  }
+  const left = (await rename.boundingBox())!
+  const right = (await signOut.boundingBox())!
+  expect(right.y).toBe(left.y)
+  expect(right.x - (left.x + left.width)).toBeGreaterThanOrEqual(8)
+})
+
 test('each report shows its figures', async ({ page }) => {
   await open(page, 'Reports')
   for (const [tab, table] of [
@@ -117,7 +135,7 @@ test('a transaction can be added, changed and deleted, and the balance follows',
   await open(page, 'Transactions')
   await page.getByRole('button', { name: 'Add transaction' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Description').fill('Kite string')
+  await dialog.getByLabel('What for').fill('Kite string')
   await dialog.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
   await dialog.getByLabel('Category').selectOption('Groceries')
   await dialog.getByLabel('Amount in PHP').fill('1.234')
@@ -142,7 +160,7 @@ test('a transaction can be added, changed and deleted, and the balance follows',
   const before = await balance()
   await rowAction(page, added, /Edit Kite string/, 'Edit')
   await dialog.getByLabel('Amount in PHP').fill('2.50')
-  await dialog.getByLabel('Direction').selectOption('Money in')
+  await dialog.getByLabel('Paid or received').selectOption('Received in PHP')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(added).toContainText(/\+PHP\s2\.50/)
   await expect.poll(balance).toBeCloseTo(before + 15, 2)
@@ -241,7 +259,7 @@ test('cash flow shows what came in and what was spent apart, also under one cate
     await expect(dialog).toHaveCount(0)
     await open(page, 'Transactions')
     await page.getByRole('button', { name: 'Add transaction' }).click()
-    await dialog.getByLabel('Description').fill(item)
+    await dialog.getByLabel('What for').fill(item)
     await dialog.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
     await dialog.getByLabel('Category').selectOption(item)
     await dialog.getByLabel('Amount in PHP').fill(amount)
@@ -602,11 +620,15 @@ test('a member sees the shared account only, and may set a category and add a no
   await expect(table).toContainText('Pocket Wallet')
   await expect(table).not.toContainText('CAD')
   const first = table.getByRole('row').filter({ has: page.getByRole('button') }).first()
-  await rowAction(page, first, /Set category of/, 'Set category')
-  const dialog = page.getByRole('dialog', { name: 'Set category' })
-  await expect(dialog.getByRole('textbox')).toHaveCount(0)
+  await rowAction(page, first, /Set category of/, 'Category and note')
+  const dialog = page.getByRole('dialog', { name: 'Category and note' })
+  // Nothing but the note can be typed.
+  await expect(dialog.getByRole('textbox')).toHaveCount(1)
   await dialog.getByLabel('Category').selectOption('Gifts')
+  await dialog.getByLabel('Note').fill('Was this a gift?')
+  await expectGoodLayout(page)
   await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
   await expect(first).toContainText('Gifts')
 
   await open(page, 'Notes')
