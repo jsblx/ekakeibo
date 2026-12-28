@@ -1,0 +1,11 @@
+/* The room that the margin of the row's link takes back, so that a name of several lines keeps to itself. */
+.name {
+  padding-block: 10px;
+}
+
+/* A table has its link as before. The condition is that of DataList.module.css. */
+@container (min-width: 830px) {
+  .name {
+    padding-block: 0;
+  }
+}

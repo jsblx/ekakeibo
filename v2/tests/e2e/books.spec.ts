@@ -423,6 +423,79 @@ test('a project converts what is paid in the other currency', async ({ page }) =
   await screenshot(page, 'project', { fullPage: false })
 })
 
+test('the list of projects shows what is left or was spent, and a tap on a row opens the project', async ({ page, isMobile }) => {
+  await open(page, 'Projects')
+  const table = page.getByRole('table', { name: 'Projects' })
+  // Only the cells that are shown on this screen have a role.
+  const cells = (name: string) => row(page, name).getByRole('cell')
+  await expect(cells('Garden shed')).toHaveText(
+    isMobile
+      ? ['Garden shed', 'no budget', /^CAD\s0\.00 spent$/]
+      : ['Garden shed', '0', 'No budget', /^CAD\s0\.00or USD\s0\.00$/],
+  )
+
+  // A name of several lines, of this device and try only, as others may use the same books. It does not
+  // start like the project of another test, which looks its link up by a part of the name.
+  const { project, retry } = test.info()
+  const name = `Lantern evening ${project.name} ${retry}, a name that takes several lines on a phone`
+  await page.getByRole('button', { name: 'Add project' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill(name)
+  await dialog.getByLabel(/^Budget/).fill('100')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(cells(name)).toHaveText(
+    isMobile
+      ? [name, /^of CAD\s100\.00$/, /^CAD\s100\.00 left$/]
+      : [name, '0', /^Budget CAD\s100\.00$/, /^CAD\s0\.00or PHP\s0\.00$/],
+  )
+
+  await page.getByRole('link', { name }).click()
+  await page.getByRole('button', { name: 'Add entry' }).click()
+  await dialog.getByLabel('Description').fill('Bamboo')
+  await dialog.getByLabel('Amount').fill('3200')
+  await dialog.getByLabel('1 CAD in PHP').fill('40')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(row(page, 'Bamboo')).toContainText(/≈ CAD\s80\.00/)
+  const address = page.url()
+  await open(page, 'Projects')
+  await expect(cells(name)).toHaveText(
+    isMobile
+      ? [name, /^of CAD\s100\.00, running low$/, /^CAD\s20\.00 left$/]
+      : [name, '1', /^Budget CAD\s100\.00$/, /^CAD\s80\.00or PHP\s3,200\.00$/],
+  )
+  // The arrow of a row that opens another page stands with the name. A table has none.
+  await expect(cells(name).first().locator('svg')).toBeVisible({ visible: isMobile })
+  await expect(table).toContainText('Family house repair')
+  // The words of a long name end above the line under it.
+  if (isMobile) {
+    const bottom = await page.getByRole('link', { name }).evaluate((link) => {
+      const range = document.createRange()
+      range.selectNodeContents(link)
+      return range.getBoundingClientRect().bottom
+    })
+    expect(bottom).toBeLessThanOrEqual((await cells(name).nth(1).boundingBox())!.y + 1)
+  }
+  await expectGoodLayout(page)
+  await screenshot(page, 'projects-list', { fullPage: false })
+
+  if (isMobile) {
+    expect((await page.getByRole('link', { name }).boundingBox())!.height).toBeGreaterThan(44)
+    // Not on the name: the whole row is the target, the amount too.
+    const amount = (await cells(name).nth(2).boundingBox())!
+    await page.mouse.click(amount.x + amount.width / 2, amount.y + amount.height / 2)
+  } else {
+    await page.getByRole('link', { name }).click()
+  }
+  await expect(page).toHaveURL(address)
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+
+  // Taken away again, as the other tests use the same books.
+  await page.getByRole('button', { name: 'Edit project' }).click()
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByRole('link', { name })).toHaveCount(0)
+})
+
 test('a member sees the shared account only, and may set a category and add a note', async ({ page }) => {
   // Not by signing out, which would end the session that the other tests use.
   await page.context().clearCookies()
