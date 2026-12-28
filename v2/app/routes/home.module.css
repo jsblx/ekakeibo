@@ -1,7 +1,7 @@
 /*
- * The graph stands on the green ground of the figure. Of one height, so that nothing below moves while
- * it loads or when the line under the bars takes two lines, as on a narrow phone. It stands at the
- * bottom, next to its name.
+ * The graph stands on the green ground of the figure. Of one height, so that nothing below moves when
+ * the graph changes, while it loads, or when the line under the bars takes two lines, as on a narrow
+ * phone. It stands at the bottom, next to the names.
  */
 .graph {
   display: flex;
@@ -31,26 +31,13 @@
   text-decoration: underline;
 }
 
-/* What the bars are, with where one is among the currencies. */
-.graphName {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  color: var(--color-on-field-muted);
-  font-size: var(--text-label);
-  font-weight: 600;
-}
-
-.graphName > span {
-  margin-top: 0;
-}
-
 /* The other currencies, each with its own figure. */
 .also {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-6);
+  /* The green area ends right under the names of the graphs, so the room below is made here. */
+  padding-bottom: var(--space-4);
   list-style: none;
   font-family: var(--font-figure);
   font-size: 23px;

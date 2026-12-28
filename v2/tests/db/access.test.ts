@@ -340,7 +340,17 @@ describe.each([
     const nothing = ['0.00', '0.00', '0.00', '0.00', '0.00']
     expect(await shared.get<AccountSummary>('account-summary?month=2030-06')).toEqual({
       balances: [{ accountId: sharedAccount, balance: '-12.50' }],
-      currencies: [{ currency: 'CAD', balance: '-12.50', in: '0.00', out: '12.50', months: [...nothing, '-12.50'] }],
+      currencies: [
+        {
+          currency: 'CAD',
+          balance: '-12.50',
+          in: '0.00',
+          out: '12.50',
+          months: [...nothing, '-12.50'],
+          // Nothing of the account that is not shared, also not what was on it before.
+          cash: { before: '0.00', months: [...nothing, '-12.50'] },
+        },
+      ],
     })
     expect((await shared.get<AccountSummary>(`account-summary?month=2030-06&account=${privateAccount}`)).currencies).toEqual([])
 

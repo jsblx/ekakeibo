@@ -1,10 +1,11 @@
 import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
-import { monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
-import { addAmounts, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
+import { addMonths, monthEnd, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
+import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
 import { cursorAfterNote, firstPage } from '../note-places.ts'
+import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
-import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES } from './records.ts'
+import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
 
 export const PAGE_SIZE = 100
 
@@ -267,12 +268,22 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
               .filter((t) => t.date.startsWith(period) && (!sign || signOf(t.money.amount) === sign))
               .map((t) => t.money.amount),
           )
+        const year = monthsFrom(`${month.slice(0, 4)}-01`, Number(month.slice(5)))
+        const before = addAmounts(
+          '0.00',
+          ...chosen
+            .filter((one) => one.currency === currency)
+            .map((one) => fromMinorUnits(OPENING[one.accountId] ?? 0n, 2)),
+          ...own.filter((t) => t.date < year[0]!).map((t) => t.money.amount),
+        )
+        let running = before
         return {
           currency,
           balance: addAmounts('0.00', ...chosen.filter((one) => one.currency === currency).map((one) => one.balance)),
           in: sumOf(month, 1),
           out: negate(sumOf(month, -1)),
-          months: monthsFrom(`${month.slice(0, 4)}-01`, Number(month.slice(5))).map((one) => sumOf(one)),
+          months: year.map((one) => sumOf(one)),
+          cash: { before, months: year.map((one) => (running = addAmounts(running, sumOf(one)))) },
         }
       })
       return Promise.resolve({
@@ -280,6 +291,36 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
         currencies,
       })
     },
+
+    getForecast(currency) {
+      const thisMonth = today.slice(0, 7)
+      const own = transactions.filter((t) => t.money.currency === currency)
+      const firstMonth = own.at(-1)?.date.slice(0, 7) ?? null
+      // As many as the server reads: the twelve months before this one, and this one.
+      const months = monthsFrom(addMonths(thisMonth, -12), 13)
+      const sums = months.map((month) => [month, sumsFor(month)] as const)
+      const rules = RULES.filter((rule) => currencyOf.get(rule.accountId) === currency)
+      const lines = rules.map(({ item, category, kind }) => ({
+        id: `${currency}:${category}:${item}`,
+        item,
+        category,
+        kind,
+        ownerName: null,
+        sums: Object.fromEntries(sums.map(([month, of]) => [month, of.get(`${currency}:${item}`) ?? '0.00'])),
+      }))
+      const cashNow = addAmounts(
+        '0.00',
+        ...ACCOUNTS.filter((account) => account.currency === currency).map((account) =>
+          fromMinorUnits(OPENING[account.id] ?? 0n, 2),
+        ),
+        ...own.filter((t) => t.date < monthEnd(thisMonth)).map((t) => t.money.amount),
+      )
+      // Without the budgets, which Home does not show and which do not change where the money ends up.
+      const report = forecastReport({ thisMonth, firstMonth, decimals: decimalsOf(currency), lines, budgets: {}, cashNow })
+      return Promise.resolve({ currency, firstMonth, ...report })
+    },
+
+    countSuggestions: () => Promise.resolve(SUGGESTIONS),
 
     listLooseEntries({ search, categoryIds, currency, month, cursor }) {
       const found = looseEntries.filter(

@@ -1,4 +1,5 @@
 import type { Currency, Money } from './money.ts'
+import type { ForecastReport, ReportFrame } from './report-types.ts'
 
 /** Dates are "YYYY-MM-DD" and months "YYYY-MM": they sort as text and have no time zone. */
 
@@ -287,6 +288,11 @@ export interface CurrencySummary {
   out: string
   /** By how much the accounts changed in each month, from January to the month that was asked for. */
   months: string[]
+  /**
+   * What was on the accounts when that year began, and at the end of each of its months up to the one
+   * asked for, with everything dated by then, transfers included. So it is the cash of Reports.
+   */
+  cash: { before: string; months: string[] }
 }
 
 export interface AccountSummary {
@@ -297,6 +303,12 @@ export interface AccountSummary {
    * accounts is in the balance, but not in `in`, `out` and `months`.
    */
   currencies: CurrencySummary[]
+}
+
+/** How many pairs look like transfers, and how many category rules are suggested. */
+export interface SuggestionCounts {
+  pairs: number
+  rules: number
 }
 
 export interface LooseEntryPage extends Page<LooseEntry> {
@@ -340,6 +352,9 @@ export interface DataSource {
   listTransactions(query: TransactionFilter & { cursor?: string }): Promise<TransactionPage>
   /** Without `accountId`, of all accounts. */
   getAccountSummary(query: { accountId?: string; month: string }): Promise<AccountSummary>
+  /** Where this year is going in one currency, as the report of that name has it. */
+  getForecast(currency: Currency): Promise<ForecastReport & ReportFrame>
+  countSuggestions(): Promise<SuggestionCounts>
   /** What is in no account, newest first. */
   listLooseEntries(query: LooseEntryFilter & { cursor?: string }): Promise<LooseEntryPage>
   /** In the order of the person. */

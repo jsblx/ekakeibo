@@ -226,24 +226,36 @@ async function readAccountSummary(
   month: string,
   account: string | null,
 ): Promise<AccountSummary> {
-  const { rows: accounts } = await query<{ accountId: string; currency: string; balance: string }>(
-    `select a.id as "accountId", a.currency,
+  const { rows: accounts } = await query<{ accountId: string; currency: string; opening: string; balance: string }>(
+    `select a.id as "accountId", a.currency, a.opening_balance::text as opening,
        (a.opening_balance + coalesce((select sum(t.amount) from ekakeibo.transactions t
           where t.account_id = a.id), 0))::text as balance
      from ekakeibo.accounts a where a.id = any (array(${VISIBLE_ACCOUNTS}))
      order by a.currency, a.id`,
     [personId],
   )
-  const { rows: months } = await query<{ currency: string; month: number; in: string; out: string; net: string }>(
-    // One account counts everything that changed it. Several leave out what only moved between them.
-    `select a.currency, extract(month from t.date)::int as month,
-       coalesce(sum(t.amount) filter (where t.amount > 0), 0)::text as "in",
-       coalesce(-sum(t.amount) filter (where t.amount < 0), 0)::text as "out",
-       sum(t.amount)::text as net
+  const { rows: months } = await query<{
+    currency: string
+    month: number
+    in: string
+    out: string
+    net: string
+    change: string
+  }>(
+    // For "in", "out" and "net", one account counts everything that changed it, and several leave out
+    // what only moved between them. "change" is everything, for what is on the accounts. Month 0 is all
+    // that came before the year.
+    `select a.currency, case when t.date < $2::date then 0 else extract(month from t.date)::int end as month,
+       coalesce(sum(t.amount) filter (where t.amount > 0 and ($4::uuid is not null or t.transfer_id is null)), 0)::text
+         as "in",
+       coalesce(-sum(t.amount) filter (where t.amount < 0 and ($4::uuid is not null or t.transfer_id is null)), 0)::text
+         as "out",
+       coalesce(sum(t.amount) filter (where $4::uuid is not null or t.transfer_id is null), 0)::text as net,
+       sum(t.amount)::text as change
      from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
      where t.account_id = any (array(${VISIBLE_ACCOUNTS}))
-       and ($4::uuid is null and t.transfer_id is null or t.account_id = $4::uuid)
-       and t.date >= $2::date and t.date < $3::date
+       and ($4::uuid is null or t.account_id = $4::uuid)
+       and t.date < $3::date
      group by 1, 2`,
     [personId, `${month.slice(0, 4)}-01-01`, monthEnd(month), account],
   )
@@ -255,6 +267,13 @@ async function readAccountSummary(
       const zero = scaleAmount('0', 1, 1, decimalsOf(currency))
       const own = months.filter((line) => line.currency === currency)
       const now = own.find((line) => line.month === count)
+      const changeIn = (one: number) => own.find((line) => line.month === one)?.change ?? zero
+      const before = addAmounts(
+        zero,
+        ...chosen.filter((one) => one.currency === currency).map((one) => one.opening),
+        changeIn(0),
+      )
+      let running = before
       return {
         currency,
         balance: addAmounts(zero, ...chosen.filter((one) => one.currency === currency).map((one) => one.balance)),
@@ -263,6 +282,7 @@ async function readAccountSummary(
         months: Array.from({ length: count }, (_, i) =>
           addAmounts(zero, own.find((line) => line.month === i + 1)?.net ?? zero),
         ),
+        cash: { before, months: Array.from({ length: count }, (_, i) => (running = addAmounts(running, changeIn(i + 1)))) },
       }
     }),
   }

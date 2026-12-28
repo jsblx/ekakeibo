@@ -32,8 +32,9 @@ async function openPage(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
 }
 
-/** The figures of Home that stop at the end of this month. */
+/** What Home says was kept: the row, and the bars, which this changes to. */
 async function thisMonth(page: Page) {
+  await page.getByRole('button', { name: 'Month by month' }).click()
   const kept = page.getByRole('link', { name: /^Kept/ })
   const bars = page.getByRole('img', { name: /^Kept in each month of 2026, in CAD/ })
   await expect(bars).toBeVisible()
@@ -65,25 +66,26 @@ async function addPayment(page: Page, payment: Payment) {
 
 const number = (text: string) => Number(/-?[A-Z]{3}\s[\d,]+\.\d\d/.exec(text)![0].replaceAll(/[A-Z,\s]/g, ''))
 
-test('the rent of 1 January is in the balance, but not in what was kept in December', async ({ page }) => {
+test('the rent of 1 January is in the balance on Transactions, but not yet in any figure of Home', async ({ page }) => {
   const balance = await figure(page)
   const month = await thisMonth(page)
 
   await openPage(page, 'Transactions')
   await addPayment(page, { date: '2027-01-01', description: 'Rent', out: '1800' })
-  await openPage(page, 'Home')
+  // The balance on Transactions has it.
   await expect.poll(async () => number(await figure(page))).toBeCloseTo(number(balance) - 1800, 2)
   const after = await figure(page)
+  await openPage(page, 'Home')
+  expect(await figure(page)).toBe(balance)
   expect(await thisMonth(page)).toEqual(month)
   await screenshot(page, 'home-rent-entered')
 
-  await openPage(page, 'Transactions')
-  expect(await figure(page)).toBe(after)
-
-  // In January it counts in what was kept too, and there is no month before it in the year.
+  // In January it counts, and there is no month before it in the year.
   await page.clock.setFixedTime(new Date('2027-01-03T12:00:00'))
   await page.goto(app.origin)
   expect(await figure(page)).toBe(after)
+  await expect(hero(page)).toContainText(/-CAD\s1,800\.00 this month/)
+  await thisMonth(page)
   await expect(hero(page)).toContainText(/-CAD\s1,800\.00 in Jan so far/)
   await expect(hero(page)).not.toContainText('in Dec')
   await expect(page.getByRole('link', { name: /^Kept/ })).toContainText('1,800.00')
@@ -172,7 +174,7 @@ test('with PHP chosen, each link opens its page on the PHP figure', async ({ pag
   }
 })
 
-test('Home has its two groups, asks only for what they show and changes nothing', async ({ page }) => {
+test('Home asks only for what it shows and changes nothing', async ({ page }) => {
   const requests: string[] = []
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
@@ -180,7 +182,10 @@ test('Home has its two groups, asks only for what they show and changes nothing'
   })
   // Opened again, so that what it asks for on opening is seen.
   await page.reload()
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['December so far', 'Budgets low or over'])
+  // "To look at" follows these, where there is something suggested.
+  for (const name of ['December so far', 'Budgets low or over', 'Where this is going']) {
+    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+  }
   for (const name of ['CAD', 'PHP', 'USD']) {
     await page.getByRole('button', { name: /^Currency: / }).click()
     await page.getByRole('dialog').getByRole('button', { name }).click()
@@ -193,7 +198,10 @@ test('Home has its two groups, asks only for what they show and changes nothing'
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
   expect(requests).toContain('GET /api/budgets')
-  expect(requests.filter((one) => /reports|suggestions|\/api\/transactions/.test(one))).toEqual([])
+  expect(requests).toContain('GET /api/transfer-suggestions')
+  expect(requests).toContain('GET /api/rule-suggestions')
+  // Of the reports only the year ahead, and no list of transactions.
+  expect(requests.filter((one) => /reports(?!\/forecast)|\/api\/transactions/.test(one))).toEqual([])
   expect(requests.filter((one) => !one.startsWith('GET '))).toEqual([])
 })
 
