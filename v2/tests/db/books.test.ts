@@ -3,9 +3,9 @@ import type { CategoryDetails } from '../../app/data/books-types.ts'
 import type { Project, ProjectEntryPage } from '../../app/data/project-types.ts'
 import type { Reports } from '../../app/data/report-types.ts'
 import type { AccountDetails } from '../../app/data/sharing-types.ts'
-import type { BudgetList, CashFlow, CashFlowMonth, Favourite, Note, Page, Transaction, TransactionPage } from '../../app/data/types.ts'
+import type { BudgetList, CashFlow, CashFlowMonth, Favourite, Transaction, TransactionPage } from '../../app/data/types.ts'
 import { addMadeUpBooks, HasRecords, OWNER } from '../../scripts/made-up-books.ts'
-import { createTestApp, randomAddress, Visitor, type TestApp } from './test-app.ts'
+import { addOldNote, createTestApp, randomAddress, Visitor, type TestApp } from './test-app.ts'
 
 // What the books say, with a real database. Who sees what is in access.test.ts.
 
@@ -282,21 +282,22 @@ describe('one person', () => {
     expect((await me.get<BudgetList>('budgets?today=2030-06-15')).lines).toEqual([])
   })
 
-  test('notes can be added with or without an account, searched and deleted', async () => {
+  test('old notes on an account can be found and deleted, and no new ones added', async () => {
     const note = { date: '2030-03-01', description: 'Lunch to pay back', amount: '-12.50', currency: 'PHP', categoryId: food }
-    const free = await me.make('POST', 'notes', note)
-    await me.make('POST', 'notes', { ...note, date: '2030-03-02', accountId: php, description: 'On it' })
-    const notes = await me.get<Page<Note>>('notes')
-    expect(notes.items.map((item) => [item.description, item.accountName, item.authorName, item.item])).toEqual([
+    const id = await addOldNote(t.owner, { ...note, accountId: php })
+    await addOldNote(t.owner, { ...note, date: '2030-03-02', accountId: php, description: 'On it' })
+    expect((await list()).notes.map((item) => [item.description, item.accountName, item.authorName, item.item])).toEqual([
       ['On it', 'Peso', null, 'Food'],
-      ['Lunch to pay back', null, null, 'Food'],
+      ['Lunch to pay back', 'Peso', null, 'Food'],
     ])
-    expect((await me.get<Page<Note>>('notes?search=LUNCH')).total).toBe(1)
-    // The currency of a note on an account is that of the account.
-    const wrong = await me.request('POST', 'notes', { ...note, accountId: cad })
-    expect([wrong.status, await wrong.json()]).toEqual([400, { error: 'invalid_currency' }])
-    await me.make('DELETE', `notes/${free}`)
-    expect((await me.get<Page<Note>>('notes')).total).toBe(1)
+    expect(await list('?search=LUNCH')).toMatchObject({ notes: [{ id }], noteCount: 1 })
+    for (const method of ['GET', 'POST'] as const) {
+      const response = await me.request(method, 'notes', method === 'POST' ? { ...note, accountId: php } : undefined)
+      expect(response.status).toBe(404)
+    }
+    await me.make('DELETE', `notes/${id}`)
+    expect((await list()).noteCount).toBe(1)
+    expect((await me.request('DELETE', `notes/${id}`)).status).toBe(404)
   })
 
   test('favourites keep their order, each list its own', async () => {

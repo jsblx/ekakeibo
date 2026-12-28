@@ -189,14 +189,18 @@ export interface Favourite {
   currency: Currency
 }
 
+/**
+ * Written for an account before notes were on payments. It stays on its day among the payments of that
+ * account, and counts in no balance and no budget. None can be added any more.
+ */
 export interface Note {
   id: string
   date: string
   description: string
   item: string | null
   money: Money
-  /** Null for a note that only its author sees. */
-  accountName: string | null
+  accountId: string
+  accountName: string
   /** Who wrote it, if it was somebody else. */
   authorName: string | null
   canDelete: boolean
@@ -216,14 +220,8 @@ export interface LooseEntry {
   /** Below zero is money that went out. */
   money: Money
   note: string | null
-}
-
-export interface NewNote {
-  date: string
-  description: string
-  categoryId: string | null
-  accountId: string | null
-  money: Money
+  /** What the server calls this state of it. A change has to name it. */
+  version: string
 }
 
 export interface Page<T> {
@@ -260,6 +258,13 @@ export interface DayTotals {
 }
 
 export interface TransactionPage extends Page<Transaction> {
+  /**
+   * The old notes that stand between or after the transactions of this page, newest first. Within a
+   * day, they come after its transactions. They are in none of the sums and counts here.
+   */
+  notes: Note[]
+  /** How many of them match, on all pages. */
+  noteCount: number
   /** Sum of all that match, on all pages, for each currency. */
   totals: Money[]
   flows: Flow[]
@@ -299,6 +304,14 @@ export interface LooseEntryPage extends Page<LooseEntry> {
   totals: Money[]
 }
 
+export interface LooseEntryFilter {
+  search?: string
+  categoryIds?: string[]
+  currency?: Currency
+  /** "YYYY-MM". */
+  month?: string
+}
+
 export interface LineFilter {
   search?: string
   categoryIds?: string[]
@@ -309,8 +322,6 @@ export interface LineFilter {
  * the data is kept. Filtering, sorting, paging and summing happen behind it, as a database does them.
  */
 export interface DataSource {
-  /** False while there is nowhere to save notes. The page then does not offer to add one. */
-  savesNotes: boolean
   /** Whether transactions, budgets and categories can be added and changed. */
   savesBooks: boolean
   listAccounts(): Promise<Account[]>
@@ -323,15 +334,14 @@ export interface DataSource {
   /** The sums of Cash Flow month by month. Only the months and currencies with transactions, oldest first. */
   listCashFlowMonths(query: MonthRange & { categoryIds?: string[] }): Promise<CashFlowMonth[]>
   /**
-   * Newest first. The parts of a split stand together, and a page never ends between them.
+   * Newest first, with the old notes on the same accounts. The parts of a split stand together, and a
+   * page never ends between them.
    */
   listTransactions(query: TransactionFilter & { cursor?: string }): Promise<TransactionPage>
   /** Without `accountId`, of all accounts. */
   getAccountSummary(query: { accountId?: string; month: string }): Promise<AccountSummary>
-  /** Newest first. */
-  listNotes(query: { search?: string; cursor?: string }): Promise<Page<Note>>
-  addNote(note: NewNote): Promise<{ id: string }>
-  deleteNote(id: string): Promise<void>
+  /** What is in no account, newest first. */
+  listLooseEntries(query: LooseEntryFilter & { cursor?: string }): Promise<LooseEntryPage>
   /** In the order of the person. */
   listFavourites(list: FavouriteList): Promise<Favourite[]>
   /** Replaces all of them. */

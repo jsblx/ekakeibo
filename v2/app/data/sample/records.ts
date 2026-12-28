@@ -4,7 +4,7 @@
  */
 import { addMonths } from '../dates.ts'
 import { fromMinorUnits, negate } from '../money.ts'
-import type { Account, Item, Kind, Note, Transaction } from '../types.ts'
+import type { Account, Item, Kind, LooseEntry, Note, Transaction } from '../types.ts'
 
 const mine = { ownerId: 'me', isMine: true }
 
@@ -90,7 +90,7 @@ export function budgetSteps({ budget, range }: Rule, today: string, firstMonth: 
   ]
 }
 
-const NOTE_TEXTS = [
+const LOOSE_TEXTS = [
   'Split the dinner bill',
   'Lent cash for the bus',
   'Deposit for the bike repair',
@@ -124,12 +124,16 @@ function randomNumbers(seed: number) {
 /** Without the balance, which needs all of them in order. */
 type SampleTransaction = Omit<Transaction, 'balance'>
 
-export function makeRecords(today: string, monthCount = MONTHS): { transactions: SampleTransaction[]; notes: Note[] } {
+export function makeRecords(today: string, monthCount = MONTHS): {
+  transactions: SampleTransaction[]
+  looseEntries: LooseEntry[]
+  notes: Note[]
+} {
   const random = randomNumbers(20)
   const upTo = (count: number) => Math.floor(random() * count)
   const accounts = new Map(ACCOUNTS.map((account) => [account.id, account]))
   const transactions: SampleTransaction[] = []
-  const notes: Note[] = []
+  const looseEntries: LooseEntry[] = []
 
   for (let back = monthCount - 1; back >= 0; back--) {
     const month = addMonths(today.slice(0, 7), -back)
@@ -158,20 +162,35 @@ export function makeRecords(today: string, monthCount = MONTHS): { transactions:
 
     for (let i = 0; i < 6; i++) {
       const rule = RULES[upTo(RULES.length)]!
-      notes.push({
-        id: `n${String(notes.length).padStart(6, '0')}`,
+      looseEntries.push({
+        id: `n${String(looseEntries.length).padStart(6, '0')}`,
         date: day(),
-        description: NOTE_TEXTS[upTo(NOTE_TEXTS.length)]!,
+        description: LOOSE_TEXTS[upTo(LOOSE_TEXTS.length)]!,
+        categoryId: rule.item,
         item: rule.item,
         money: {
           amount: negate(fromMinorUnits(BigInt(500 + upTo(20_000)), 2)),
           currency: accounts.get(rule.accountId)!.currency,
         },
-        accountName: null,
-        authorName: null,
-        canDelete: true,
+        note: i === 0 ? 'Settle this by the end of the month' : null,
+        version: 'sample',
       })
     }
   }
-  return { transactions, notes }
+  // From the time when a note was written for an account and not on a payment.
+  const wallet = accounts.get('wallet')!
+  const notes: Note[] = [
+    {
+      id: 'o000000',
+      date: today,
+      description: 'Was this for the whole family?',
+      item: 'Dining out',
+      money: { amount: '-450.00', currency: wallet.currency },
+      accountId: wallet.id,
+      accountName: wallet.name,
+      authorName: 'Sam',
+      canDelete: true,
+    },
+  ]
+  return { transactions, looseEntries, notes }
 }

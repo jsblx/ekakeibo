@@ -10,8 +10,7 @@ import type {
   Category,
   DataSource,
   Favourite,
-  Note,
-  Page,
+  LooseEntryPage,
   TransactionPage,
 } from './types.ts'
 
@@ -27,7 +26,6 @@ export function withQuery(path: string, values: Record<string, string | string[]
 /** What the server has for the person who is signed in. */
 export function createServerSource(): DataSource {
   return {
-    savesNotes: true,
     savesBooks: true,
     listAccounts: () => api<AccountDetails[]>('GET', 'accounts'),
     listCategories: () => api<Category[]>('GET', 'categories'),
@@ -45,9 +43,11 @@ export function createServerSource(): DataSource {
       ),
     getAccountSummary: ({ accountId, month }) =>
       api<AccountSummary>('GET', withQuery('account-summary', { account: accountId, month })),
-    listNotes: ({ search, cursor }) => api<Page<Note>>('GET', withQuery('notes', { search, cursor })),
-    addNote: ({ money, ...note }) => api<{ id: string }>('POST', 'notes', { ...note, ...money }),
-    deleteNote: (id) => api('DELETE', `notes/${id}`),
+    listLooseEntries: ({ search, categoryIds, currency, month, cursor }) =>
+      api<LooseEntryPage>(
+        'GET',
+        withQuery('loose-entries', { search, category: categoryIds, currency, month, cursor }),
+      ),
     listFavourites: (list) => api<Favourite[]>('GET', `favourites/${list}`),
     saveFavourites: (list, favourites) => api('PUT', `favourites/${list}`, { favourites }),
   }
@@ -57,7 +57,6 @@ export function createServerSource(): DataSource {
 export function createUnavailableSource(): DataSource {
   const fail = () => Promise.reject(new ApiError(0))
   return {
-    savesNotes: false,
     savesBooks: false,
     listAccounts: fail,
     listCategories: fail,
@@ -67,9 +66,7 @@ export function createUnavailableSource(): DataSource {
     listCashFlowMonths: fail,
     listTransactions: fail,
     getAccountSummary: fail,
-    listNotes: fail,
-    addNote: fail,
-    deleteNote: fail,
+    listLooseEntries: fail,
     listFavourites: fail,
     saveFavourites: fail,
   }

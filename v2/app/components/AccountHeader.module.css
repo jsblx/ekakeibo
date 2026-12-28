@@ -196,6 +196,8 @@
 /* Where one is while swiping: the current dot is longer and filled, the others are outlines. */
 .dots {
   display: flex;
+  /* Also at the right end where no names of graphs stand before it. */
+  margin-left: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 5px;

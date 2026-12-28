@@ -36,26 +36,11 @@ const ITEMS: NavItem[] = [
       </>
     ),
   },
-  {
-    to: '/notes',
-    label: 'Notes',
-    icon: (
-      <>
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
-      </>
-    ),
-  },
 ]
 
 /** The pages that need the server. A phone has no room for them in the bar: there they are behind "More". */
 export const MORE_ITEMS: NavItem[] = [
   { to: '/reports', label: 'Reports', icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /> },
-  {
-    to: '/ledgers',
-    label: 'Ledgers',
-    icon: <path d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5zM9 3v18M12 8h4M12 12h4" />,
-  },
   { to: '/projects', label: 'Projects', icon: <path d="M3 21V10l9-7 9 7v11zM9 21v-7h6v7" /> },
   { to: '/categories', label: 'Categories', icon: <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01" /> },
   { to: '/import', label: 'Import', icon: <path d="M12 3v12M7 10l5 5 5-5M4 21h16" /> },

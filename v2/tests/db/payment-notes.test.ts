@@ -6,11 +6,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { Reports } from '../../app/data/report-types.ts'
 import type { AccountDetails } from '../../app/data/sharing-types.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
-import type { BudgetList, CashFlow, LooseEntryPage, Note, Page, TransactionPage } from '../../app/data/types.ts'
+import type { BudgetList, CashFlow, LooseEntry, LooseEntryPage, TransactionPage } from '../../app/data/types.ts'
 import { prepareDatabase } from '../../scripts/prepare-database.ts'
 import { migrate, migrationsDir } from '../../server/migrate.ts'
 import { readWorkbook } from '../read-xlsx.ts'
-import { createTestApp, type TestApp, type Visitor } from './test-app.ts'
+import { addOldNote, createTestApp, type TestApp, type Visitor } from './test-app.ts'
 import { createThrowawayDatabase } from './throwaway-database.ts'
 
 // Notes on payments, payments saved already split, and entries that are not in an account. Who may
@@ -348,6 +348,8 @@ describe('entries that are not in an account', () => {
     ...more,
   })
   const addEntry = (more: object = {}) => me.make('POST', 'loose-entries', entry(more))
+  /** What a change of the entry has to name. */
+  const version = async (id: string) => (await me.get<LooseEntry>(`loose-entries/${id}`)).version
   const entries = (query = '') => me.get<LooseEntryPage>(`loose-entries${query}`)
 
   test('can be added, found, changed and deleted, with sums for each currency', async () => {
@@ -364,6 +366,7 @@ describe('entries that are not in an account', () => {
       item: 'Food',
       money: { amount: '-12.00', currency: 'CAD' },
       note: 'Back on Monday',
+      version: await version(id),
     })
     expect(page).toMatchObject({
       total: 3,
@@ -373,21 +376,27 @@ describe('entries that are not in an account', () => {
       ],
     })
     expect((await entries('?currency=PHP')).total).toBe(1)
+    expect((await entries('?month=2030-06')).total).toBe(3)
+    expect(await entries('?month=2030-05')).toMatchObject({ total: 0, items: [], totals: [] })
     expect((await entries('?search=MONDAY')).items.map((one) => one.id)).toEqual([id])
     expect((await entries('?category=none')).total).toBe(1)
     expect((await entries(`?category=${food}`)).total).toBe(2)
 
-    await me.make('PATCH', `loose-entries/${id}`, entry({ amount: '-15.50', currency: 'PHP', categoryId: fun, description: 'Taxi' }))
+    await me.make('PATCH', `loose-entries/${id}`, {
+      ...entry({ amount: '-15.50', currency: 'PHP', categoryId: fun, description: 'Taxi' }),
+      version: await version(id),
+    })
     expect((await entries('?search=taxi')).items[0]).toMatchObject({
       item: 'Fun',
       money: { amount: '-15.50', currency: 'PHP' },
       note: 'Back on Monday',
     })
-    await me.make('PATCH', `loose-entries/${id}`, entry({ note: null }))
+    await me.make('PATCH', `loose-entries/${id}`, entry({ note: null, version: await version(id) }))
     expect((await entries()).items[1]).toMatchObject({ id, note: null })
-    await me.make('DELETE', `loose-entries/${id}`)
-    expect((await me.request('PATCH', `loose-entries/${id}`, entry())).status).toBe(404)
-    expect((await me.request('DELETE', `loose-entries/${id}`)).status).toBe(404)
+    const last = await version(id)
+    await me.make('DELETE', `loose-entries/${id}`, { version: last })
+    expect((await me.request('PATCH', `loose-entries/${id}`, entry({ version: last }))).status).toBe(404)
+    expect((await me.request('DELETE', `loose-entries/${id}`, { version: last })).status).toBe(404)
     expect((await entries()).total).toBe(2)
   })
 
@@ -423,10 +432,11 @@ describe('entries that are not in an account', () => {
     await add()
     const before = await figures()
     const id = await addEntry({ note: 'Back on Monday' })
-    await me.make('PATCH', `loose-entries/${id}`, entry({ amount: '-20.00' }))
+    await me.make('PATCH', `loose-entries/${id}`, entry({ amount: '-20.00', version: await version(id) }))
     expect(await figures()).toBe(before)
 
-    const moved = await me.make('POST', `loose-entries/${id}/move`, { accountId: cad })
+    const move = { accountId: cad, version: await version(id) }
+    const moved = await me.make('POST', `loose-entries/${id}/move`, move)
     expect((await list()).items.find((item) => item.id === moved)).toMatchObject({
       accountId: cad,
       date: '2030-06-10',
@@ -438,13 +448,14 @@ describe('entries that are not in an account', () => {
     expect((await balances())[0]).toBe('70.00')
     expect((await me.get<BudgetList>('budgets?today=2030-06-15')).lines[0]!.used).toBe('30.00')
     expect((await entries()).total).toBe(0)
-    expect((await me.request('POST', `loose-entries/${id}/move`, { accountId: cad })).status).toBe(404)
+    expect((await me.request('POST', `loose-entries/${id}/move`, move)).status).toBe(404)
   })
 
   test('can be changed and split while they are moved', async () => {
     const id = await addEntry()
     const moved = await me.make('POST', `loose-entries/${id}/move`, {
       accountId: cad,
+      version: await version(id),
       date: '2030-06-20',
       amount: '-13.00',
       note: 'With a tip',
@@ -467,7 +478,7 @@ describe('entries that are not in an account', () => {
       [{ accountId: cad, categoryId: cad }, 404, 'not_found'],
       [{ accountId: cad, parts: [{ amount: '-1.00' }, { amount: '-1.00' }] }, 400, 'parts_do_not_add_up'],
     ] as const) {
-      expect(await answer(await me.request('POST', `loose-entries/${id}/move`, body))).toEqual([status, { error }])
+      expect(await answer(await me.request('POST', `loose-entries/${id}/move`, { ...body, version: await version(id) }))).toEqual([status, { error }])
     }
     expect((await entries()).items.map((one) => one.id)).toEqual([id])
     expect((await list()).total).toBe(0)
@@ -475,20 +486,39 @@ describe('entries that are not in an account', () => {
 
   test('are moved once, also when asked twice at the same moment', async () => {
     const id = await addEntry()
-    const answers = await Promise.all([1, 2, 3].map(() => me.request('POST', `loose-entries/${id}/move`, { accountId: cad })))
+    const move = { accountId: cad, version: await version(id) }
+    const answers = await Promise.all([1, 2, 3].map(() => me.request('POST', `loose-entries/${id}/move`, move)))
     expect(answers.map(({ status }) => status).sort()).toEqual([201, 404, 404])
     expect((await list()).total).toBe(1)
   })
 
-  test('are in the list of notes and in the export too, in one order with the notes on accounts', async () => {
-    const note = (more: object) => me.make('POST', 'notes', entry(more))
-    await note({ description: 'First' })
-    await note({ description: 'On the account', accountId: cad })
+  test('are not written over, deleted or moved once they were changed elsewhere', async () => {
+    const id = await addEntry({ note: 'Back on Monday' })
+    const seen = await version(id)
+    // On another device.
+    await me.make('PATCH', `loose-entries/${id}`, entry({ note: 'Back on Friday', version: seen }))
+    const changes = [
+      ['PATCH', `loose-entries/${id}`, entry({ amount: '-1.00' })],
+      ['DELETE', `loose-entries/${id}`, {}],
+      ['POST', `loose-entries/${id}/move`, { accountId: cad }],
+    ] as const
+    for (const [method, path, body] of changes) {
+      expect(await answer(await me.request(method, path, { ...body, version: seen })), method).toEqual([409, { error: 'changed' }])
+      expect(await answer(await me.request(method, path, body)), method).toEqual([400, { error: 'version_missing' }])
+    }
+    expect((await entries()).items).toMatchObject([{ id, money: { amount: '-12.00' }, note: 'Back on Friday' }])
+    expect((await list()).total).toBe(0)
+    // The same again is no other state.
+    expect(await version(id)).toBe(await version(id))
+    await me.make('DELETE', `loose-entries/${id}`, { version: await version(id) })
+  })
+
+  test('are in the export, in one order with the old notes on accounts', async () => {
+    await addEntry({ description: 'First' })
+    await addOldNote(t.owner, { ...entry({ description: 'On the account' }), accountId: cad })
     await addEntry({ description: 'Third' })
-    const names = (page: { items: { description: string }[] }) => page.items.map(({ description }) => description)
-    expect(names(await me.get<Page<Note>>('notes'))).toEqual(['Third', 'On the account', 'First'])
-    expect(names(await me.get<Page<Note>>(`notes?account=${cad}`))).toEqual(['On the account'])
-    expect(names(await entries())).toEqual(['Third', 'First'])
+    expect((await entries()).items.map(({ description }) => description)).toEqual(['Third', 'First'])
+    expect((await list()).notes.map(({ description }) => description)).toEqual(['On the account'])
     const file = await me.request('GET', 'export?currency=CAD&today=2030-06-15')
     const book = readWorkbook(Buffer.from(await file.arrayBuffer()))
     expect(book.Notes!.slice(1).map((row) => row[1])).toEqual(['First', 'On the account', 'Third'])

@@ -16,6 +16,7 @@ import type {
   CashFlowMonth,
   DataSource,
   Transaction,
+  TransactionPage,
 } from '../../app/data/types.ts'
 import Budgets from '../../app/routes/budgets.tsx'
 import CashFlow from '../../app/routes/cash-flow.tsx'
@@ -125,8 +126,11 @@ type Answers = Partial<
   >
 >
 
-const looseEntries = (payments: number) => ({
+/** As the server answers. With its type, so that nothing the page needs can be missing here. */
+const transactionPage = (payments: number): TransactionPage => ({
   items: [],
+  notes: [],
+  noteCount: 0,
   total: payments,
   payments,
   nextCursor: null,
@@ -709,7 +713,8 @@ test('after a transaction is added on Transactions, Home shows the new figures',
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
     listCashFlowMonths: () => Promise.resolve([kept('2030-12', '300.00', '-275.00', data.kept)]),
     listBudgets: () => Promise.resolve({ lines: [line('Food', data.used)], totals: [] }),
-    listTransactions: () => Promise.resolve(looseEntries(data.payments)),
+    listTransactions: () => Promise.resolve(transactionPage(data.payments)),
+    listLooseEntries: () => Promise.resolve({ items: [], total: 0, nextCursor: null, totals: [] }),
   } as unknown as DataSource
   const router = createMemoryRouter(
     [

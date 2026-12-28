@@ -116,6 +116,31 @@ export async function createTestApp({ skipRules = false, code }: { skipRules?: b
   }
 }
 
+/**
+ * A note on an account, as they were written before notes were on payments. The app has no way left to
+ * add one, so it goes straight into the table.
+ */
+export async function addOldNote(
+  owner: Pool,
+  note: {
+    accountId: string
+    categoryId: string | null
+    date: string
+    description: string
+    amount: string
+    currency: string
+  },
+  author?: Visitor,
+): Promise<string> {
+  const { rows } = await owner.query<{ id: string }>(
+    `insert into ekakeibo.notes (author_id, owner_id, account_id, category_id, date, description, amount, currency)
+     select coalesce($1, a.owner_id), a.owner_id, a.id, $3, $4, $5, $6, $7 from ekakeibo.accounts a where a.id = $2
+     returning id`,
+    [author?.id ?? null, note.accountId, note.categoryId, note.date, note.description, note.amount, note.currency],
+  )
+  return rows[0]!.id
+}
+
 const byte = () => Math.floor(Math.random() * 254) + 1
 export const randomAddress = () => `10.${byte()}.${byte()}.${byte()}`
 

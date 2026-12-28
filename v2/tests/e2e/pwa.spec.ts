@@ -73,8 +73,8 @@ test('opens offline, and no API answer is kept', async ({ page, context }) => {
   expect(kept.filter((url) => url.startsWith('/api'))).toEqual([])
 
   await context.setOffline(true)
-  await page.goto(`${origin}/notes`)
-  await expect(page.getByRole('heading', { name: 'Notes' })).toBeVisible()
+  await page.goto(`${origin}/transactions`)
+  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('offline')
   expect(await page.evaluate(() => fetch('/api/health').then(() => 'answered', () => 'failed'))).toBe('failed')
 })

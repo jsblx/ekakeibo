@@ -4,17 +4,19 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { PaymentDrawer, type TransactionStart } from '../../app/components/PaymentDrawer.tsx'
-import { transactionRow } from '../../app/components/transactionRow.ts'
+import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
-import type { SharedPayment, Transaction } from '../../app/data/types.ts'
+import type { LooseEntry, SharedPayment, Transaction } from '../../app/data/types.ts'
 
 /** What was sent to the server, in order. */
 let sent: { method: string; path: string; body: unknown }[] = []
 let parts: Split
 /** What the server has of the payment on a shared account, when it is read by itself. */
 let sharedNow: SharedPayment
+/** What the server has of an entry in no account, when it is read by itself. */
+let entryNow: LooseEntry
 /** What the server was asked for. */
 let reads: string[] = []
 /** What the server answers to a change, instead of saving it. */
@@ -40,6 +42,7 @@ beforeEach(() => {
     const method = init.method ?? 'GET'
     if (method === 'GET') {
       reads.push(path)
+      if (path.startsWith('loose-entries/')) return Promise.resolve(Response.json(entryNow))
       return Promise.resolve(Response.json(path.endsWith('/split') ? parts : sharedNow))
     }
     sent.push({ method, path, body: init.body === undefined ? undefined : JSON.parse(init.body as string) })
@@ -429,7 +432,8 @@ test('a transfer is not split', async () => {
   expect(screen.queryByRole('button', { name: 'Split into parts' })).toBeNull()
   expect(screen.queryByRole('group', { name: /^Part / })).toBeNull()
   expect(screen.getByText('Transfer')).toBeTruthy()
-  expect(transactionRow(transfer, vi.fn()).actions!.map(({ label }) => label)).toEqual(['Edit', 'Delete…'])
+  const row = lineDetails(toLines([transfer])[0]!, { once: false, suggested: new Set(), onOpen: vi.fn() })
+  expect(row.actions!.map(({ label }) => label)).toEqual(['Edit', 'Delete…'])
 })
 
 test('on a shared account, only what was changed of the category and the notes is saved', async () => {
@@ -982,4 +986,104 @@ test('"End transfer" names the version, and refused as changed it offers the new
   tap('Open newest version')
   await screen.findByRole('button', { name: 'Split into parts' })
   expect(screen.queryByRole('button', { name: 'End transfer' })).toBeNull()
+})
+
+const lent: LooseEntry = {
+  id: 'lent',
+  version: 'v1',
+  date: '2030-06-10',
+  description: 'Lent for the bus',
+  categoryId: 'Transit',
+  item: 'Transit',
+  money: { amount: '-12.00', currency: 'CAD' },
+  note: 'Back on Monday',
+}
+
+async function openEntry(start: TransactionStart = 'edit') {
+  render(
+    <QueryClientProvider client={newClient()}>
+      <DataContext.Provider value={source}>
+        <MemoryRouter>
+          <PaymentDrawer entry={lent} start={start} onClose={onClose} />
+        </MemoryRouter>
+      </DataContext.Provider>
+    </QueryClientProvider>,
+  )
+  if (start === 'edit') await screen.findByRole('option', { name: /Everyday Chequing/ })
+}
+
+test('an entry in no account can be changed there, and offers neither a split nor a transfer', async () => {
+  await openEntry()
+  expect(field('Account').value).toBe('none:CAD')
+  expect(field('Note').value).toBe('Back on Monday')
+  expect(screen.queryByRole('button', { name: 'Split into parts' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Pair as transfer/ })).toBeNull()
+  // The same figure in pesos would be other money.
+  expect(within(field('Account')).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Everyday Chequing (CAD)',
+    'Rainy Day Savings (CAD)',
+    'Not in an account, CAD',
+    'Not in an account, PHP',
+    'Not in an account, USD',
+  ])
+  type('Amount in CAD', '15')
+  await submit()
+  expect(sent).toMatchObject([{ method: 'PATCH', path: 'loose-entries/lent', body: { amount: '-15', version: 'v1', currency: 'CAD' } }])
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+})
+
+test('an entry that gets an account becomes a payment, which the drawer says before', async () => {
+  await openEntry()
+  expect(screen.queryByText(/this becomes a payment/)).toBeNull()
+  type('Account', 'savings')
+  expect(screen.getByText(/this becomes a payment/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Split into parts' })).toBeTruthy()
+  await submit()
+  expect(sent).toMatchObject([{ method: 'POST', path: 'loose-entries/lent/move', body: { accountId: 'savings', version: 'v1' } }])
+})
+
+test('an entry that was changed elsewhere is not written over, and opens anew', async () => {
+  await openEntry()
+  answer = () => Promise.resolve(Response.json({ error: 'changed' }, { status: 409 }))
+  type('What for', 'Taxi')
+  await submit()
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('changed elsewhere'))
+  expect(save().disabled).toBe(true)
+  expect(field('What for').value).toBe('Taxi')
+
+  entryNow = { ...lent, version: 'v2', note: 'Back on Friday' }
+  answer = null
+  tap('Open newest version')
+  await waitFor(() => expect(field('Note').value).toBe('Back on Friday'))
+  expect(field('What for').value).toBe('Lent for the bus')
+  await submit()
+  expect(sent.at(-1)).toMatchObject({ method: 'PATCH', body: { version: 'v2' } })
+})
+
+test('deleting an entry asks first and names what it read', async () => {
+  await openEntry('delete')
+  expect(screen.getByRole('dialog', { name: 'Delete entry?' }).textContent).toContain('Lent for the bus')
+  await act(() => {
+    tap('Delete')
+    return Promise.resolve()
+  })
+  expect(sent).toEqual([{ method: 'DELETE', path: 'loose-entries/lent', body: { version: 'v1' } }])
+})
+
+test('a new payment can be in no account, unless it is split; a saved one stays on an account', async () => {
+  const { unmount } = await open()
+  const none = () => within(field('Account')).queryByRole<HTMLOptGroupElement>('group', { name: 'Not in an account' })
+  expect(none()!.disabled).toBe(false)
+  tap('Split into parts')
+  expect(none()!.disabled).toBe(true)
+  tap('Join into one')
+  type('Account', 'none:PHP')
+  type('Amount in PHP', '850')
+  type('What for', 'Shared market run')
+  await submit()
+  expect(sent).toMatchObject([{ method: 'POST', path: 'loose-entries', body: { amount: '-850', currency: 'PHP' } }])
+  unmount()
+
+  await open(saved)
+  expect(none()).toBeNull()
 })

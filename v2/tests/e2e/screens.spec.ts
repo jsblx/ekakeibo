@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createSampleSource } from '../../app/data/sample/source.ts'
-import { rowAction, searchField } from './running-app.ts'
+import { searchField } from './running-app.ts'
 
 test.beforeEach(({ page }) =>
   page.route('**/api/health', (route) => route.fulfill({ json: { server: 'ok', database: 'ok' } })),
@@ -8,17 +8,19 @@ test.beforeEach(({ page }) =>
 
 const rows = (page: Page) => page.getByRole('row')
 
-/** How many days the sample data has transactions on. It depends on today, as in the app. */
-async function daysWithTransactions() {
+/** How many old notes the sample data has, and on how many days it has something. It depends on today, as in the app. */
+async function notesAndDays() {
   const data = createSampleSource()
   const days = new Set<string>()
+  let notes = 0
   let cursor: string | undefined
   do {
     const page = await data.listTransactions({ cursor })
-    for (const { date } of page.items) days.add(date)
+    for (const { date } of [...page.items, ...page.notes]) days.add(date)
+    notes += page.notes.length
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return days.size
+  return notes + days.size
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -53,7 +55,6 @@ for (const [name, url, table] of [
   ['budgets', '/budgets', 'Budgets'],
   ['cash-flow', '/cash-flow', 'Cash flow'],
   ['transactions', '/transactions', 'Transactions'],
-  ['notes', '/notes', 'Notes'],
 ] as const) {
   test(`${name} shows sample data as a table on desktop and as stacked rows on a phone`, async ({ page, isMobile }) => {
     const problems: string[] = []
@@ -91,7 +92,6 @@ for (const [name, url, table, title] of [
   ['budgets', '/budgets', 'Budgets', 'Item'],
   ['cash-flow', '/cash-flow', 'Cash flow', 'Item'],
   ['transactions', '/transactions', 'Transactions', 'Description'],
-  ['notes', '/notes', 'Notes', 'Description'],
 ] as const) {
   test(`${name} stays readable between phone and desktop widths`, async ({ page }) => {
     await page.goto(url)
@@ -228,8 +228,8 @@ test('a long list keeps only the rows near the screen and loads further pages', 
       },
       { timeout: 30_000, intervals: [100] },
     )
-    // All transactions and a heading for each day that has one, counted from 0.
-    .toBe(total + (await daysWithTransactions()) - 1)
+    // All transactions and notes and a heading for each day that has one, counted from 0.
+    .toBe(total + (await notesAndDays()) - 1)
   expect(await rows(page).count()).toBeLessThan(60)
   await expectNoSidewaysScroll(page)
   expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([])
@@ -302,50 +302,36 @@ test('cash flow moves between months, not past this one', async ({ page, isMobil
   await expect(month).toHaveText(current)
 })
 
-test('a note can be added and deleted', async ({ page }) => {
-  await page.goto('/notes')
-  const count = page.getByText(/[\d,]+ notes?$/)
-  const before = await count.innerText()
+test('what is in no account and old notes are in Transactions', async ({ page, isMobile }) => {
+  await page.goto('/transactions')
+  const rowOf = (text: string) => page.getByRole('row').filter({ hasText: text })
+  const old = rowOf('Was this for the whole family?')
+  await expect(old).toContainText('note only')
+  await old.scrollIntoViewIfNeeded()
+  if (isMobile) {
+    await old.getByRole('button').click()
+    await expect(page.getByText('everybody on Pocket Wallet')).toBeVisible()
+  }
+  await screenshot(page, 'old-note')
 
-  await page.getByRole('button', { name: 'Add note' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add note' })
-  await dialog.getByLabel('Description').fill('Borrowed umbrella')
-  await dialog.getByLabel('Amount').fill('lots')
-  await dialog.getByLabel('Currency').selectOption('PHP')
-  await dialog.getByLabel('Category').selectOption('Transit')
-  await dialog.getByRole('button', { name: 'Save note' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('number')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
+  await screenshot(page, 'account-choice-with-none')
+  await page.getByRole('dialog').getByRole('button', { name: /^Not in an account .* entries$/ }).click()
+  await expect(page.getByRole('table', { name: 'Not in an account' }).getByRole('cell').first()).toBeVisible()
+  await expect(page.getByText('Lent, owed or paid ahead. In no balance.')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await expectTouchTargets(page)
+  await screenshot(page, 'not-in-an-account')
 
-  await dialog.getByLabel('Amount').fill('1234,5')
-  await expect(dialog.getByRole('alert')).toHaveCount(0)
-  const small = await dialog.locator('button, input, select').evaluateAll((elements) =>
-    elements.filter((element) => element.getBoundingClientRect().height < 44).length,
-  )
-  expect(small).toBe(0)
-  await screenshot(page, 'add-note')
-  await dialog.getByRole('button', { name: 'Save note' }).click()
-  await expect(dialog).toHaveCount(0)
-
-  const row = page.getByRole('row').filter({ hasText: 'Borrowed umbrella' })
-  await expect(row).toContainText(/-PHP\s1,234\.50/)
-  await expect(count).not.toHaveText(before)
-
-  // Kept while moving around the app: the pages share one data source.
-  await page.getByRole('link', { name: 'Budgets' }).click()
-  await page.getByRole('link', { name: 'Notes' }).click()
-  await expect(row).toBeVisible()
-
-  const remove = () => rowAction(page, row, /Delete note/, 'Delete note…')
-  await remove()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
-  await expect(row).toBeVisible()
-  await remove()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await remove()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  await expect(row).toHaveCount(0)
-  await expect(count).toHaveText(before)
+  // On every width between a phone and a desktop, no row is cut.
+  for (const width of [768, 769, 900, 1005, 1094, 1160]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await expectNoSidewaysScroll(page)
+    await expect
+      .poll(() => page.getByRole('cell').evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).length))
+      .toBe(0)
+  }
 })
 
 /** A finger resting on something, as a touch screen reports it. */

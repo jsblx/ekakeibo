@@ -8,6 +8,7 @@ import {
   memberStart,
   newPayment,
   partsState,
+  savedEntry,
   savedSplit,
   startDraft,
   toRequest,
@@ -18,7 +19,7 @@ import {
   type Saved,
 } from '../../app/components/paymentDraft.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
-import type { Account, Category, Transaction } from '../../app/data/types.ts'
+import type { Account, Category, LooseEntry, Transaction } from '../../app/data/types.ts'
 import { caseTitle, FEE, SIDE, TIP, transferCases, WHOLE } from '../transfer-cases.ts'
 
 const account = (id: string, currency = 'CAD'): Account => ({ id, name: id, currency, ownerId: 'me', isMine: true })
@@ -309,4 +310,62 @@ test('member: one request with all three, and with what was there when the drawe
   for (const fields of [{ categoryId: '' }, { note: '' }, { partNote: 'Rice' }]) {
     expect(isMemberChanged(shared, { ...start, ...fields })).toBe(true)
   }
+})
+
+describe('what is in no account', () => {
+  const lent: LooseEntry = {
+    id: 'lent',
+    version: 'v7',
+    date: '2030-06-10',
+    description: 'Lent for the bus',
+    categoryId: 'food',
+    item: 'food',
+    money: { amount: '-12.00', currency: 'CAD' },
+    note: 'Back on Monday',
+  }
+  const requestFor = (saved: Saved, change: (draft: Draft) => Draft) =>
+    toRequest(saved, fillIn(saved, change(startDraft(saved)), mine, categories))
+  const edit = (fields: object) => (draft: Draft) => update(draft, { type: 'edit', fields })
+
+  test('a new one is added with its currency and without an account, also by somebody who has none', () => {
+    const blank = newPayment('none:PHP')
+    const typed = edit({ amount: '850', description: 'Market run', date: '2030-06-07' })(startDraft(blank))
+    const draft = fillIn(blank, typed, [], categories)
+    expect(draft).toMatchObject({ isLoose: true, hasAccount: true, currency: 'PHP' })
+    expect(toRequest(blank, draft)).toEqual({
+      method: 'POST',
+      path: 'loose-entries',
+      body: { date: '2030-06-07', description: 'Market run', amount: '-850', currency: 'PHP', categoryId: null, note: undefined },
+    })
+  })
+
+  test('a change names the version, and says nothing about a note that stays', () => {
+    expect(requestFor(savedEntry(lent), edit({ amount: '15.50' }))).toEqual({
+      method: 'PATCH',
+      path: 'loose-entries/lent',
+      body: {
+        date: '2030-06-10', description: 'Lent for the bus', amount: '-15.50', currency: 'CAD', categoryId: 'food',
+        note: undefined, version: 'v7',
+      },
+    })
+    expect(requestFor(savedEntry(lent), edit({ note: '' }))).toMatchObject({ body: { note: null } })
+  })
+
+  test('with an account it becomes a payment, whole or split, and its note comes along', () => {
+    expect(requestFor(savedEntry(lent), edit({ accountId: 'jar' }))).toMatchObject({
+      method: 'POST',
+      path: 'loose-entries/lent/move',
+      body: { accountId: 'jar', amount: '-12.00', categoryId: 'food', note: undefined, version: 'v7' },
+    })
+    const split = requestFor(savedEntry(lent), (start) => {
+      let draft = update(edit({ accountId: 'jar' })(start), { type: 'split' })
+      draft = update(draft, { type: 'edit-part', key: 0, fields: { amount: '7' } })
+      return update(draft, { type: 'put-rest', currency: 'CAD' })
+    })
+    // No part is a payment that is there already.
+    expect(split).toMatchObject({
+      path: 'loose-entries/lent/move',
+      body: { parts: [{ id: undefined, amount: '-7' }, { id: undefined, amount: '-5.00' }] },
+    })
+  })
 })
