@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { AccountDialog } from '../components/BookDialogs.tsx'
 import controls from '../components/Controls.module.css'
+import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
+import { Amount } from '../components/Money.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { ConfirmDialog, ShareDialog, TextDialog } from '../components/SharingDialogs.tsx'
-import { formatMoney } from '../data/money.ts'
 import type { AccountDetails, Group, GroupMember } from '../data/sharing-types.ts'
 import { useAccountDetails, useChange, useGroups, useInvitations, usePerson, useSignOut } from '../data/sharing.ts'
 import styles from './sharing.module.css'
@@ -22,6 +23,86 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
         {action}
       </div>
       {children}
+    </section>
+  )
+}
+
+const RIGHTS = 'set categories, add notes'
+
+/** The accounts the person sees, each with who sees it. Only those of one's own offer actions. */
+function Accounts({ accounts, groups, onOpen }: { accounts: AccountDetails[]; groups: Group[]; onOpen: (open: Open) => void }) {
+  const people = new Map(groups.flatMap((group) => group.members).map((member) => [member.id, member]))
+  // One person can be shared with through more than one group.
+  const sharedWith = (account: AccountDetails) => [...new Set(account.shares.map((share) => share.personId))]
+  const withEmail = (id: string, name = '…') => {
+    const person = people.get(id)
+    return person ? `${person.name} (${person.email})` : name
+  }
+  const whoSees = (account: AccountDetails) => {
+    if (!account.isMine) return `Belongs to ${account.ownerName}`
+    const names = sharedWith(account).map((id) => people.get(id)?.name ?? '…')
+    if (!names.length) return 'Only you'
+    return `${['You', ...names.slice(0, -1)].join(', ')} and ${names.at(-1)}`
+  }
+  const balance = (account: AccountDetails) => (
+    <Amount smallCode money={{ amount: account.balance, currency: account.currency }} />
+  )
+
+  const columns: Column<AccountDetails>[] = [
+    { header: 'Account', width: 'minmax(0, 1fr)', phone: 'title', cell: (account) => account.name },
+    { header: 'Who sees it', width: 'minmax(0, 1fr)', phone: 'detail', cell: whoSees },
+    { header: 'Balance', width: '170px', phone: 'value', end: true, cell: balance },
+    {
+      header: 'Actions',
+      hideHeader: true,
+      width: '270px',
+      phone: 'action',
+      end: true,
+      cell: (account) =>
+        account.isMine && (
+          <div className={styles.actions}>
+            <Quiet label={of('Share', account.name)} onClick={() => onOpen({ dialog: 'share', account })} />
+            <Quiet label={of('Edit', account.name)} onClick={() => onOpen({ dialog: 'edit-account', account })} />
+            <Quiet label={of('Delete', account.name)} onClick={() => onOpen({ dialog: 'delete-account', account })} />
+          </div>
+        ),
+    },
+  ]
+
+  const rowOf = (account: AccountDetails): RowDetails => ({
+    name: account.name,
+    about: balance(account),
+    facts: account.isMine
+      ? [
+          ['Owner', 'you'],
+          // The email address tells apart two people with the same name.
+          ...(account.shares.length
+            ? sharedWith(account).map((id): [string, string] => [`${withEmail(id)} can`, RIGHTS])
+            : ([['Shared with', 'nobody']] satisfies [string, string][])),
+        ]
+      : [
+          ['Owner', withEmail(account.ownerId, account.ownerName)],
+          ['You can', RIGHTS],
+        ],
+    actions: account.isMine
+      ? [
+          { label: 'Share', onSelect: () => onOpen({ dialog: 'share', account }) },
+          { label: 'Edit', onSelect: () => onOpen({ dialog: 'edit-account', account }) },
+          { label: 'Delete…', danger: true, onSelect: () => onOpen({ dialog: 'delete-account', account }) },
+        ]
+      : [],
+  })
+
+  return (
+    <section className={styles.accounts} aria-label="Accounts">
+      <h2 className={styles.band}>Accounts</h2>
+      <DataList
+        label="Accounts"
+        columns={columns}
+        entries={toEntries(accounts)}
+        rowOf={rowOf}
+        emptyText="No accounts yet."
+      />
     </section>
   )
 }
@@ -53,10 +134,13 @@ export default function Sharing() {
   const close = () => setOpen(null)
 
   const reads = [accounts, groups, invitations]
+  const back = { to: '/more', label: 'Back to More' }
+  const count = accounts.data?.length
+  const short = count === undefined ? undefined : `${count} ${count === 1 ? 'account' : 'accounts'}`
   if (!person || !accounts.data || !groups.data || !invitations.data) {
     return (
       <>
-        <PageHeader title="Accounts and sharing" />
+        <PageHeader title="Accounts and sharing" back={back} />
         <LoadState
           failed={!person || reads.some((read) => read.isError)}
           onRetry={() => void Promise.all([refresh(), ...reads.map((read) => read.refetch())])}
@@ -65,16 +149,16 @@ export default function Sharing() {
     )
   }
 
-  const sharedWith = (account: AccountDetails) => {
-    const ids = new Set(account.shares.map((share) => share.personId))
-    const names = new Map(groups.data.flatMap((group) => group.members).map((member) => [member.id, member.name]))
-    return ids.size ? `Shared with ${[...ids].map((id) => names.get(id) ?? '…').join(', ')}` : 'Only you can see it'
-  }
   const problem = change.error ?? signOut.error
 
   return (
     <>
-      <PageHeader title="Accounts and sharing" />
+      <PageHeader
+        title="Accounts and sharing"
+        back={back}
+        short={short}
+        add={{ label: 'Add account', onClick: () => setOpen({ dialog: 'add-account' }) }}
+      />
       {problem && (
         <p className={`${controls.error} ${styles.problem}`} role="alert">
           {problem.message}
@@ -109,44 +193,7 @@ export default function Sharing() {
         </Section>
       )}
 
-      <Section
-        title="Accounts"
-        action={
-          <button type="button" className={controls.button} onClick={() => setOpen({ dialog: 'add-account' })}>
-            Add account
-          </button>
-        }
-      >
-        {accounts.data.length === 0 && <p className={styles.empty}>No accounts yet.</p>}
-        <ul className={styles.list}>
-          {accounts.data.map((account) => (
-            <li key={account.id} className={styles.row}>
-              <p className={styles.main}>
-                <strong>{account.name}</strong> {account.currency}
-                <span className={styles.balance}>
-                  Balance {formatMoney({ amount: account.balance, currency: account.currency })}
-                </span>
-                <span className={styles.detail}>
-                  {account.isMine ? sharedWith(account) : `Belongs to ${account.ownerName}`}
-                </span>
-              </p>
-              {account.isMine && (
-                <>
-                  <Quiet label={of('Share', account.name)} onClick={() => setOpen({ dialog: 'share', account })} />
-                  <Quiet
-                    label={of('Edit', account.name)}
-                    onClick={() => setOpen({ dialog: 'edit-account', account })}
-                  />
-                  <Quiet
-                    label={of('Delete', account.name)}
-                    onClick={() => setOpen({ dialog: 'delete-account', account })}
-                  />
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <Accounts accounts={accounts.data} groups={groups.data} onOpen={setOpen} />
 
       <Section
         title="Groups"
