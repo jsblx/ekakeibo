@@ -92,7 +92,8 @@ const directionOf = (amount: string): Direction => (signOf(amount) > 0 ? 'in' : 
 /** The amount as it is saved: below zero is money going out. */
 export const withSign = (amount: string, direction: Direction | null) => (direction === 'in' ? amount : negate(amount))
 
-export const newPayment = (accountId: string): Saved => ({
+export const newPayment = (accountId: string, currency?: Currency): Saved => ({
+  currency,
   date: today(),
   description: '',
   accountId,
