@@ -1,16 +1,17 @@
-import { useId, type ComponentProps, type ReactNode } from 'react'
+import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { amountTone, remainingWords } from '../components/budgetState.ts'
 import { keptOf, KeptBars } from '../components/CashFlowGraph.tsx'
 import { useCurrencyChoice } from '../components/currency.ts'
 import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
+import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
 import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
 import { absolute, compareShares, formatMoney, negate, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
-import { useAccountSummary, useAccounts, useBudgets, useCashFlow, useCashFlowMonths } from '../data/queries.ts'
+import { useAccountSummary, useAccounts, useBudgets, useCashFlow, useCashFlowMonths, useSavesBooks } from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
 import type { BudgetLine, CashFlowMonth } from '../data/types.ts'
 import styles from './home.module.css'
@@ -177,6 +178,9 @@ function Group({
 export default function Home() {
   const day = today()
   const month = day.slice(0, 7)
+  const savesBooks = useSavesBooks()
+  // The currency that was on the screen when the drawer was opened, as long as it is open.
+  const [adding, setAdding] = useState<Currency | null>(null)
 
   const accounts = useAccounts()
   const summary = useAccountSummary({ month })
@@ -223,6 +227,7 @@ export default function Home() {
         title="Home"
         shortTitle="What we have"
         short={balance !== undefined && currency ? formatMoney({ amount: balance, currency }) : undefined}
+        add={savesBooks && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
       >
         {have && balance !== undefined && currency && (
           <Hero onSwipe={turn}>
@@ -361,6 +366,7 @@ export default function Home() {
           </Group>
         </div>
       )}
+      {adding && <PaymentDrawer currency={adding} onClose={() => setAdding(null)} />}
     </>
   )
 }

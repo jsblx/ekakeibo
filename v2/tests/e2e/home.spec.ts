@@ -46,7 +46,7 @@ interface Payment {
   account?: string
 }
 
-/** On Transactions: Home starts nothing new. */
+/** On the page that is open, which is Transactions here. */
 async function addPayment(page: Page, payment: Payment) {
   const { date, description, out, category, account = 'Everyday Chequing (CAD)' } = payment
   await page.getByRole('button', { name: 'Add transaction' }).click()
@@ -183,13 +183,32 @@ test('Home has its two groups, asks only for what they show and changes nothing'
     await page.getByRole('dialog').getByRole('button', { name }).click()
     await expect(hero(page).locator('dd').first()).toContainText(name)
     await expect(page.getByRole('region', { name: 'Budgets low or over' })).not.toContainText('Loading…')
-    await expect(page.getByRole('main').getByRole('button', { name: /add|edit|delete|favourite/i })).toHaveCount(0)
+    // Adding a transaction is the only thing that can be started here.
+    await expect(page.getByRole('main').getByRole('button', { name: /add|edit|delete|favourite/i })).toHaveCount(1)
+    await expect(page.getByRole('main').getByRole('button', { name: 'Add transaction' })).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: /add|edit|delete/i })).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
   expect(requests).toContain('GET /api/budgets')
   expect(requests.filter((one) => /reports|suggestions|\/api\/transactions/.test(one))).toEqual([])
   expect(requests.filter((one) => !one.startsWith('GET '))).toEqual([])
+})
+
+test('a transaction added on Home is in the currency that Home shows', async ({ page }) => {
+  await homeIn(page, 'PHP')
+  const balance = number(await figure(page))
+  await page.getByRole('button', { name: 'Add transaction' }).click()
+  const dialog = page.getByRole('dialog')
+  const offered = dialog.getByLabel('Account').locator('option')
+  await expect(offered.first()).toContainText('(PHP)')
+  for (const name of await offered.allInnerTexts()) expect(name).toContain('(PHP)')
+  await screenshot(page, 'home-add-php', { fullPage: false })
+  await dialog.getByLabel('What for').fill('Kite string')
+  await dialog.getByLabel('Amount in PHP').fill('100')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(async () => number(await figure(page))).toBeCloseTo(balance - 100, 2)
+  await expect(hero(page).locator('dd').first()).toContainText('PHP')
 })
 
 /** A finger or a mouse that stays on a row: the app opens nothing over it. */

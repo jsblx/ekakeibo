@@ -2,7 +2,7 @@ import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type Re
 import { Link } from 'react-router'
 import { ApiError, isChangedElsewhere } from '../data/api.ts'
 import { formatDay } from '../data/dates.ts'
-import { formatMoney, signOf } from '../data/money.ts'
+import { formatMoney, signOf, type Currency } from '../data/money.ts'
 import { useAccounts, useCategories } from '../data/queries.ts'
 import { useChange } from '../data/sharing.ts'
 import { MOST_PARTS } from '../data/transfer-types.ts'
@@ -53,17 +53,20 @@ export type TransactionStart = 'edit' | 'split' | 'pair' | 'delete'
 export function PaymentDrawer({
   transaction: given,
   accountId = '',
+  currency,
   start = 'edit',
   onClose,
 }: {
   transaction?: Transaction
   /** For a new payment: the account that the page shows. */
   accountId?: string
+  /** For a new payment: the only currency it can be in, so only accounts in it are offered. */
+  currency?: Currency
   start?: TransactionStart
   onClose: () => void
 }) {
   const [transaction] = useState(given)
-  const [blank] = useState(() => newPayment(accountId))
+  const [blank] = useState(() => newPayment(accountId, currency))
   const [pairing, setPairing] = useState(start === 'pair')
 
   if (!transaction) return <OwnPayment saved={blank} onClose={onClose} />
@@ -330,7 +333,9 @@ function OwnPayment({
   const accounts = useAccounts()
   const categories = useCategories()
   const save = useChange()
-  const mine = accounts.data?.filter((account) => account.isMine) ?? []
+  // A new payment that was asked for in one currency can go to no account of another.
+  const only = saved.id ? undefined : saved.currency
+  const mine = accounts.data?.filter((account) => account.isMine && (!only || account.currency === only)) ?? []
   const [removing, setRemoving] = useState(false)
   const { typed, error, elsewhere, busy, formRef, act, begin, fail, refused } = useDrawer(
     () => startDraft(saved, { split: splitAtOnce }),
@@ -390,7 +395,9 @@ function OwnPayment({
     return (
       <Dialog title={title} onClose={onClose}>
         <div className={form.form}>
-          <p>A transaction belongs to an account, and you have none yet.</p>
+          <p>
+            A transaction belongs to an account, and you have {only ? `none of your own in ${only}` : 'none'} yet.
+          </p>
           <div className={form.actions}>
             <button type="button" className={controls.quietButton} onClick={onClose}>
               Cancel

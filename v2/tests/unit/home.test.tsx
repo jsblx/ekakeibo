@@ -328,7 +328,7 @@ test.each([
   ['with the server', true],
   ['with sample data', false],
 ])(
-  '%s, Home has no button to add, edit, delete or favourite, and holding a budget opens no menu',
+  '%s, Home has no button to edit, delete or favourite, and holding a budget opens no menu',
   async (_, savesBooks) => {
     show({ savesBooks, lines: [...LINES, line('Fare', '90.00', '100.00', { currency: 'PHP' })] })
     await budgetsNamed()
@@ -342,8 +342,12 @@ test.each([
       fireEvent.pointerUp(budget, { clientX: 100, clientY: 100 })
       fireEvent.keyDown(budget, { key: 'Enter', shiftKey: true })
       expect(screen.queryByRole('dialog')).toBeNull()
-      // Choosing the currency is all there is to press, and every link leads to a page.
-      expect(screen.getAllByRole('button').map(nameOf)).toEqual([`Currency: ${name}. Change`])
+      // Adding, where the books are saved, and choosing the currency are all there is to press. Every
+      // link leads to a page.
+      expect(screen.getAllByRole('button').map(nameOf)).toEqual([
+        ...(savesBooks ? ['Add transaction'] : []),
+        `Currency: ${name}. Change`,
+      ])
       expect(screen.queryByRole('link', { name: /add|edit|delete|favourite/i })).toBeNull()
       swipe(-120)
     }
@@ -662,6 +666,60 @@ test('after a budget is edited on Budgets, Home shows the new figures', async ()
   await act(() => router.navigate('/'))
   await waitFor(async () => expect(await budgetsNamed()).toEqual(['FoodCAD 45.00 over > /budgets?currency=CAD']))
   expect((await rowsOf('December so far'))[1]).toContain('CAD 45.00 over >')
+})
+
+// A new transaction from Home is in the currency that Home shows.
+
+/** Home with these accounts, showing PHP or CAD, with "Add transaction" tapped. */
+async function addFromHome(shown: 'CAD' | 'PHP', accounts: typeof ACCOUNTS, answers: Answers = {}) {
+  const posted: unknown[] = []
+  vi.stubGlobal('fetch', (_: string, request?: RequestInit) => {
+    if (request?.method !== 'POST') return Promise.resolve(Response.json([]))
+    posted.push(JSON.parse(request.body as string))
+    return Promise.resolve(Response.json({ id: 'new' }, { status: 201 }))
+  })
+  show({ savesBooks: true, accounts, answers })
+  await budgetsAreThere()
+  if (shown === 'PHP') swipe(-120)
+  expect(figure()).toContain(shown)
+  fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }))
+  return { posted, dialog: screen.getByRole('dialog') }
+}
+
+const offered = (dialog: HTMLElement) =>
+  [...within(dialog).getByLabelText<HTMLSelectElement>('Account').options].map((one) => one.text)
+
+function fillAndSave(dialog: HTMLElement, currency: string) {
+  fireEvent.change(within(dialog).getByLabelText('What for'), { target: { value: 'Kite string' } })
+  fireEvent.change(within(dialog).getByLabelText(`Amount in ${currency}`), { target: { value: '100' } })
+  fireEvent.submit(dialog.querySelector('form')!)
+}
+
+test.each([
+  ['CAD', 'a', ['Daily (CAD)', 'Spare (CAD)']],
+  ['PHP', 'c', ['Island (PHP)']],
+] as const)('a transaction added on Home while it shows %s goes to an account in it', async (name, account, names) => {
+  const { posted, dialog } = await addFromHome(name, ACCOUNTS)
+  await within(dialog).findByLabelText(`Amount in ${name}`)
+  await waitFor(() => expect(offered(dialog)).toEqual(names))
+  fillAndSave(dialog, name)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(posted).toEqual([expect.objectContaining({ accountId: account, amount: '-100' })])
+})
+
+test('with no account of one\'s own in the currency on Home, no other takes the transaction', async () => {
+  const shared = { id: 'd', name: 'Theirs', currency: 'PHP', ownerId: 'them', isMine: false }
+  const { dialog } = await addFromHome('PHP', [...CAD_ONLY, shared])
+  await waitFor(() => expect(text(dialog)).toContain('you have none of your own in PHP yet'))
+  expect(dialog.querySelector('form')).toBeNull()
+  expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull()
+})
+
+test('while the accounts are not there, the drawer from Home stays in its currency and saves nothing', async () => {
+  const { posted, dialog } = await addFromHome('PHP', ACCOUNTS, { listAccounts: () => new Promise(() => undefined) })
+  fillAndSave(dialog, 'PHP')
+  expect(text(dialog)).toContain('Your accounts could not be loaded')
+  expect(posted).toEqual([])
 })
 
 // Home next to the other pages, on the same data. Its figures are theirs.
