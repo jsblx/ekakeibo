@@ -174,23 +174,47 @@ test('with PHP chosen, each link opens its page on the PHP figure', async ({ pag
   }
 })
 
+test('the line about the end of the year opens the Forecast page, which has the same amount', async ({ page }) => {
+  for (const currency of ['CAD', 'PHP']) {
+    await openPage(page, 'Home')
+    if (currency !== 'CAD') await homeIn(page, currency)
+    const row = page.getByRole('link', { name: new RegExp(`^${currency} at the end of 2026`) })
+    await expect(row).toContainText(amount)
+    // The text of the row has the amount with its code, which is shown small before the number.
+    const shown = amount.exec((await row.textContent())!)![0].replaceAll(/\s+/g, ' ')
+    await screenshot(page, `home-year-end-${currency}`)
+    await row.click()
+    await expect(page).toHaveURL(`${app.origin}/reports/forecast?currency=${currency}`)
+    await expect(hero(page)).toContainText('at the end of 2026')
+    expect(await figure(page)).toBe(shown)
+  }
+})
+
 test('Home asks only for what it shows and changes nothing', async ({ page }) => {
+  // All is asked for, so that nothing of this first opening is counted below.
+  await expect(page.getByRole('link', { name: /^CAD at the end of 2026/ })).toBeVisible()
   const requests: string[] = []
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
     if (pathname.startsWith('/api/')) requests.push(`${request.method()} ${pathname}`)
   })
+  const forecasts = () => requests.filter((one) => one === 'GET /api/reports/forecast').length
   // Opened again, so that what it asks for on opening is seen.
   await page.reload()
-  // "To look at" follows these, where there is something suggested.
-  for (const name of ['December so far', 'Budgets low or over', 'Where this is going']) {
-    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
-  }
+  // Nothing is suggested in the made-up books, so there is nothing to look at.
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    'December so far',
+    'Budgets low or over',
+    'Where this is going',
+  ])
   for (const name of ['CAD', 'PHP', 'USD']) {
     await page.getByRole('button', { name: /^Currency: / }).click()
     await page.getByRole('dialog').getByRole('button', { name }).click()
     await expect(hero(page).locator('dd').first()).toContainText(name)
     await expect(page.getByRole('region', { name: 'Budgets low or over' })).not.toContainText('Loading…')
+    await expect(page.getByRole('link', { name: new RegExp(`^${name} at the end of 2026`) })).toBeVisible()
+    // Once for each currency that has been shown.
+    if (name !== 'USD') expect(forecasts()).toBe(name === 'CAD' ? 1 : 2)
     // Adding a transaction is the only thing that can be added here.
     await expect(page.getByRole('main').getByRole('button', { name: /^add /i })).toHaveCount(1)
     await expect(page.getByRole('main').getByRole('button', { name: 'Add transaction' })).toBeVisible()

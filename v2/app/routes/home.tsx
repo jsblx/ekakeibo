@@ -409,6 +409,11 @@ export default function Home() {
   const toServerPage = (page: string) => (savesBooks ? page : undefined)
   const year = month.slice(0, 4)
   const counts = suggestions.data
+  // Only a figure of the currency and the year that are asked for is shown under their names. The sample
+  // data is not asked for a year: it answers for its own day.
+  const answer = forecast.data
+  const ahead =
+    answer && answer.currency === currency && (!savesBooks || answer.year === Number(year)) ? answer : undefined
   const retry = () => {
     void summary.refetch()
     void accounts.refetch()
@@ -542,12 +547,12 @@ export default function Home() {
           />
 
           <Group title="Where this is going" failed={forecast.isError} onRetry={() => void forecast.refetch()}>
-            {forecast.data && (
+            {ahead && (
               <Row
                 to={toServerPage(to('/reports/forecast'))}
                 name={`${currency} at the end of ${year}`}
                 about={
-                  !forecast.data.basedOn
+                  !ahead.basedOn
                     ? 'No complete month to go by yet'
                     : month.endsWith('-12')
                       ? 'If December goes on like the months before'
@@ -555,7 +560,7 @@ export default function Home() {
                 }
               >
                 {/* Without a month to go by, it would only say what is there now once more. */}
-                {forecast.data.basedOn > 0 && <RowAmount money={{ amount: forecast.data.cashAtYearEnd, currency }} />}
+                {ahead.basedOn > 0 && <RowAmount money={{ amount: ahead.cashAtYearEnd, currency }} />}
               </Row>
             )}
           </Group>
