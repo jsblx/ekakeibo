@@ -1,24 +1,58 @@
-/* The green scheme of V1. Every colour in the app comes from here. */
+/*
+ * The look "Moss" of docs/design/mobile-redesign.html: green on a light and on a dark ground.
+ * Every colour in the app comes from here. The dark version follows the setting of the phone.
+ * tests/unit/look.test.ts checks the contrast of the pairs that carry text.
+ */
 :root {
-  --color-sage: #87a878;
-  --color-olive: #6b7a3e;
-  --color-nude: #d4c0a8;
-  --color-tan: #b8a898;
+  /* So that the browser draws its own fields, pickers and scrollbars to match. */
+  color-scheme: light dark;
 
-  --color-bg: #f7f4f0;
-  --color-surface: #ffffff;
-  --color-text: #2d2d2d;
-  --color-text-muted: #6f655e; /* a little darker than V1, to stay readable on --color-bg */
-  --color-border: #b8a898;
+  --color-bg: #f9fbf5;
+  --color-text: #1e2916;
+  --color-text-muted: #566150;
+  --color-border: #dbe4cf;
+  /* A light green ground: totals, notices, the chosen entry. */
+  --color-fill: #d3e4c2;
+  /* The deep green ground of a page header, with its two text colours. */
+  --color-field: #3b4a22;
+  --color-on-field: #f6faec;
+  --color-on-field-muted: #cad6b3;
+  --color-accent: #4f6324;
+  --color-on-accent: #ffffff;
+  --color-over: #9c3128;
+  --color-over-fill: #f7dad3;
+  --color-gold: #735200;
+  /* Running low. Readable on --color-bg, not on --color-band. */
+  --color-low: #a35a00;
+  /* For graphs, never for text. */
+  --color-graph: #cfe3a8;
+  --color-graph-muted: #8fa266;
+  /* A group heading, and a shade lighter for sums. */
+  --color-band: color-mix(in srgb, var(--color-text) 11%, var(--color-bg));
+  --color-tint: color-mix(in srgb, var(--color-text) 5%, var(--color-bg));
+  /* Behind a dialog, dark in both versions. */
+  --color-scrim: rgb(0 0 0 / 45%);
 
-  --color-positive: #87a878;
-  --color-warning: #c9a84c;
-  --color-danger: #b05e5e;
+  /* One font, from the app's own server (styles/global.css). Figures and headings are narrower and strong. */
+  --font-body: 'Archivo', system-ui, sans-serif;
+  --font-figure: var(--font-body);
+  --font-head: var(--font-body);
+  --stretch-figure: 80%;
+  --weight-figure: 700;
 
-  /* System fonts: no request to another host, and nothing to load on a phone. */
-  --font-body: system-ui, sans-serif;
-  --font-display: Georgia, 'Times New Roman', serif;
+  /* Type sizes. */
+  --text-figure: 50px; /* the one main figure of a page */
+  --text-title: 20px; /* page title */
+  --text-amount: 20px;
+  --text-heading: 19px; /* dialogs and sections */
+  --text-name: 17px; /* what a row is, and fields. Not under 16px, or some phones zoom in on focus. */
+  --text-body: 16px;
+  --text-group: 15px; /* the name of a group of rows */
+  --text-label: 14px;
+  --text-small: 13.5px;
+  --text-tab: 11.5px;
 
+  /* Spacing in steps of 4. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -26,8 +60,33 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-md: 8px;
+  --radius-md: 6px;
   --radius-full: 999px;
+}
 
-  --shadow-card: 0 1px 4px color-mix(in srgb, var(--color-text) 8%, transparent);
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #12170d;
+    --color-text: #e8efdd;
+    --color-text-muted: #a1ae90;
+    --color-border: #29331f;
+    --color-fill: #2c4220;
+    --color-field: #26331a;
+    --color-on-field: #edf4e0;
+    --color-on-field-muted: #b0bf9b;
+    --color-accent: #b5cc8c;
+    --color-on-accent: #16200c;
+    --color-over: #f2a091;
+    --color-over-fill: #4b221c;
+    --color-gold: #e6c56b;
+    --color-low: #f3bf4a;
+    --color-graph: #b5cc8c;
+    --color-graph-muted: #6d7f4c;
+  }
+}
+
+@media (min-width: 769px) {
+  :root {
+    --text-title: 28px;
+  }
 }

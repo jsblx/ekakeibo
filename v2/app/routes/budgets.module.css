@@ -4,9 +4,13 @@
   white-space: nowrap;
 }
 
+/* The second line under an amount. */
 .of {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-stretch: 100%;
 }
 
 .progress {
@@ -20,7 +24,7 @@
   min-width: 48px;
   height: 8px;
   overflow: hidden;
-  background-color: color-mix(in srgb, var(--color-nude) 50%, var(--color-surface));
+  background-color: var(--color-fill);
   border-radius: var(--radius-full);
 }
 
@@ -30,26 +34,33 @@
 }
 
 .good {
-  background-color: var(--color-positive);
+  background-color: var(--color-accent);
 }
 
 .warning {
-  background-color: var(--color-warning);
+  background-color: var(--color-low);
 }
 
 .bad {
-  background-color: var(--color-danger);
+  background-color: var(--color-over);
 }
 
 .percent {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--text-small);
   white-space: nowrap;
+}
+
+/* Stacked rows: "accrued" goes onto its own line where the column beside the amount is narrow. */
+@container (max-width: 829px) {
+  .of {
+    white-space: normal;
+  }
 }
 
 .period {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 400;
 }
 

@@ -4,7 +4,7 @@
   inset: auto 0 0;
   z-index: 10;
   padding: var(--space-1) 0 calc(var(--space-1) + env(safe-area-inset-bottom));
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border-top: 1px solid var(--color-border);
 }
 
@@ -25,9 +25,10 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 52px;
+  min-height: 54px;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--text-tab);
+  white-space: nowrap;
   font-weight: 500;
   border-radius: var(--radius-md);
 }
@@ -38,15 +39,13 @@
 
 .active,
 .active:hover {
-  color: var(--color-olive);
+  color: var(--color-accent);
   font-weight: 700;
 }
 
 .icon {
-  width: 52px;
-  height: 26px;
-  padding: 3px 0;
-  border-radius: var(--radius-full);
+  width: 22px;
+  height: 22px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -55,7 +54,7 @@
 }
 
 .active .icon {
-  background-color: color-mix(in srgb, var(--color-sage) 20%, transparent);
+  stroke-width: 2.5;
 }
 
 .wideOnly {
@@ -99,20 +98,15 @@
     gap: var(--space-3);
     min-height: 44px;
     padding: 0 var(--space-3);
-    font-size: 14px;
+    font-size: var(--text-label);
   }
 
   .active {
-    background-color: color-mix(in srgb, var(--color-sage) 15%, transparent);
+    background-color: var(--color-fill);
   }
 
   .icon {
     width: 20px;
     height: 20px;
-    padding: 0;
-  }
-
-  .active .icon {
-    background-color: transparent;
   }
 }

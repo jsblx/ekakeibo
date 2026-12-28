@@ -51,6 +51,29 @@ test('the navigation is at the bottom on a phone and at the side on a desktop', 
   }
 })
 
+test('the font comes with the app, and the colours follow the setting of the device', async ({ page, baseURL }) => {
+  const hosts = new Set<string>()
+  page.on('request', (request) => hosts.add(new URL(request.url()).host))
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/budgets')
+  await expect(page.getByRole('heading', { name: 'Budgets' })).toBeVisible()
+  // Loaded faces only: a font that failed would leave the system font in its place without a word.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        await document.fonts.ready
+        return [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family)
+      }),
+    )
+    .toEqual(['Archivo'])
+  expect([...hosts]).toEqual([new URL(baseURL!).host])
+
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  expect(await background()).toBe('rgb(249, 251, 245)')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  expect(await background()).toBe('rgb(18, 23, 13)')
+})
+
 test('an unknown address says so', async ({ page }) => {
   await page.goto('/nowhere')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()

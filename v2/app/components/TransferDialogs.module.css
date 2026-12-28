@@ -15,13 +15,13 @@
 
 .part legend {
   padding: 0 var(--space-1);
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 700;
 }
 
 .note {
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .buttons {

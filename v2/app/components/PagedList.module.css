@@ -1,7 +1,7 @@
 .count {
   margin-bottom: var(--space-2);
   color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: var(--text-label);
 }
 
 .amount {
@@ -16,8 +16,10 @@
 .small {
   display: block;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: var(--text-small);
   font-weight: 400;
+  font-stretch: 100%;
 }
 
 /* Still the figures of the choice before. */
@@ -33,7 +35,7 @@
   display: flex;
   align-items: center;
   min-height: 44px;
-  color: var(--color-olive);
+  color: var(--color-accent);
   font-weight: 700;
   text-decoration: underline;
 }

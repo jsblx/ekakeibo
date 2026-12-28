@@ -4,18 +4,20 @@
   margin: auto;
   padding: var(--space-6) var(--space-4);
   overflow-y: auto;
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text);
 }
 
 .dialog::backdrop {
-  background-color: color-mix(in srgb, var(--color-text) 45%, transparent);
+  background-color: var(--color-scrim);
 }
 
 .title {
   margin-bottom: var(--space-4);
-  font-family: var(--font-display);
-  font-size: 20px;
+  font-family: var(--font-head);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
 }

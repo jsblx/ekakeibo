@@ -8,7 +8,7 @@
 .sample {
   margin-bottom: var(--space-3);
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .person {
@@ -21,7 +21,7 @@
   min-width: 0;
   min-height: 44px;
   overflow: hidden;
-  color: var(--color-olive);
+  color: var(--color-accent);
   font-weight: 600;
   line-height: 44px;
   text-overflow: ellipsis;

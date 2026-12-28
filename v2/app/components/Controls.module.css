@@ -5,25 +5,25 @@
   min-width: 44px;
   min-height: 44px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--color-olive);
+  border: 1.5px solid var(--color-accent);
   border-radius: var(--radius-md);
   font-weight: 600;
 }
 
 .button {
-  background-color: var(--color-olive);
-  color: var(--color-surface);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .quietButton {
   background: none;
-  color: var(--color-text);
+  color: var(--color-accent);
 }
 
 .dangerButton {
-  border-color: var(--color-danger);
-  background-color: var(--color-danger);
-  color: var(--color-surface);
+  border-color: var(--color-over);
+  background-color: var(--color-over);
+  color: var(--color-bg);
 }
 
 .iconButton {
@@ -68,20 +68,19 @@
   gap: var(--space-1);
   min-width: 0;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
-/* 16px: a smaller size makes some phones zoom in on focus. */
 .input {
   width: 100%;
   min-height: 44px;
   padding: 0 var(--space-3);
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--text-name);
 }
 
 .choice {
@@ -92,7 +91,7 @@
 }
 
 .chosen {
-  border-color: var(--color-olive);
+  border-color: var(--color-accent);
   font-weight: 600;
 }
 
@@ -109,7 +108,7 @@
   flex: none;
   width: 22px;
   height: 22px;
-  accent-color: var(--color-olive);
+  accent-color: var(--color-accent);
 }
 
 .error {

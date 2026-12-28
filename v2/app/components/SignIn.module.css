@@ -10,8 +10,10 @@
 }
 
 .title {
-  font-family: var(--font-display);
+  font-family: var(--font-head);
   font-size: 28px;
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
 }
 
 .button {
