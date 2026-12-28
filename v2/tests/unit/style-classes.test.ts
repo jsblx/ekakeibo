@@ -20,7 +20,7 @@ const COMPUTED: Record<string, string[]> = {
   'components/Money.tsx: styles[tone]': ['over', 'low', 'done', 'in'],
   // Not for 'plain', which gets no class.
   'components/PaymentDrawer.tsx: styles[parts.tone]': ['low', 'over'],
-  'routes/budgets.tsx: styles[tone]': ['good', 'warning', 'bad', 'done'],
+  'components/budgetRows.tsx: styles[tone]': ['good', 'warning', 'bad', 'done'],
 }
 
 interface Use {

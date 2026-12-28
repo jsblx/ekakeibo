@@ -1,12 +1,15 @@
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { amountTone, remainingWords } from '../components/budgetState.ts'
+import { LEFT_COLUMN, STATE_COLUMN, USAGE_COLUMN, USED_COLUMN, useBudgetActions } from '../components/budgetRows.tsx'
 import { keptOf, KeptBars } from '../components/CashFlowGraph.tsx'
 import { useCurrencyChoice } from '../components/currency.ts'
+import { DataList, type Column } from '../components/DataList.tsx'
+import { EditIcon } from '../components/Controls.tsx'
+import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
-import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader } from '../components/Page.tsx'
+import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
@@ -38,6 +41,98 @@ function lowOrOver(lines: BudgetLine[]) {
         a.item.localeCompare(b.item),
     )
     .slice(0, MOST_BUDGETS)
+}
+
+const currencyOf = (line: BudgetLine) => line.currency
+const headingOf = (line: BudgetLine) => line.category
+const noSummary = () => null
+
+/**
+ * The budgets that are low or over, as rows that behave as on Budgets: a tap shows the details,
+ * holding offers the actions, and a table has buttons for them. Home keeps its own order.
+ */
+function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currency }) {
+  const { savesBooks, edit, remove, see, rowOf, dialog } = useBudgetActions()
+  const { buttons, actions, isFavourite, error } = useFavouriteLines({
+    list: 'budgets',
+    lines,
+    currencyOf,
+    headingOf,
+    summaryOf: noSummary,
+    fixedOrder: true,
+  })
+  const columns = useMemo((): Column<BudgetLine>[] => {
+    const button = (label: string, line: BudgetLine, onClick: (line: BudgetLine) => void, icon: ReactNode) => (
+      <button
+        type="button"
+        className={controls.iconButton}
+        aria-label={`${label}: ${line.item} (${line.currency})`}
+        onClick={() => onClick(line)}
+      >
+        {icon}
+      </button>
+    )
+    return [
+      {
+        header: 'Item',
+        width: 'minmax(0, 1fr)',
+        phone: 'title',
+        cell: (line) => (
+          <>
+            {line.item}
+            {isFavourite(line) && <FavouriteMark />}
+          </>
+        ),
+      },
+      // Not the column "Budget": of a monthly one, the budget to date says the same.
+      USED_COLUMN,
+      USAGE_COLUMN,
+      STATE_COLUMN,
+      LEFT_COLUMN,
+      {
+        header: 'Actions',
+        hideHeader: true,
+        width: '176px',
+        phone: 'action',
+        cell: (line) => (
+          <RowButtons>
+            {buttons(line)}
+            {button('See transactions', line, see, <Icon name="list" />)}
+            {savesBooks && (
+              <>
+                {button('Edit budget', line, edit, <EditIcon />)}
+                {button('Delete budget', line, remove, <Icon name="remove" />)}
+              </>
+            )}
+          </RowButtons>
+        ),
+      },
+    ]
+  }, [buttons, isFavourite, savesBooks, see, edit, remove])
+
+  // Always in the page: the favourites are then not asked for again and again, and a dialog that is
+  // open stays when its budget is no longer low.
+  return (
+    <>
+      {lines.length ? (
+        <>
+          <Problem error={error} />
+          <DataList
+            label="Budgets low or over"
+            columns={columns}
+            entries={lines.map((line) => ({ type: 'row', key: line.id, item: line }))}
+            rowOf={(line) => rowOf(line, actions(line))}
+            // Lines stay inside a group, as between its other rows.
+            classOf={(line) => (line === lines[0] ? undefined : styles.inset)}
+            emptyText=""
+          />
+        </>
+      ) : (
+        <p className={styles.none}>None in {currency}</p>
+      )}
+      {dialog}
+    </>
+  )
 }
 
 /** The amount of a row, with its code small before it. A screen reader finds the code in the amount. */
@@ -209,10 +304,13 @@ export default function Home() {
   const total = months && (months.find((one) => one.month === month && one.currency === currency) ?? none)
 
   const lines = allLines?.filter((line) => line.currency === currency)
+  const low = useMemo(
+    () => allLines && lowOrOver(allLines.filter((line) => line.currency === currency)),
+    [allLines, currency],
+  )
   const spending = lines && budgetTotals(lines).find((one) => one.kind === 'spending')
   const left = spending && subtract(spending.budgetToDate, spending.used)
   const over = left !== undefined && signOf(left) < 0
-  const low = lines && lowOrOver(lines)
   const days = daysBetween(day, monthEnd(month)) - 1
 
   const to = (page: string) => `${page}?${new URLSearchParams({ currency: currency ?? '' })}`
@@ -343,27 +441,8 @@ export default function Home() {
             about={`monthly, ${days === 0 ? 'the last day' : `${days} ${days === 1 ? 'day' : 'days'} to go`}`}
             failed={budgets.isError}
             onRetry={() => void budgets.refetch()}
-            body={low?.length === 0 && <p className={styles.none}>None in {currency}</p>}
-          >
-            {low?.length
-              ? low.map((line) => (
-                  <Row
-                    key={line.id}
-                    to={to('/budgets')}
-                    name={line.item}
-                    // Over is already said by the amount.
-                    about={amountTone(line) === 'low' ? 'Running low' : undefined}
-                  >
-                    <Amount
-                      once
-                      money={{ amount: absolute(line.remaining), currency: line.currency }}
-                      tone={amountTone(line)}
-                      unit={remainingWords(line.kind, line.remaining)}
-                    />
-                  </Row>
-                ))
-              : undefined}
-          </Group>
+            body={low && <LowOrOver lines={low} currency={currency} />}
+          />
         </div>
       )}
       {adding && <PaymentDrawer currency={adding} onClose={() => setAdding(null)} />}

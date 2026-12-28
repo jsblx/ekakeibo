@@ -205,3 +205,19 @@
     margin-inline: calc(-1 * var(--space-4));
   }
 }
+
+/* The rows of the budgets, stacked: the line between two is clear of the edges, as above. */
+@container (max-width: 829px) {
+  .group .inset::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: var(--space-4);
+    left: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .group [role='row'] {
+    border-bottom-color: transparent;
+  }
+}

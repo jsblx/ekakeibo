@@ -8,7 +8,7 @@ import { DataContext } from '../../app/data/queries.ts'
 import { addMonths, today } from '../../app/data/dates.ts'
 import type { BudgetLine, BudgetMonth, DataSource } from '../../app/data/types.ts'
 import Budgets from '../../app/routes/budgets.tsx'
-import styles from '../../app/routes/budgets.module.css'
+import styles from '../../app/components/budgetRows.module.css'
 import graphStyles from '../../app/components/BudgetGraph.module.css'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll. It has no windows either.

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
 import { screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
 
@@ -183,8 +183,8 @@ test('Home has its two groups, asks only for what they show and changes nothing'
     await page.getByRole('dialog').getByRole('button', { name }).click()
     await expect(hero(page).locator('dd').first()).toContainText(name)
     await expect(page.getByRole('region', { name: 'Budgets low or over' })).not.toContainText('Loading…')
-    // Adding a transaction is the only thing that can be started here.
-    await expect(page.getByRole('main').getByRole('button', { name: /add|edit|delete|favourite/i })).toHaveCount(1)
+    // Adding a transaction is the only thing that can be added here.
+    await expect(page.getByRole('main').getByRole('button', { name: /^add /i })).toHaveCount(1)
     await expect(page.getByRole('main').getByRole('button', { name: 'Add transaction' })).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: /add|edit|delete/i })).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -211,21 +211,11 @@ test('a transaction added on Home is in the currency that Home shows', async ({ 
   await expect(hero(page).locator('dd').first()).toContainText('PHP')
 })
 
-/** A finger or a mouse that stays on a row: the app opens nothing over it. */
-async function holdOpensNothing(page: Page, row: Locator) {
-  await row.hover()
-  await page.mouse.down()
-  // Longer than a hold takes on the other pages.
-  await page.waitForTimeout(800)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.mouse.up()
-}
-
 for (const { currency, account, out } of [
   { currency: 'CAD', account: 'Everyday Chequing (CAD)', out: '5000' },
   { currency: 'PHP', account: 'Pocket Wallet (PHP)', out: '90000' },
 ]) {
-  test(`a ${currency} budget on Home leads to Budgets, which has the same amount`, async ({ page, isMobile }) => {
+  test(`a ${currency} budget on Home offers what Budgets does, and has the same amount there`, async ({ page, isMobile }) => {
     // Spent over its budget, so that there is a row for certain.
     await openPage(page, 'Transactions')
     await addPayment(page, { date: TODAY, description: 'Market run', out, category: 'Groceries', account })
@@ -233,23 +223,52 @@ for (const { currency, account, out } of [
     if (currency !== 'CAD') await homeIn(page, currency)
 
     const group = page.getByRole('region', { name: 'Budgets low or over' })
-    const row = group.getByRole('link', { name: /^Groceries/ })
-    await expect(row).toContainText(/[\d,]+\.\d\d over/)
+    const row = group.getByRole('row').filter({ hasText: /^Groceries/ })
+    await expect(row).toContainText(/[\d,]+\.\d\d\s*over/)
+    // The amount of the row: a table has it among its columns, a stacked row on the right.
     const shown = /[\d,]+\.\d\d over/.exec((await row.innerText()).replaceAll(/\s+/g, ' '))![0]
-    await expect(row).toHaveAttribute('href', `/budgets?currency=${currency}`)
-    // No star, no buttons: those are on Budgets.
-    await expect(group.getByRole('button')).toHaveCount(0)
-    await expect(group).not.toContainText('favourite')
+
+    // In the made-up books the CAD one is a favourite already, the PHP one is not. It is turned over.
+    const was = currency === 'CAD'
+    if (was) await expect(row).toContainText('favourite')
+    else await expect(row).not.toContainText('favourite')
+    const entry = was ? 'Remove from favourites' : 'Add to favourites'
+
+    if (isMobile) {
+      const tap = row.getByRole('button', { name: 'Groceries', exact: true })
+      await tap.click()
+      await expect(row).toContainText('Counts for')
+      await expect(page).toHaveURL(`${app.origin}/`)
+      // Held, and let go: the menu, and the row stays as it was. At its top: the details lie over the rest.
+      await tap.click({ delay: 800, position: { x: 20, y: 10 } })
+      const menu = page.getByRole('dialog', { name: 'Actions for Groceries' })
+      for (const name of [entry, 'See transactions', 'Edit budget', 'Delete budget…']) {
+        await expect(menu.getByRole('button', { name })).toBeVisible()
+      }
+      await screenshot(page, `home-budget-menu-${currency}`, { fullPage: false })
+      await menu.getByRole('button', { name: entry }).click()
+    } else {
+      for (const name of ['See transactions', 'Edit budget', 'Delete budget']) {
+        await expect(row.getByRole('button', { name: `${name}: Groceries (${currency})` })).toBeVisible()
+      }
+      const toggle = row.getByRole('button', { name: `Favourite: Groceries (${currency})` })
+      await expect(toggle).toHaveAttribute('aria-pressed', String(was))
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-pressed', String(!was))
+    }
+    if (was) await expect(row).not.toContainText('favourite')
+    else await expect(row).toContainText('favourite')
     await screenshot(page, `home-budgets-${currency}`)
 
-    // Held, and let go: nothing but the link that it is.
-    await holdOpensNothing(page, row)
+    await page.getByRole('link', { name: /in the budgets|Over the budgets/ }).click()
     await expect(page).toHaveURL(`${app.origin}/budgets?currency=${currency}`)
 
     const budgets = page.getByRole('table', { name: 'Budgets' })
     // Its own name, which the favourite mark and the period follow.
     const there = budgets.getByRole('row').filter({ hasText: /^Groceries/ })
     await expect(there).toContainText(shown)
+    if (was) await expect(there).not.toContainText('favourite')
+    else await expect(there).toContainText('favourite')
     if (isMobile) await expect(hero(page)).toContainText(currency)
     else await expect(page.getByRole('button', { name: `Currency: ${currency}. Change` })).toBeVisible()
   })
