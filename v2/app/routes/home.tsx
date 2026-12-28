@@ -10,6 +10,7 @@ import { EditIcon } from '../components/Controls.tsx'
 import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
+import { countText } from '../components/PagedList.tsx'
 import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
 import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
@@ -25,6 +26,7 @@ import {
   useForecast,
   useSavesBooks,
   useSuggestionCounts,
+  useTransactions,
 } from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
 import { MOST_SUGGESTED_PAIRS } from '../data/transfer-types.ts'
@@ -36,6 +38,9 @@ const MOST_BUDGETS = 3
 
 /** What Budgets and Cash Flow ask for without a search or a filter. */
 const EVERY_LINE = { search: '', categoryIds: [] }
+
+/** What Transactions asks for with only "No category" chosen. */
+const WITHOUT_CATEGORY = { search: '', accountIds: [], categoryIds: ['none'] }
 
 /** The monthly budgets that are low or over, the one with the smallest share left first. */
 function lowOrOver(lines: BudgetLine[]) {
@@ -372,6 +377,7 @@ export default function Home() {
   const balance = cash?.months.at(-1)
   const forecast = useForecast(currency)
   const suggestions = useSuggestionCounts()
+  const uncategorized = useTransactions(WITHOUT_CATEGORY)
 
   // Another currency or graph starts again at the present.
   const chooseCurrency = (next: Currency) => {
@@ -409,6 +415,10 @@ export default function Home() {
   const toServerPage = (page: string) => (savesBooks ? page : undefined)
   const year = month.slice(0, 4)
   const counts = suggestions.data
+  // Of all currencies, and counted by whatever serves the data: the list behind it comes in pages.
+  const withoutCategory = uncategorized.data?.pages[0]?.payments ?? 0
+  const toLookAt = withoutCategory > 0 || (counts !== undefined && counts.pairs + counts.rules > 0)
+  const lookFailed = suggestions.isError || uncategorized.isError
   // Only a figure of the currency and the year that are asked for is shown under their names. The sample
   // data is not asked for a year: it answers for its own day.
   const answer = forecast.data
@@ -566,11 +576,27 @@ export default function Home() {
           </Group>
 
           {/* Nothing to look at: no group at all. */}
-          {(suggestions.isError || (counts && counts.pairs + counts.rules > 0)) && (
-            <Group title="To look at" failed={suggestions.isError} onRetry={() => void suggestions.refetch()}>
-              {counts && counts.pairs + counts.rules > 0 && (
+          {(lookFailed || toLookAt) && (
+            <Group
+              title="To look at"
+              failed={lookFailed}
+              onRetry={() => {
+                void suggestions.refetch()
+                void uncategorized.refetch()
+              }}
+            >
+              {toLookAt && (
                 <>
-                  {counts.pairs > 0 && (
+                  {withoutCategory > 0 && (
+                    <Row
+                      to="/transactions?category=none"
+                      name={countText(withoutCategory, [
+                        'transaction without a category',
+                        'transactions without a category',
+                      ])}
+                    />
+                  )}
+                  {counts && counts.pairs > 0 && (
                     <Row
                       to={toServerPage('/transfers')}
                       name={
@@ -580,7 +606,7 @@ export default function Home() {
                       }
                     />
                   )}
-                  {counts.rules > 0 && (
+                  {counts && counts.rules > 0 && (
                     <Row
                       to={toServerPage('/category-rules')}
                       name={

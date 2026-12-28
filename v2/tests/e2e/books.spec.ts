@@ -98,8 +98,13 @@ test('home shows what there is in each currency, and leads to the pages behind i
   await expect(page.getByRole('region', { name: 'Where this is going' })).toContainText(/CAD at the end of \d{4}/)
   await page.getByRole('button', { name: 'Month by month' }).click()
   await expect(page.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
-  // Nothing is suggested in these books, so there is no "To look at".
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/ so far$/, 'Budgets low or over', 'Where this is going'])
+  // Nothing is suggested in these books: "To look at" has only what has no category.
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    / so far$/,
+    'Budgets low or over',
+    'Where this is going',
+    'To look at',
+  ])
   // Its figure too, so that the layout and the screenshot have it.
   await expect(page.getByRole('link', { name: /at the end of \d{4}/ })).toBeVisible()
   await expectGoodLayout(page)

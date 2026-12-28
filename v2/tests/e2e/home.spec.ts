@@ -190,6 +190,17 @@ test('the line about the end of the year opens the Forecast page, which has the 
   }
 })
 
+test('the line about what has no category opens Transactions, which has the same number', async ({ page }) => {
+  const row = page.getByRole('link', { name: /without a category$/ })
+  await expect(row).toBeVisible()
+  const count = /^[\d,]+/.exec(await row.innerText())![0]
+  await screenshot(page, 'home-to-look-at')
+  await row.click()
+  await expect(page).toHaveURL(`${app.origin}/transactions?category=none`)
+  await expect(page.getByText(new RegExp(`^${count} transactions?(?![a-z])`))).toBeVisible()
+  await screenshot(page, 'home-leads-to-no-category', { fullPage: false })
+})
+
 test('Home asks only for what it shows and changes nothing', async ({ page }) => {
   // All is asked for, so that nothing of this first opening is counted below.
   await expect(page.getByRole('link', { name: /^CAD at the end of 2026/ })).toBeVisible()
@@ -201,11 +212,12 @@ test('Home asks only for what it shows and changes nothing', async ({ page }) =>
   const forecasts = () => requests.filter((one) => one === 'GET /api/reports/forecast').length
   // Opened again, so that what it asks for on opening is seen.
   await page.reload()
-  // Nothing is suggested in the made-up books, so there is nothing to look at.
+  // Nothing is suggested in the made-up books: only what has no category is to look at.
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'December so far',
     'Budgets low or over',
     'Where this is going',
+    'To look at',
   ])
   for (const name of ['CAD', 'PHP', 'USD']) {
     await page.getByRole('button', { name: /^Currency: / }).click()
@@ -224,8 +236,10 @@ test('Home asks only for what it shows and changes nothing', async ({ page }) =>
   expect(requests).toContain('GET /api/budgets')
   expect(requests).toContain('GET /api/transfer-suggestions')
   expect(requests).toContain('GET /api/rule-suggestions')
-  // Of the reports only the year ahead, and no list of transactions.
-  expect(requests.filter((one) => /reports(?!\/forecast)|\/api\/transactions/.test(one))).toEqual([])
+  // Of the reports only the year ahead, and of the transactions only the count of those without a category, once.
+  expect(requests.filter((one) => /reports(?!\/forecast)|\/api\/transactions/.test(one))).toEqual([
+    'GET /api/transactions',
+  ])
   expect(requests.filter((one) => !one.startsWith('GET '))).toEqual([])
 })
 

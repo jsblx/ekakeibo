@@ -5,6 +5,7 @@ import type { ComponentType } from 'react'
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Nav } from '../../app/components/Nav.tsx'
+import { countText } from '../../app/components/PagedList.tsx'
 import { READ_MS } from '../../app/components/Page.tsx'
 import { HOLD_MS } from '../../app/components/useHold.ts'
 import { addAmounts, compareShares, subtract } from '../../app/data/money.ts'
@@ -149,10 +150,24 @@ const SUMMARY: AccountSummary = {
 
 const forecast = (name: string, cashAtYearEnd: string, basedOn = 12) =>
   ({ currency: name, year: 2030, basedOn, cashAtYearEnd }) as Awaited<ReturnType<DataSource['getForecast']>>
+/** As the server answers. With its type, so that nothing the page needs can be missing here. */
+const transactionPage = (payments: number): TransactionPage => ({
+  items: [],
+  notes: [],
+  noteCount: 0,
+  total: payments,
+  payments,
+  nextCursor: null,
+  totals: [],
+  flows: [],
+  days: [],
+})
+
 /** For sources of which a test is about something else. */
 const QUIET = {
   getForecast: (name: string) => Promise.resolve(forecast(name, '1234.00')),
   countSuggestions: () => Promise.resolve({ pairs: 0, rules: 0 }),
+  listTransactions: () => Promise.resolve(transactionPage(0)),
 }
 
 const kept = (month: string, income: string, spending: string, net: string, of = 'CAD'): CashFlowMonth => ({
@@ -180,24 +195,12 @@ type Answers = Partial<
     | 'saveFavourites'
     | 'getForecast'
     | 'countSuggestions'
+    | 'listTransactions'
   >
 >
 
 /** The year's figure asked of the server as the app asks it, which `fetch` answers. */
 const FROM_SERVER: Answers = { getForecast: (currency) => createServerSource().getForecast(currency) }
-
-/** As the server answers. With its type, so that nothing the page needs can be missing here. */
-const transactionPage = (payments: number): TransactionPage => ({
-  items: [],
-  notes: [],
-  noteCount: 0,
-  total: payments,
-  payments,
-  nextCursor: null,
-  totals: [],
-  flows: [],
-  days: [],
-})
 
 function show({
   savesBooks = false,
@@ -397,6 +400,134 @@ test('the year and the suggestions each say when they could not be loaded, and t
   fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
   // The server suggests no more than fifty at a time.
   await waitFor(() => expect(text(group('To look at'))).toContain('50 or more pairs that look like transfers'))
+})
+
+// How many transactions have no category.
+
+/** A first page with fewer rows than match: the number is not that of the rows, nor of the lines. */
+const withoutCategory = (payments: number) => () =>
+  Promise.resolve({ ...transactionPage(payments), total: payments + 3, nextCursor: 'more' })
+const NONE_LINK = '/transactions?category=none'
+const lineWithout = () => screen.queryByRole('link', { name: /without a category/ })
+
+test('asks for exactly what Transactions does with only "No category" chosen', async () => {
+  const asked: unknown[] = []
+  show({
+    answers: {
+      listTransactions: (query) => {
+        asked.push(query)
+        return withoutCategory(2)()
+      },
+    },
+  })
+  await screen.findByRole('link', { name: '2 transactions without a category' })
+  expect(asked).toStrictEqual([{ search: '', accountIds: [], categoryIds: ['none'], cursor: undefined }])
+})
+
+test.each([
+  [1234, '1,234 transactions without a category'],
+  [1, '1 transaction without a category'],
+])('%i without a category is the first line to look at, in the last group', async (payments, words) => {
+  show({
+    savesBooks: true,
+    answers: {
+      listTransactions: withoutCategory(payments),
+      countSuggestions: () => Promise.resolve({ pairs: 2, rules: 1 }),
+    },
+  })
+  await budgetsNamed()
+  await screen.findByRole('link', { name: words })
+  await screen.findByRole('link', { name: /category rule suggested/ })
+  expect(groups()).toEqual(['December so far', 'Budgets low or over', 'Where this is going', 'To look at'])
+  expect(await rowsOf('To look at')).toEqual([
+    `${words} > ${NONE_LINK}`,
+    '2 pairs that look like transfers > /transfers',
+    '1 category rule suggested > /category-rules',
+  ])
+})
+
+test('with none without a category there is no line for it', async () => {
+  const { client } = show({ answers: { countSuggestions: () => Promise.resolve({ pairs: 1, rules: 0 }) } })
+  await screen.findByRole('region', { name: 'To look at' })
+  await waitFor(() => expect(client.isFetching()).toBe(0))
+  expect(lineWithout()).toBeNull()
+  expect(text(group('To look at'))).not.toContain('without a category')
+})
+
+test('the count says when it could not be loaded, tries again, and the rest of Home works', async () => {
+  const count = failing(withoutCategory(4))
+  show({ answers: { listTransactions: count.ask } })
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  expect(within(look).getByRole('alert').textContent).toContain('This could not be loaded.')
+  expect(text(look)).not.toMatch(/\d/)
+  await budgetsNamed()
+  expect(await rowsOf('December so far')).toHaveLength(2)
+  expect(figure()).toBe('CAD 1,000.00')
+
+  count.fails = false
+  fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
+  await screen.findByRole('link', { name: '4 transactions without a category' })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a failed count stands below the suggestions that did come', async () => {
+  show({
+    answers: {
+      listTransactions: () => Promise.reject(new Error('No answer')),
+      countSuggestions: () => Promise.resolve({ pairs: 0, rules: 1 }),
+    },
+  })
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  await waitFor(() => expect(text(look)).toContain('Not all of this could be loaded.'))
+  expect(text(look)).toContain('1 category rule suggested')
+  expect(text(look)).not.toContain('without a category')
+})
+
+test('the number is of all currencies, and stays when another one is shown', async () => {
+  const ask = vi.fn(withoutCategory(7))
+  show({ answers: { listTransactions: ask } })
+  await screen.findByRole('link', { name: '7 transactions without a category' })
+  swipe(-120)
+  expect(figure()).toBe('-PHP 5.50')
+  expect(screen.getByRole('link', { name: '7 transactions without a category' })).not.toBeNull()
+  expect(ask).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  ['with the server', true],
+  ['with sample data', false],
+])('%s, the line is there and leads to Transactions', async (_, savesBooks) => {
+  show({ savesBooks, answers: { listTransactions: withoutCategory(3) } })
+  const link = await screen.findByRole('link', { name: '3 transactions without a category' })
+  expect(link.getAttribute('href')).toBe(NONE_LINK)
+})
+
+test('the sample payments all have a category, so the sample data has no line', async () => {
+  const source = createSampleSource()
+  const { payments } = await source.listTransactions({ search: '', accountIds: [], categoryIds: ['none'] })
+  expect(payments).toBe(0)
+  open(Home, source)
+  await budgetsAreThere()
+  expect(lineWithout()).toBeNull()
+})
+
+test('the line opens Transactions with "No category" chosen and the same number', async () => {
+  const sample = createSampleSource()
+  // The sample payments all have a category. Those of one stand in here for the ones without: more than a page.
+  const source: DataSource = {
+    ...sample,
+    listTransactions: (query) =>
+      sample.listTransactions(query.categoryIds?.includes('none') ? { ...query, categoryIds: ['Groceries'] } : query),
+  }
+  const { items, payments } = await source.listTransactions({ categoryIds: ['none'] })
+  expect(payments).toBeGreaterThan(items.length)
+  const router = pages(source)
+  const words = countText(payments, ['transaction without a category', 'transactions without a category'])
+  fireEvent.click(await screen.findByRole('link', { name: words }))
+
+  await screen.findByRole('heading', { level: 1, name: 'Transactions' })
+  expect(router.state.location.pathname + router.state.location.search).toBe(NONE_LINK)
+  await screen.findByText(countText(payments, ['transaction', 'transactions']))
 })
 
 /** The line, 390 wide as it is drawn, with a finger or a mouse at `x`. */
@@ -712,6 +843,7 @@ test('opening Home and changing its currency asks only for what it shows, and ch
       '/api/cash-flow/months': MONTHS,
       '/api/budgets': { lines: LINES, totals: [] },
       '/api/favourites/budgets': [],
+      '/api/transactions': transactionPage(0),
     }
     return Promise.resolve(path in answers ? Response.json(answers[path]) : Response.json({}, { status: 404 }))
   })
@@ -721,8 +853,8 @@ test('opening Home and changing its currency asks only for what it shows, and ch
   swipe(-120)
   expect(await barsSay()).toContain('in PHP: ')
   await screen.findByRole('link', { name: /^PHP at the end of 2030/ })
-  // The forecast once for each currency, and everything else once. No other report and no list of
-  // transactions.
+  // The forecast once for each currency, and everything else once, also the count of what has no
+  // category. No other report.
   const once = [
     'GET /api/account-summary',
     'GET /api/accounts',
@@ -731,6 +863,7 @@ test('opening Home and changing its currency asks only for what it shows, and ch
     'GET /api/cash-flow/months',
     'GET /api/favourites/budgets',
     'GET /api/rule-suggestions',
+    'GET /api/transactions',
     'GET /api/transfer-suggestions',
   ]
   const year = 'GET /api/reports/forecast'
@@ -1245,6 +1378,7 @@ function pages(source: DataSource) {
       { path: '/', element: <Home /> },
       { path: '/budgets', element: <Budgets /> },
       { path: '/cash-flow', element: <CashFlow /> },
+      { path: '/transactions', element: <Transactions /> },
     ],
     { initialEntries: ['/'] },
   )
