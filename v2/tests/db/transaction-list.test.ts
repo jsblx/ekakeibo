@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { Reports } from '../../app/data/report-types.ts'
+import type { Split } from '../../app/data/transfer-types.ts'
 import type { AccountSummary, TransactionPage } from '../../app/data/types.ts'
-import { addOldNote, createTestApp, type TestApp, type Visitor } from './test-app.ts'
+import { addOldNote, createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
 
 // The list of transactions and the figures over it. Who may see them is in access.test.ts.
 
@@ -75,6 +76,35 @@ describe('split payments in the list', () => {
     expect([found.payments, found.total]).toEqual([1, 1])
     // The day is of everything on it.
     expect(found.days).toEqual(page.days)
+  })
+
+  test('for the owner, each part has all parts of its payment with it, also in a filtered list', async () => {
+    const market = await add(chequing, '-100.00', { description: 'Market' })
+    await split(market, [
+      { id: market, amount: '-60.00', categoryId: null },
+      { amount: '-40.00', categoryId: fun, note: 'Kite' },
+    ])
+    await pair(market, await add(savings, '60.00'))
+    const { parts } = await me.get<Split>(`transactions/${market}/split`)
+    expect(parts).toMatchObject([
+      { id: market, amount: '-60.00', isTransfer: true, transfer: '2030-06-10|Savings|60.00' },
+      { amount: '-40.00', categoryId: fun, note: 'Kite', isTransfer: false },
+    ])
+    for (const query of ['', `?category=${fun}`, '?search=kite']) {
+      const found = (await list(query)).items.filter((item) => item.splitId)
+      expect(found.length).toBe(query ? 1 : 2)
+      for (const item of found) expect(item.allParts).toEqual(parts)
+    }
+    expect((await list()).items.filter((item) => !item.splitId && item.allParts)).toEqual([])
+
+    // Whom the account is shared with gets the parts as rows of the list, and nothing more.
+    const member = await t.person('member')
+    const group = await me.make('POST', 'groups', { name: 'Home' })
+    await join(me, group, member)
+    await me.make('PUT', `accounts/${chequing}/shares/${group}/${member.id}`)
+    const { items } = await member.get<TransactionPage>('transactions')
+    expect(items).toHaveLength(2)
+    for (const item of items) expect(item).not.toHaveProperty('allParts')
   })
 
   test('a page never ends between the parts, and the next one goes on after them', async () => {

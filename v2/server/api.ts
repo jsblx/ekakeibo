@@ -32,9 +32,14 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   const { database, trustedProxies } = context
 
   const limitBody = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'too_large' }, 413) })
-  const [smallBody, importBody] = [limitBody(64 * 1024), limitBody(4 * 1024 * 1024)]
-  // Only an import sends thousands of records at once.
-  app.use('/api/*', (c: Context<Env, string>, next) => (/^\/api\/imports(\/|$)/.test(c.req.path) ? importBody : smallBody)(c, next))
+  const [smallBody, paymentBody, importBody] = [limitBody(64 * 1024), limitBody(160 * 1024), limitBody(4 * 1024 * 1024)]
+  const limitOf = (path: string) => {
+    // Only an import sends thousands of records at once.
+    if (/^\/api\/imports(\/|$)/.test(path)) return importBody
+    // A payment is sent twice, as it was seen and as it is to be, each with up to 50 parts and all notes.
+    return /^\/api\/transactions\/[^/]+(\/category-and-notes)?$/.test(path) ? paymentBody : smallBody
+  }
+  app.use('/api/*', (c: Context<Env, string>, next) => limitOf(c.req.path)(c, next))
   app.use('/api/*', async (c: Context, next) => {
     if (!['GET', 'HEAD'].includes(c.req.method) && !isSameOrigin(c)) throw new Refusal(403, 'other_origin')
     const hits = await countHit(database, `api ${addressKey(addressOf(c, trustedProxies))}`, 60)

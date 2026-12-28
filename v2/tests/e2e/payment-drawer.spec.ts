@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
-import { expectGoodLayout, rowAction, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import { expectGoodLayout, rowAction, screenshot, searchField, signIn, startApp, type RunningApp } from './running-app.ts'
 
 // The one drawer for a payment, from adding it to deleting it, on the built app with a real database.
 
@@ -186,6 +186,8 @@ test('a payment that was saved in another window is not written over: the newest
   await there.getByLabel('Amount of part 1 in CAD').fill('10')
   await there.getByRole('button', { name: 'Put it in part 2' }).click()
   await there.getByLabel('Note for part 2').fill('String')
+  // The same note as this window changes below: that cannot be combined.
+  await there.getByLabel('Note', { exact: true }).fill('From the other window')
   await there.getByRole('button', { name: 'Save' }).click()
   await expect(there).toHaveCount(0)
   await other.close()
@@ -207,7 +209,7 @@ test('a payment that was saved in another window is not written over: the newest
 
   await dialog.getByRole('button', { name: 'Open newest version' }).click()
   await expect(dialog.getByLabel('Note for part 2')).toHaveValue('String')
-  await expect(note).toHaveValue('')
+  await expect(note).toHaveValue('From the other window')
   await note.fill('Seen both')
   await saveButton.click()
   await expect(dialog).toHaveCount(0)
@@ -217,4 +219,65 @@ test('a payment that was saved in another window is not written over: the newest
   await dialog.getByRole('button', { name: 'Delete…' }).click()
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(dialog).toHaveCount(0)
+})
+
+test('a payment opens without a connection, and is saved once there is one again', async ({ page }) => {
+  const dialog = page.getByRole('dialog')
+  const note = dialog.getByLabel('Note', { exact: true })
+  const saveButton = dialog.getByRole('button', { name: 'Save' })
+  await page.getByRole('button', { name: 'Add transaction' }).click()
+  await dialog.getByLabel('Amount in CAD').fill('7')
+  await dialog.getByLabel('What for').fill('Train stop')
+  await dialog.getByLabel('Category').selectOption('Food')
+  await dialog.getByLabel('Account').selectOption({ label: 'Daily (CAD)' })
+  await saveButton.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row(page, 'Train stop')).toBeVisible()
+
+  await page.context().setOffline(true)
+  await open(page, 'Train stop')
+  await expect(dialog).toContainText('No connection. This is the payment as this device last showed it.')
+  await expect(dialog.getByRole('button', { name: 'Delete…' })).toHaveCount(0)
+  await note.fill('Written on the train')
+  await saveButton.click()
+  await expect(dialog.getByRole('alert')).toContainText('Check your connection')
+  await expectGoodLayout(page)
+  await screenshot(page, 'offline', { fullPage: false })
+
+  await page.context().setOffline(false)
+  await saveButton.click()
+  await expect(dialog).toHaveCount(0)
+  await open(page, 'Train stop')
+  await expect(note).toHaveValue('Written on the train')
+  await dialog.getByRole('button', { name: 'Split into parts' }).click()
+  await dialog.getByLabel('Amount of part 1 in CAD').fill('5')
+  await dialog.getByRole('button', { name: 'Put it in part 2' }).click()
+  await dialog.getByLabel('Note for part 1').fill('Ticket')
+  await dialog.getByLabel('Note for part 2').fill('Snack')
+  await saveButton.click()
+  await expect(dialog).toHaveCount(0)
+
+  // The search shows one of the two parts, and that opens with both.
+  await (await searchField(page, 'Search descriptions')).fill('Snack')
+  await expect(page.getByText('Ticket')).toHaveCount(0)
+  await expect(row(page, 'Snack').first()).toBeVisible()
+  await page.context().setOffline(true)
+  await open(page, 'Train stop', 'Change the parts')
+  await expect(dialog).toContainText('No connection. This is the payment as this device last showed it.')
+  await expect(dialog.getByLabel('Note for part 1')).toHaveValue('Ticket')
+  await expect(dialog.getByLabel('Amount of part 2 in CAD')).toHaveValue('2.00')
+  await dialog.getByLabel('Note for part 1').fill('Return ticket')
+  await expectGoodLayout(page)
+  await screenshot(page, 'offline-split', { fullPage: false })
+  await page.context().setOffline(false)
+  await saveButton.click()
+  await expect(dialog).toHaveCount(0)
+  await open(page, 'Train stop', 'Change the parts')
+  await expect(dialog.getByLabel('Note for part 1')).toHaveValue('Return ticket')
+  await expect(dialog.getByLabel('Note for part 2')).toHaveValue('Snack')
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  // The browser names what could not be sent.
+  problems.splice(0, problems.length, ...problems.filter((text) => !text.includes('ERR_INTERNET_DISCONNECTED')))
 })

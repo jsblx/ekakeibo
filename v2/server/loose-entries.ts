@@ -19,6 +19,7 @@ import {
 import type { Query } from './database.ts'
 import { addPayment, currencyOfOwn, requireOwnCategories } from './payments.ts'
 import { notFound, Refusal } from './request.ts'
+import { once } from './saved-requests.ts'
 
 /**
  * Money that is not in an account: lent, owed or paid ahead. Nobody but its owner sees it, and no
@@ -142,7 +143,7 @@ export function addLooseEntryRoutes(app: Hono, { asPerson }: PersonRoutes) {
     const id = requireId(c, 'entry')
     const body = await readBody(c)
     const entry = readEntry(body)
-    await asPerson(c, async ({ personId, query }) => {
+    await asPerson(c, ({ personId, query }) => once(c, query, personId, async () => {
       await lockEntry(query, personId, id, body.version)
       await requireOwnCategories(query, personId, [entry.category])
       await query(
@@ -162,27 +163,29 @@ export function addLooseEntryRoutes(app: Hono, { asPerson }: PersonRoutes) {
           entry.note ?? null,
         ],
       )
-    })
+    }))
     return c.body(null, 204)
   })
 
   app.delete('/api/loose-entries/:entry', async (c) => {
     const id = requireId(c, 'entry')
     const version = await readVersion(c)
-    await asPerson(c, async ({ personId, query }) => {
+    await asPerson(c, ({ personId, query }) => once(c, query, personId, async () => {
       await lockEntry(query, personId, id, version)
       await query('delete from ekakeibo.loose_entries where id = $2 and owner_id = $1', [personId, id])
-    })
+    }))
     return c.body(null, 204)
   })
 
   // The money is there: the entry becomes a payment on an account, and counts from then on. What is
-  // sent with the account replaces what the entry says; anything else stays.
+  // sent with the account replaces what the entry says; anything else stays. Sent again after it was
+  // saved, it is not done twice and not refused, although the entry is gone.
   app.post('/api/loose-entries/:entry/move', async (c) => {
     const id = requireId(c, 'entry')
     const body = await readBody(c)
     const account = requireUuid(body.accountId)
-    const payment = await asPerson(c, async ({ personId, query }) => {
+    let payment = ''
+    await asPerson(c, ({ personId, query }) => once(c, query, personId, async () => {
       // Of two moves at the same moment only one finds it. If anything below is refused, the
       // deletion is undone too.
       await lockEntry(query, personId, id, body.version)
@@ -194,8 +197,8 @@ export function addLooseEntryRoutes(app: Hono, { asPerson }: PersonRoutes) {
       const { currency, ...entry } = rows[0]!
       // The same figure in another currency is other money.
       if ((await currencyOfOwn(query, personId, account)) !== currency) throw new Refusal(400, 'invalid_currency')
-      return addPayment(query, personId, { ...entry, ...body })
-    })
-    return c.json({ id: payment }, 201)
+      payment = await addPayment(query, personId, { ...entry, ...body })
+    }))
+    return payment ? c.json({ id: payment }, 201) : c.body(null, 204)
   })
 }

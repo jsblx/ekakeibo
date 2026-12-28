@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
-import type { Split, SplitPart } from '../app/data/transfer-types.ts'
+import { counterpart, type Split, type SplitPart } from '../app/data/transfer-types.ts'
 import { MOST_NOTE } from '../app/data/types.ts'
 import type { PersonRoutes } from './api.ts'
 import type { Query } from './database.ts'
@@ -14,7 +14,7 @@ import { notFound, Refusal } from './request.ts'
  * what they add up to; that is done with the whole payment, by PATCH in books.ts.
  */
 
-interface PartRow extends SplitPart {
+export interface PartRow extends Omit<SplitPart, 'transfer'> {
   splitId: string | null
   date: string
   description: string
@@ -35,7 +35,7 @@ interface PartRow extends SplitPart {
  * All rows of the payment that this transaction of one's own is in, in the order of the parts. One
  * statement, so they are all of the same moment.
  */
-async function readRows(query: Query, me: string, transaction: string) {
+export async function readRows(query: Query, me: string, transaction: string) {
   const { rows } = await query<PartRow>(
     `select t.id, t.split_id as "splitId", t.date::text, t.description, t.account_id as "accountId",
        a.name as "accountName", a.currency, t.amount::text, t.category_id as "categoryId",
@@ -62,7 +62,7 @@ async function readRows(query: Query, me: string, transaction: string) {
  * Names the state of a payment: any change to one of its rows, or a row more or less, makes another
  * one. It is made from the data, so nothing that changes a payment can forget to change it.
  */
-const versionOf = (rows: PartRow[]) =>
+export const versionOf = (rows: PartRow[]) =>
   createHash('sha256')
     .update(
       JSON.stringify(
@@ -89,6 +89,14 @@ const versionOf = (rows: PartRow[]) =>
  * person read `version`. Otherwise nothing may be written.
  */
 export async function lockPayment(query: Query, me: string, transaction: string, version: unknown) {
+  const rows = await lockRows(query, me, transaction)
+  if (typeof version !== 'string' || !version) throw new Refusal(400, 'version_missing')
+  if (version !== versionOf(rows)) throw new Refusal(409, 'changed')
+  return rows
+}
+
+/** The rows of a payment as they are now, locked until the change is saved. */
+export async function lockRows(query: Query, me: string, transaction: string) {
   // All who save lock in this order, so that two never wait for each other.
   await query(
     `select from ekakeibo.transactions
@@ -98,18 +106,15 @@ export async function lockPayment(query: Query, me: string, transaction: string,
     [me, transaction],
   )
   // A new statement: it sees what a save wrote that this one waited for, new parts too.
-  const rows = await readRows(query, me, transaction)
-  if (typeof version !== 'string' || !version) throw new Refusal(400, 'version_missing')
-  if (version !== versionOf(rows)) throw new Refusal(409, 'changed')
-  return rows
+  return readRows(query, me, transaction)
 }
 
 type Wanted = ReturnType<typeof readParts>
 
 /**
  * Makes the parts the ones in `wanted`, all on this account and day and with this description. Those
- * with an id stay the rows they are; the others are new, and the rest of `known` go. Returns the id
- * of one of them.
+ * that are in `known` stay the rows they are; the others are new, under their id if they have one, and
+ * the rest of `known` go. Returns the id of one of them.
  */
 export async function saveParts(
   query: Query,
@@ -121,13 +126,14 @@ export async function saveParts(
   const first = known[0]!
   const splitId = first.splitId ?? randomUUID()
   const kept = new Set(wanted.map((part) => part.id))
+  const there = new Set<string | null>(known.map((part) => part.id))
   await query('delete from ekakeibo.transactions where owner_id = $1 and id = any ($2::uuid[])', [
     me,
     known.filter((part) => !kept.has(part.id)).map((part) => part.id),
   ])
   let saved = ''
   for (const part of wanted) {
-    if (part.id) {
+    if (part.id && there.has(part.id)) {
       saved = part.id
       await query(
         `update ekakeibo.transactions
@@ -149,9 +155,9 @@ export async function saveParts(
       const { rows } = await query<{ id: string }>(
         `insert into ekakeibo.transactions
            (owner_id, account_id, import_id, split_id, category_id, date, description, amount,
-            note, note_author_id, part_note, part_note_author_id)
+            note, note_author_id, part_note, part_note_author_id, id)
          values ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text,
-           case when $11::text is not null then $1::uuid end)
+           case when $11::text is not null then $1::uuid end, coalesce($12::uuid, gen_random_uuid()))
          returning id`,
         [
           me,
@@ -165,6 +171,7 @@ export async function saveParts(
           first.paymentNote,
           first.paymentNoteAuthor,
           part.note ?? null,
+          part.id,
         ],
       )
       saved = rows[0]!.id
@@ -240,7 +247,14 @@ export function addSplitRoutes(app: Hono, { asPerson }: PersonRoutes) {
         accountName,
         money: { amount: totalOf(parts), currency },
         note: paymentNote,
-        parts: parts.map(({ id, amount, categoryId, note, isTransfer }) => ({ id, amount, categoryId, note, isTransfer })),
+        parts: parts.map(({ id, amount, categoryId, note, isTransfer, other: side }) => ({
+          id,
+          amount,
+          categoryId,
+          note,
+          isTransfer,
+          ...(parts.length > 1 && side ? { transfer: counterpart(side) } : {}),
+        })),
       }
     })
     return c.json(split)

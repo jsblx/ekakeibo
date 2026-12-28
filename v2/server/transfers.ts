@@ -6,6 +6,7 @@ import type { PersonRoutes } from './api.ts'
 import type { Query } from './database.ts'
 import { readBody, readVersion, requireId, requireUuid } from './input.ts'
 import { notFound, Refusal } from './request.ts'
+import { once } from './saved-requests.ts'
 import { lockPayment } from './splits.ts'
 
 /**
@@ -55,7 +56,7 @@ export function addTransferRoutes(app: Hono, { asPerson }: PersonRoutes) {
   app.put('/api/transactions/:transaction/transfer', async (c) => {
     const transaction = requireId(c, 'transaction')
     const other = requireUuid((await readBody(c)).transactionId).toLowerCase()
-    await asPerson(c, async ({ personId, query }) => {
+    await asPerson(c, ({ personId, query }) => once(c, query, personId, async () => {
       if (other === transaction.toLowerCase()) throw new Refusal(400, 'not_a_transfer')
       const pair = await readOwnPair(query, personId, transaction, other)
       const [a, b] = pair
@@ -71,7 +72,7 @@ export function addTransferRoutes(app: Hono, { asPerson }: PersonRoutes) {
         'update ekakeibo.transactions set transfer_id = $4 where owner_id = $1 and id in ($2, $3)',
         [personId, transaction, other, randomUUID()],
       )
-    })
+    }))
     return c.body(null, 204)
   })
 
@@ -79,7 +80,7 @@ export function addTransferRoutes(app: Hono, { asPerson }: PersonRoutes) {
   app.delete('/api/transactions/:transaction/transfer', async (c) => {
     const transaction = requireId(c, 'transaction').toLowerCase()
     const version = await readVersion(c)
-    await asPerson(c, async ({ personId, query }) => {
+    await asPerson(c, ({ personId, query }) => once(c, query, personId, async () => {
       const rows = await lockPayment(query, personId, transaction, version)
       const transfer = rows.find((row) => row.id === transaction)?.transferId
       if (!transfer) throw notFound()
@@ -87,7 +88,7 @@ export function addTransferRoutes(app: Hono, { asPerson }: PersonRoutes) {
         personId,
         transfer,
       ])
-    })
+    }))
     return c.body(null, 204)
   })
 

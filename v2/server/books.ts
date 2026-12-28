@@ -6,7 +6,7 @@ import { addAmounts, decimalsOf, negate, scaleAmount } from '../app/data/money.t
 import { cursorAfterNote, firstPage } from '../app/data/note-places.ts'
 import { budgetTotals, cashFlowTotals } from '../app/data/totals.ts'
 import { MOST_NOTE, MOST_PART_NOTE } from '../app/data/types.ts'
-import { MOST_PARTS } from '../app/data/transfer-types.ts'
+import { counterpart, MOST_PARTS, type SplitPart } from '../app/data/transfer-types.ts'
 import type {
   AccountSummary,
   BudgetLine,
@@ -25,6 +25,7 @@ import type {
   TransactionPage,
 } from '../app/data/types.ts'
 import type { PersonRoutes } from './api.ts'
+import { changed, combine, isSplit, pick, sameState, type State } from './combine.ts'
 import type { Query } from './database.ts'
 import {
   optionalUuid,
@@ -41,9 +42,11 @@ import {
   requireOneOf,
   requireUuid,
 } from './input.ts'
-import { addPayment, readParts, readPayment, requireOwnCategories } from './payments.ts'
+import { readSeen, readWanted, requireNote, stateOf } from './payment-state.ts'
+import { addPayment, readParts, readPayment, requireOwnCategories, totalOf } from './payments.ts'
 import { notFound, Refusal } from './request.ts'
-import { joinParts, lockPayment, saveParts } from './splits.ts'
+import { isDone, KeySavedMeanwhile, lastArrived, once, readEarlier } from './saved-requests.ts'
+import { joinParts, lockPayment, lockRows, readRows, saveParts, type PartRow } from './splits.ts'
 
 export const PAGE_SIZE = 100
 /** Categories are read all at once, to choose from. V1 read no more than 1000 rows of them. */
@@ -446,7 +449,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
         filter,
       )
       const { rows } = await query<
-        Omit<Transaction, 'money' | 'splitId' | 'transfer' | 'note' | 'noteBy' | 'partNote' | 'partNoteBy'> & {
+        Omit<Transaction, 'money' | 'splitId' | 'allParts' | 'transfer' | 'note' | 'noteBy' | 'partNote' | 'partNoteBy'> & {
           seq: string
           place: string
           currency: string
@@ -455,6 +458,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
           splitAmount: string | null
           splitParts: number | null
           splitBalance: string | null
+          allParts: (Omit<SplitPart, 'transfer'> & { other: Parameters<typeof counterpart>[0] | null })[] | null
           note: string | null
           noteBy: string | null
           partNote: string | null
@@ -478,7 +482,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
          )
          select page.id, page.seq::text, page.place::text, page.date::text, page.description,
            page.category_id as "categoryId", whole.amount as "splitAmount", whole.parts as "splitParts",
-           whole.balance as "splitBalance",
+           whole.balance as "splitBalance", own.parts as "allParts",
            c.item, page.account_id as "accountId", page.account_name as "accountName",
            page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine",
            page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other,
@@ -508,6 +512,18 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            from ekakeibo.transactions x join balances xb on xb.id = x.id
            where x.split_id = page.split_id and x.account_id = page.account_id
          ) whole on page.split_id is not null
+         -- For the owner, who can open it from any of its parts: all of them, as readRows() gives them.
+         left join lateral (
+           select json_agg(json_build_object('id', x.id, 'amount', x.amount::text, 'categoryId', x.category_id,
+             'note', x.part_note, 'isTransfer', x.transfer_id is not null, 'other', o.side) order by x.seq) as parts
+           from ekakeibo.transactions x
+           left join lateral (
+             select json_build_object('date', y.date, 'accountName', ya.name, 'amount', y.amount::text) as side
+             from ekakeibo.transactions y join ekakeibo.accounts ya on ya.id = y.account_id
+             where y.owner_id = $1 and y.transfer_id = x.transfer_id and y.id <> x.id
+           ) o on true
+           where x.split_id = page.split_id and x.owner_id = $1
+         ) own on page.split_id is not null and page.owner_id = $1
          order by page.date desc, page.place desc, page.seq desc`,
         // The notes of a day stand after its transactions, so after a note only earlier days are left.
         [...filter, cursor.date, cursor.afterNote ? '0' : cursor.seq],
@@ -568,6 +584,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             splitAmount,
             splitParts,
             splitBalance,
+            allParts,
             note,
             noteBy,
             partNote,
@@ -583,6 +600,14 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             money: { amount, currency: of },
             ...(splitId
               ? { splitId, split: { amount: splitAmount!, parts: splitParts!, balance: splitBalance! } }
+              : {}),
+            ...(allParts
+              ? {
+                  allParts: allParts.map(({ other: side, ...part }) => ({
+                    ...part,
+                    ...(side ? { transfer: counterpart(side) } : {}),
+                  })),
+                }
               : {}),
             ...(note === null ? {} : { note }),
             ...(noteBy === null ? {} : { noteBy }),
@@ -624,55 +649,178 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     return c.json({ id }, 201)
   })
 
-  // With "parts", the payment is saved split like that, and with "parts": null, whole again.
+  // With "seen" and "wanted", as the drawer sends it, a payment that was changed elsewhere meanwhile gets
+  // both changes, if they do not conflict. Without, it has to be as "version" names it; with "parts", it is
+  // saved split like that, and with "parts": null, whole again.
   app.patch('/api/transactions/:transaction', async (c) => {
     const transaction = requireId(c, 'transaction')
     const body = await readBody(c)
     await asPerson(c, async ({ personId, query }) => {
-      const known = await lockPayment(query, personId, transaction, body.version)
-      const isSplit = known[0]!.splitId !== null
-      // The parts of one transaction share its account, day and description, and its total. So one of
-      // them is not changed without saying what becomes of all.
-      if (isSplit && body.parts === undefined) throw new Refusal(409, 'is_split')
-      const { account, currency, date, description, amount, note } = await readPayment(query, personId, body)
-
-      if (body.parts !== undefined && body.parts !== null) {
-        const wanted = readParts(body.parts, { total: amount, currency, known: known.map((part) => part.id) })
-        await requireOwnCategories(query, personId, wanted.map((part) => part.categoryId))
-        const saved = await saveParts(query, personId, known, wanted, { account, date, description })
-        if (note !== undefined) await setNote(query, saved, note, false)
-        return
-      }
-
-      const category = optionalUuid(body.categoryId)
-      await requireOwnCategories(query, personId, [category])
-      if (isSplit) {
-        await joinParts(query, personId, known, { account, date, description, amount, category }, note)
-        return
-      }
-      const { rowCount } = await query(
-        `update ekakeibo.transactions
-         set account_id = $3, category_id = $4, date = $5, description = $6, amount = $7
-         where id = $2 and owner_id = $1 and split_id is null`,
-        [personId, transaction, account, category, date, description, amount],
-      )
-      if (!rowCount) throw notFound()
-      if (note !== undefined) await setNote(query, transaction, note, false)
+      if (body.seen !== undefined) return saveSeen(c, query, personId, transaction, body)
+      await once(c, query, personId, async () => {
+        const known = await lockPayment(query, personId, transaction, body.version)
+        // The parts of one transaction share its account, day and description, and its total. So one of
+        // them is not changed without saying what becomes of all.
+        if (known[0]!.splitId !== null && body.parts === undefined) throw new Refusal(409, 'is_split')
+        await savePayment(query, personId, known, body)
+      })
     })
     return c.body(null, 204)
   })
+
+  /**
+   * Saves the payment as the request has it, over the rows that are there. `added` has the ids that
+   * new parts may have.
+   */
+  async function savePayment(
+    query: Query,
+    me: string,
+    known: PartRow[],
+    body: Record<string, unknown>,
+    added: string[] = [],
+  ) {
+    const { account, currency, date, description, amount, note } = await readPayment(query, me, body)
+
+    if (body.parts !== undefined && body.parts !== null) {
+      const ids = [...known.map((part) => part.id), ...added]
+      const wanted = readParts(body.parts, { total: amount, currency, known: ids })
+      await requireOwnCategories(query, me, wanted.map((part) => part.categoryId))
+      const saved = await saveParts(query, me, known, wanted, { account, date, description })
+      if (note !== undefined) await setNote(query, saved, note, false)
+      return
+    }
+
+    const category = optionalUuid(body.categoryId)
+    await requireOwnCategories(query, me, [category])
+    if (known[0]!.splitId !== null) {
+      await joinParts(query, me, known, { account, date, description, amount, category }, note)
+      return
+    }
+    const id = known[0]!.id
+    const { rowCount } = await query(
+      `update ekakeibo.transactions
+       set account_id = $3, category_id = $4, date = $5, description = $6, amount = $7
+       where id = $2 and owner_id = $1 and split_id is null`,
+      [me, id, account, category, date, description, amount],
+    )
+    if (!rowCount) throw notFound()
+    if (note !== undefined) await setNote(query, id, note, false)
+  }
+
+  /**
+   * A save that says all that the person saw and all that they want instead. What they changed and what
+   * was changed elsewhere meanwhile are combined. If they saved before without getting an answer, the last
+   * such try that did arrive is what they have seen since.
+   */
+  async function saveSeen(c: Context, query: Query, me: string, transaction: string, body: Record<string, unknown>) {
+    // First, as an account that was seen may be gone since it was saved.
+    if (await isDone(c, query, me)) return
+    const earlier = readEarlier(c, body.earlier)
+    const { rows: accounts } = await query<{ id: string; currency: string }>(
+      'select id, currency from ekakeibo.accounts where owner_id = $1',
+      [me],
+    )
+    const currencies = new Map(accounts.map((account) => [account.id, account.currency]))
+    const currencyOr = (refusal: () => Refusal) => (account: string) => {
+      const currency = currencies.get(account)
+      if (!currency) throw refusal()
+      return currency
+    }
+    let seen: State
+    try {
+      // The account that was seen can only be gone after the payment was moved elsewhere.
+      seen = readSeen(body.seen, currencyOr(changed))
+    } catch (refusal) {
+      // Whoever has no such payment is told only that.
+      await readRows(query, me, transaction)
+      throw refusal
+    }
+    const wanted = readWanted(body.wanted, seen, currencyOr(notFound))
+
+    await once(
+      c,
+      query,
+      me,
+      async () => {
+        const base = (await lastArrived<State>(query, me, earlier)) ?? seen
+        // The key of another kind of change.
+        if (!Array.isArray(base.rows)) throw changed()
+        // The part that was opened may be gone while the payment is still there with others.
+        const ids = [transaction, ...seen.rows.map((row) => row.id), ...base.rows.map((row) => row.id)]
+        const { rows: found } = await query<{ id: string }>(
+          `select id from ekakeibo.transactions where owner_id = $1 and id = any ($2::uuid[])
+           order by array_position($2::uuid[], id) limit 1`,
+          [me, ids],
+        )
+        if (!found[0]) throw notFound()
+        const known = await lockRows(query, me, found[0].id)
+        const result = combine(base, wanted, stateOf(known), (account) => currencies.get(account))
+        await writeState(query, me, known, result)
+        // So nothing can be dropped, and no transfer ended, without anybody being told.
+        if (!sameState(stateOf(await readRows(query, me, result.rows[0]!.id)), result)) throw changed()
+      },
+      wanted,
+    )
+  }
+
+  /** Makes the rows of a payment what `to` has. A note that stays is not written: it may be somebody else's. */
+  async function writeState(query: Query, me: string, known: PartRow[], to: State) {
+    const { accountId, date, description, rows } = to
+    const amount = totalOf(rows)
+    const notes = new Map(known.map((row) => [row.id, row.note]))
+    const unlessSame = (note: string | null, saved: string | null) => (note === saved ? undefined : note)
+    try {
+      if (isSplit(to)) {
+        await savePayment(
+          query,
+          me,
+          known,
+          {
+            accountId,
+            date,
+            description,
+            amount,
+            note: unlessSame(to.note, known[0]!.paymentNote),
+            parts: rows.map((row) => ({ ...row, note: unlessSame(row.note, notes.get(row.id) ?? null) })),
+          },
+          rows.map((row) => row.id).filter((id) => !notes.has(id)),
+        )
+        return
+      }
+      const { id, categoryId } = rows[0]!
+      let from = known
+      if (!notes.has(id)) {
+        // Joined into a part that an earlier try took away: it comes back first, in place of the others.
+        await saveParts(query, me, known, [{ id, amount, categoryId: null, note: null }], {
+          account: accountId,
+          date,
+          description,
+        })
+        from = await readRows(query, me, id)
+      }
+      // Parts that are joined get exactly this note. The same text as theirs together stays with its writer.
+      const note = from[0]!.splitId !== null ? to.note : unlessSame(to.note, from[0]!.paymentNote)
+      await savePayment(query, me, from, { accountId, date, description, amount, categoryId, note })
+    } catch (error) {
+      // The id of a new part, or of one that comes back, is taken.
+      if ((error as { code?: string }).code === '23505') throw changed()
+      throw error
+    }
+  }
 
   // A part of a split transaction goes with all the other parts: together they are one.
   app.delete('/api/transactions/:transaction', async (c) => {
     const transaction = requireId(c, 'transaction')
     const version = await readVersion(c)
-    await asPerson(c, async ({ personId, query }) => {
-      const rows = await lockPayment(query, personId, transaction, version)
-      await query('delete from ekakeibo.transactions where owner_id = $1 and id = any ($2::uuid[])', [
-        personId,
-        rows.map((row) => row.id),
-      ])
-    })
+    await asPerson(c, ({ personId, query }) =>
+      once(c, query, personId, async () => {
+        const rows = await lockPayment(query, personId, transaction, version)
+        await query('delete from ekakeibo.transactions where owner_id = $1 and id = any ($2::uuid[])', [
+          personId,
+          rows.map((row) => row.id),
+        ])
+      }),
+    )
     return c.body(null, 204)
   })
 
@@ -769,8 +917,15 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     return c.json(await asPerson(c, ({ personId, query }) => readSharedPayment(query, personId, transaction)))
   })
 
+  interface Choices {
+    categoryId: string | null
+    note: string | null
+    partNote: string | null
+  }
+
   // The category and both notes in one, all or nothing, and only if all three are still as the person
-  // saw them ("seen"). What may be changed, the functions in the database decide, as for each alone.
+  // saw them ("seen"). With "combine", one that was changed elsewhere stays, unless it is changed here
+  // too, and to something else. What may be changed, the functions in the database decide, as for each alone.
   app.put('/api/transactions/:transaction/category-and-notes', async (c) => {
     const transaction = requireId(c, 'transaction')
     const body = await readBody(c)
@@ -778,40 +933,105 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     if (body.categoryId === undefined) throw new Refusal(400, 'invalid_body')
     const category = optionalUuid(body.categoryId)?.toLowerCase() ?? null
     const seen = (body.seen ?? {}) as Record<string, unknown>
-    if (![seen.categoryId, seen.note, seen.partNote].every((value) => value === null || typeof value === 'string')) {
+    const combines = body.combine === true
+    const named = [seen.categoryId, seen.note, seen.partNote, ...(combines ? [seen.splitId] : [])]
+    if (!named.every((value) => value === null || typeof value === 'string')) {
       throw new Refusal(400, 'version_missing')
     }
+
+    /** What is to be there after a save that is refused if anything was changed. */
+    function strictly(saved: Choices): Choices {
+      const before = seen as unknown as Choices
+      if (
+        before.categoryId !== saved.categoryId || before.note !== saved.note || before.partNote !== saved.partNote
+      ) {
+        throw changed()
+      }
+      // Left out, a note stays.
+      const noteOf = (to: unknown, current: string | null, most: number) => {
+        const note = readNote(to, most)
+        return note === undefined ? current : note
+      }
+      return {
+        categoryId: category,
+        note: noteOf(body.note, saved.note, MOST_NOTE),
+        partNote: noteOf(body.partNote, saved.partNote, MOST_PART_NOTE),
+      }
+    }
+
+    const wanted = combines
+      ? {
+          categoryId: category,
+          note: requireNote(body.note, MOST_NOTE),
+          partNote: requireNote(body.partNote, MOST_PART_NOTE),
+        }
+      : null
+    const earlier = combines ? readEarlier(c, body.earlier) : []
+
     // The rows that are written must be as they were compared. A member cannot lock them first, so the
     // database refuses the write if one was changed since this began.
-    await asPerson(
-      c,
-      async ({ personId, query }) => {
-        const now = await readSharedPayment(query, personId, transaction)
-        const before = { categoryId: now.categoryId, note: now.note ?? null, partNote: now.partNote ?? null }
-        if (seen.categoryId !== before.categoryId || seen.note !== before.note || seen.partNote !== before.partNote) {
-          throw new Refusal(409, 'changed')
-        }
-        // What stays as it is is not written: a note of somebody else may not be, not even with the same text.
-        const changedNote = (value: unknown, old: string | null, most: number) =>
-          value === old || (typeof value === 'string' && value.trim() === (old?.trim() ?? ''))
-            ? undefined
-            : readNote(value, most)
-        const note = changedNote(body.note, before.note, MOST_NOTE)
-        const partNote = changedNote(body.partNote, before.partNote, MOST_PART_NOTE)
-        // A part note is only there while the payment is split.
-        if (partNote && !now.splitId) throw new Refusal(409, 'changed')
-        try {
-          if (category !== before.categoryId) await setCategory(query, transaction, category)
-          if (note !== undefined) await setNote(query, transaction, note, false)
-          if (partNote !== undefined) await setNote(query, transaction, partNote, true)
-        } catch (error) {
-          // Somebody saved at the same moment.
-          if (['40001', '40P01'].includes((error as { code?: string }).code ?? '')) throw new Refusal(409, 'changed')
-          throw error
-        }
-      },
-      { repeatableRead: true },
-    )
+    const save = () =>
+      asPerson(
+        c,
+        ({ personId, query }) =>
+          once(
+            c,
+            query,
+            personId,
+            async () => {
+              const arrived = await lastArrived<Choices>(query, personId, earlier)
+              const now = await readSharedPayment(query, personId, transaction)
+              const saved: Choices = { categoryId: now.categoryId, note: now.note ?? null, partNote: now.partNote ?? null }
+              let to: Choices
+              if (wanted) {
+                const base = arrived ?? {
+                  categoryId: optionalUuid(seen.categoryId)?.toLowerCase() ?? null,
+                  note: requireNote(seen.note, MOST_NOTE),
+                  partNote: requireNote(seen.partNote, MOST_PART_NOTE),
+                }
+                // Split or joined since: what is chosen for a part never reaches the whole payment, nor the
+                // other way round. The note is that of the whole payment also once it is split, but joining
+                // puts the notes of the parts into it.
+                const splitSeen = seen.splitId as string | null
+                if (
+                  splitSeen !== (now.splitId ?? null) &&
+                  (wanted.categoryId !== base.categoryId ||
+                    wanted.partNote !== base.partNote ||
+                    (splitSeen !== null && wanted.note !== base.note))
+                ) {
+                  throw changed()
+                }
+                to = {
+                  categoryId: pick(base.categoryId, wanted.categoryId, saved.categoryId),
+                  note: pick(base.note, wanted.note, saved.note),
+                  partNote: pick(base.partNote, wanted.partNote, saved.partNote),
+                }
+              } else {
+                to = strictly(saved)
+              }
+              // A part note is only there while the payment is split.
+              if (to.partNote !== null && !now.splitId) throw changed()
+              // What stays as it is is not written: a note of somebody else may not be, not even with the same text.
+              try {
+                if (to.categoryId !== saved.categoryId) await setCategory(query, transaction, to.categoryId)
+                if (to.note !== saved.note) await setNote(query, transaction, to.note, false)
+                if (to.partNote !== saved.partNote) await setNote(query, transaction, to.partNote, true)
+              } catch (error) {
+                // Somebody saved at the same moment.
+                if (['40001', '40P01'].includes((error as { code?: string }).code ?? '')) throw changed()
+                throw error
+              }
+            },
+            wanted,
+          ),
+        { repeatableRead: true },
+      )
+    try {
+      await save()
+    } catch (error) {
+      if (!(error instanceof KeySavedMeanwhile)) throw error
+      await save()
+    }
     return c.body(null, 204)
   })
 

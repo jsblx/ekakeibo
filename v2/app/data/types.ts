@@ -1,5 +1,6 @@
 import type { Currency, Money } from './money.ts'
 import type { ForecastReport, ReportFrame } from './report-types.ts'
+import type { SplitPart } from './transfer-types.ts'
 
 /** Dates are "YYYY-MM-DD" and months "YYYY-MM": they sort as text and have no time zone. */
 
@@ -51,6 +52,11 @@ export interface Transaction {
    * those that a filter leaves out. `balance` is what was on the account after all of it.
    */
   split?: { amount: string; parts: number; balance: string }
+  /**
+   * With `splitId`, and only where `isMine`: every part of the payment in its order, also those that a
+   * filter leaves out. So it can be opened from any of them without asking the server.
+   */
+  allParts?: SplitPart[]
   /** About the whole payment, so the same on all parts of a split. Only there with one, as all below. */
   note?: string
   /**
