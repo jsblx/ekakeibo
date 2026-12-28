@@ -360,7 +360,7 @@ export default function CashFlow() {
       <Problem error={favourites.error} />
       {data ? (
         // Dimmed while these are still the figures of the month or search before.
-        <div className={stale} aria-busy={isPlaceholderData}>
+        <div className={`${styles.list} ${stale}`} aria-busy={isPlaceholderData}>
           {text ? (
             <p className={listStyles.count} aria-live="polite">
               {foundText(found, choice, ['item', 'items'])}
