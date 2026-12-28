@@ -68,11 +68,12 @@ const edit = (page: Page, description: string) =>
   rowAction(page, row(page, description).first(), new RegExp(`^Edit ${description},`), 'Edit')
 
 test('a suggested pair is confirmed, and then is no spending', async ({ page }) => {
-  await expect(page.getByText('1 pair of transactions looks like a transfer.')).toBeVisible()
   await expectGoodLayout(page)
-  await page.getByRole('link', { name: 'Look at it' }).click()
+  await page.getByRole('link', { name: '1 pair looks like a transfer' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Transfers' })).toBeVisible()
   await expect(row(page, 'From daily')).toContainText(/CAD\s250\.00/)
+  // On a phone the pair is open, with what both payments say.
+  if (test.info().project.use.isMobile) await expect(page.getByText('“From daily”')).toBeVisible()
   await expectGoodLayout(page)
   await screenshot(page, 'transfers')
   await rowAction(page, row(page, 'From daily'), /^Pair: /, 'Pair as transfer')
@@ -96,7 +97,11 @@ test('a transfer between two currencies is paired by hand, and can be ended', as
   await expect(dialog).toHaveCount(0)
   await expect(row(page, 'Money sent abroad')).toContainText('Transfer to Island')
   await expect(row(page, 'Money received')).toContainText('Transfer from Daily')
-  await expect(page.locator('main dl').filter({ hasText: 'Transfers' })).toHaveCount(2)
+  // In all accounts, what only moved between them is in neither in nor out, in both currencies.
+  const header = page.getByRole('table').filter({ hasText: 'Without transfers' })
+  // Out of Daily: the market run and the two books. In the jar and on the island nothing that counts.
+  await expect(header.getByRole('row', { name: /^CAD/ })).toContainText(/CAD\s0\.00.*CAD\s110\.00/)
+  await expect(header.getByRole('row', { name: /^PHP/ })).toContainText(/PHP\s0\.00.*PHP\s0\.00/)
 
   await edit(page, 'Money received')
   await expect(dialog.getByLabel('Category')).toHaveCount(0)
@@ -126,8 +131,12 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   await screenshot(page, 'split', { fullPage: false })
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(row(page, 'Big market run')).toHaveCount(3)
-  await expect(row(page, 'Big market run').first()).toContainText('Part of a split')
+  // One line of the bank statement, and its three parts under it.
+  await expect(row(page, 'Big market run')).toHaveCount(4)
+  await expect(row(page, 'Big market run').first()).toContainText('Split in 3: Food, Home, No category')
+  await expect(row(page, 'Big market run').first()).toContainText(/-CAD\s90\.00/)
+  await expectGoodLayout(page)
+  await screenshot(page, 'split-in-list')
 
   // Opening any part shows all of them.
   await rowAction(page, row(page, 'Big market run').first(), /^Edit Big market run,/, 'Change the parts')

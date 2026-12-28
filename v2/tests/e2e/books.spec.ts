@@ -130,8 +130,14 @@ test('a transaction can be added, changed and deleted, and the balance follows',
   const added = row(page, 'Kite string')
   await expect(added).toContainText(/-PHP\s12\.50/)
   await expect(added).toContainText('Groceries')
+  // With all accounts, a phone shows no running balance.
+  await page.getByRole('button', { name: /^Account: / }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Pocket Wallet/ }).click()
+  await expect(page.getByRole('button', { name: 'Account: Pocket Wallet. Change' })).toBeVisible()
+  await expect(added.getByText(/^Balance/)).toBeVisible()
 
-  const balance = async () => Number(/Balance (-?)PHP\s([\d,.]+)/.exec(await added.innerText())!.slice(1).join('').replaceAll(',', ''))
+  // With one account, the code is only read out, so it is not in the text as it is on the screen.
+  const balance = async () => Number(/Balance (-?)PHP\s([\d,.]+)/.exec((await added.textContent())!)!.slice(1).join('').replaceAll(',', ''))
   const before = await balance()
   await rowAction(page, added, /Edit Kite string/, 'Edit')
   await dialog.getByLabel('Amount in PHP').fill('2.50')
@@ -381,10 +387,24 @@ test('a member sees the shared account only, and may set a category and add a no
   await expect(row(page, 'Whose is this?')).toContainText('Pocket Wallet')
 })
 
+/** How many days have a transaction, asked page by page. */
+async function daysOnServer(page: Page) {
+  const days = new Set<string>()
+  let cursor: string | null = null
+  do {
+    const answer = await page.request.get(`${app.origin}/api/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
+    const found = (await answer.json()) as { days: { date: string }[]; nextCursor: string | null }
+    for (const { date } of found.days) days.add(date)
+    cursor = found.nextCursor
+  } while (cursor)
+  return days.size
+}
+
 test('five years of transactions scroll to the end, and stay quick to scroll and type in', async ({ page }) => {
   await open(page, 'Transactions')
   const total = Number((await page.getByText(/^[\d,]+ transactions$/).innerText()).replace(/\D/g, ''))
   expect(total).toBeGreaterThan(5000)
+  const days = await daysOnServer(page)
 
   // The time between two frames while the page moves on by most of a screen again and again.
   const frames = await page.evaluate(async () => {
@@ -425,7 +445,7 @@ test('five years of transactions scroll to the end, and stay quick to scroll and
       },
       { timeout: 60_000, intervals: [50] },
     )
-    // All of them and a heading for each month, counted from 0.
-    .toBe(total + 60 - 1)
+    // All of them and a heading for each day that has one, counted from 0.
+    .toBe(total + days - 1)
   expect(await page.getByRole('row').count()).toBeLessThan(60)
 })

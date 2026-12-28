@@ -23,6 +23,32 @@ interface Props<T> {
 export const countText = (total: number, noun: [one: string, several: string]) =>
   `${total.toLocaleString('en-CA')} ${noun[total === 1 ? 0 : 1]}`
 
+/**
+ * For a `DataList` of pages: what to give it as `onEndReached`, and what to show under it after a
+ * page could not be loaded.
+ */
+export function useNextPage<T>({
+  hasNextPage,
+  isFetching,
+  isFetchNextPageError,
+  fetchNextPage,
+}: UseInfiniteQueryResult<InfiniteData<Page<T>>>) {
+  // Never while another fetch runs: it would cancel a refresh after a save. When that one is done,
+  // the new identity of this function makes the list ask again.
+  const loadMore = useCallback(() => {
+    if (!isFetching) void fetchNextPage()
+  }, [isFetching, fetchNextPage])
+  return {
+    // Not again by itself after a failure, or it would ask without end.
+    onEndReached: hasNextPage && !isFetchNextPageError ? loadMore : undefined,
+    failed: isFetchNextPageError && (
+      <button type="button" className={`${controls.quietButton} ${styles.more}`} onClick={loadMore}>
+        Loading more failed. Try again
+      </button>
+    ),
+  }
+}
+
 /** A list that loads further pages when the end comes near. The first page is there already. */
 export function PagedList<T extends { id: string }>({
   label,
@@ -34,14 +60,10 @@ export function PagedList<T extends { id: string }>({
   rowOf,
   count = true,
 }: Props<T>) {
-  const { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = query
+  const { data } = query
   const loaded = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data])
   const entries = useMemo(() => toEntries(loaded, labelOf && { labelOf }), [loaded, labelOf])
-  // Never while another fetch runs: it would cancel a refresh after a save. When that one is done,
-  // the new identity of this function makes the list ask again.
-  const loadMore = useCallback(() => {
-    if (!isFetching) void fetchNextPage()
-  }, [isFetching, fetchNextPage])
+  const { onEndReached, failed } = useNextPage(query)
   const total = data?.pages[0]?.total ?? 0
 
   return (
@@ -57,14 +79,9 @@ export function PagedList<T extends { id: string }>({
         entries={entries}
         emptyText={emptyText}
         rowOf={rowOf}
-        // Not again by itself after a failure, or it would ask without end.
-        onEndReached={hasNextPage && !isFetchNextPageError ? loadMore : undefined}
+        onEndReached={onEndReached}
       />
-      {isFetchNextPageError && (
-        <button type="button" className={`${controls.quietButton} ${styles.more}`} onClick={loadMore}>
-          Loading more failed. Try again
-        </button>
-      )}
+      {failed}
     </>
   )
 }

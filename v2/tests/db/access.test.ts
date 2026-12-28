@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { CategoryDetails } from '../../app/data/books-types.ts'
 import { REPORTS, type RatiosReport } from '../../app/data/report-types.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
-import type { BudgetList, CashFlow, LooseEntryPage, Note, Page, TransactionPage } from '../../app/data/types.ts'
+import type { AccountSummary, BudgetList, CashFlow, LooseEntryPage, Note, Page, TransactionPage } from '../../app/data/types.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
 import type { ReviewedRow, SavedImport } from '../../app/data/import-types.ts'
 import { readWorkbook } from '../read-xlsx.ts'
@@ -195,6 +195,8 @@ describe.each([
     ['PATCH', `categories/${category}`, { code: 'X', item: 'X', category: 'X', kind: 'income' }],
     ['DELETE', `categories/${category}`],
     ['GET', 'transactions'],
+    ['GET', 'account-summary?month=2030-06'],
+    ['GET', `account-summary?month=2030-06&account=${sharedAccount}`],
     ['POST', 'transactions', transaction(sharedAccount)],
     ['PATCH', `transactions/${sharedTransaction}`, transaction(sharedAccount)],
     ['DELETE', `transactions/${sharedTransaction}`],
@@ -279,6 +281,9 @@ describe.each([
       'transactions',
       `transactions?account=${sharedAccount}&account=${privateAccount}`,
       `transactions?category=${category}`,
+      'account-summary?month=2030-06',
+      `account-summary?month=2030-06&account=${sharedAccount}`,
+      `account-summary?month=2030-06&account=${privateAccount}`,
       `budgets?today=${TODAY}`,
       'budgets/months?from=2020-01&until=2020-12',
       'budgets/months?from=2030-06&until=2030-07',
@@ -321,6 +326,14 @@ describe.each([
     expect(page.totals).toEqual([{ amount: '-12.50', currency: 'CAD' }])
     // Asking for the other account by its id does not help.
     expect((await shared.get<TransactionPage>(`transactions?account=${privateAccount}`)).items).toEqual([])
+    // The sum of a day and the figures of the header are of the shared account alone too.
+    expect(page.days).toEqual([{ date: '2030-06-10', totals: [{ amount: '-12.50', currency: 'CAD' }] }])
+    const nothing = ['0.00', '0.00', '0.00', '0.00', '0.00']
+    expect(await shared.get<AccountSummary>('account-summary?month=2030-06')).toEqual({
+      balances: [{ accountId: sharedAccount, balance: '-12.50' }],
+      currencies: [{ currency: 'CAD', balance: '-12.50', in: '0.00', out: '12.50', months: [...nothing, '-12.50'] }],
+    })
+    expect((await shared.get<AccountSummary>(`account-summary?month=2030-06&account=${privateAccount}`)).currencies).toEqual([])
 
     const notes = await shared.get<Page<Note>>('notes')
     expect(notes.items.map(({ id, canDelete }) => ({ id, canDelete }))).toEqual([{ id: sharedNote, canDelete: false }])

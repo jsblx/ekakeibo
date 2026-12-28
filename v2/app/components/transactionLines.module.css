@@ -1,0 +1,61 @@
+/* A split payment: the bank line, then its parts on a rail that starts at the bank line. */
+[role='row'].bank,
+[role='row'].inner {
+  border-bottom-color: transparent;
+}
+
+.missing {
+  color: var(--color-gold);
+  font-weight: 600;
+}
+
+.balance {
+  display: block;
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-stretch: 100%;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+/* Stacked, as on a phone. */
+@container (max-width: 829px) {
+  .tableOnly {
+    display: none;
+  }
+
+  [role='row'].part {
+    min-height: 44px;
+    padding-left: 42px;
+  }
+
+  [role='row'].part::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    bottom: 0;
+    left: 22px;
+    border-left: 2px solid var(--color-graph-muted);
+  }
+}
+
+@container (min-width: 830px) {
+  .partTitle {
+    display: block;
+    padding-left: var(--space-3);
+    border-left: 2px solid var(--color-graph-muted);
+  }
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -115,7 +115,7 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await other.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   // All of them together, and the one that is shared.
   const choices = other.getByRole('dialog', { name: 'Which account?' }).getByRole('button')
-  await expect(choices).toHaveText(['All accounts', 'Everyday chequing (CAD)'])
+  await expect(choices).toHaveText(['All accounts', /^Everyday chequing CAD\s-?[\d,]+\.\d\d$/])
   await other.context().close()
 })
 

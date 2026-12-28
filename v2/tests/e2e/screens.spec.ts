@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { createSampleSource } from '../../app/data/sample/source.ts'
 import { rowAction, searchField } from './running-app.ts'
 
 test.beforeEach(({ page }) =>
@@ -6,6 +7,19 @@ test.beforeEach(({ page }) =>
 )
 
 const rows = (page: Page) => page.getByRole('row')
+
+/** How many days the sample data has transactions on. It depends on today, as in the app. */
+async function daysWithTransactions() {
+  const data = createSampleSource()
+  const days = new Set<string>()
+  let cursor: string | undefined
+  do {
+    const page = await data.listTransactions({ cursor })
+    for (const { date } of page.items) days.add(date)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return days.size
+}
 
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -143,8 +157,8 @@ test('a long list keeps only the rows near the screen and loads further pages', 
       },
       { timeout: 30_000, intervals: [100] },
     )
-    // All transactions and a heading for each of the 24 months, counted from 0.
-    .toBe(total + 24 - 1)
+    // All transactions and a heading for each day that has one, counted from 0.
+    .toBe(total + (await daysWithTransactions()) - 1)
   expect(await rows(page).count()).toBeLessThan(60)
   await expectNoSidewaysScroll(page)
   expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([])
@@ -155,8 +169,9 @@ test('transactions can be searched and filtered', async ({ page }) => {
   await page.goto('/transactions')
   await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   await screenshot(page, 'account-choice')
-  await page.getByRole('dialog').getByRole('button', { name: 'Pocket Wallet (PHP)' }).click()
-  await expect(page.getByRole('button', { name: 'Account: Pocket Wallet (PHP). Change' })).toBeVisible()
+  // With the balance of each.
+  await page.getByRole('dialog').getByRole('button', { name: /^Pocket Wallet PHP\s[\d,]+\.\d\d$/ }).click()
+  await expect(page.getByRole('button', { name: 'Account: Pocket Wallet. Change' })).toBeVisible()
   const summary = page.locator('dl')
   await expect(summary).toHaveCount(1)
   await expect(summary).toContainText('PHP')

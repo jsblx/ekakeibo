@@ -87,6 +87,15 @@ export function useTransactions(filter: TransactionFilter) {
   })
 }
 
+export function useAccountSummary(query: { accountId?: string; month: string }) {
+  const source = useSource()
+  return useQuery({
+    ...read,
+    queryKey: ['data', 'account-summary', query],
+    queryFn: () => source.getAccountSummary(query),
+  })
+}
+
 export function useNotes(search: string) {
   const source = useSource()
   return useInfiniteQuery({

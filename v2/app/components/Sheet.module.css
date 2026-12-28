@@ -73,6 +73,13 @@
   cursor: default;
 }
 
+.detail {
+  font-family: var(--font-figure);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  white-space: nowrap;
+}
+
 .danger {
   color: var(--color-over);
 }

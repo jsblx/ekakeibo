@@ -101,6 +101,10 @@ interface Props<T> {
    * columns are left to the table.
    */
   rowOf?: (item: T) => RowDetails
+  /** A further class for the row of an item, for rows that belong together. */
+  classOf?: (item: T) => string | undefined
+  /** For a list that is answered one row at a time: the first one is open until another is opened. */
+  openFirst?: boolean
 }
 
 /**
@@ -108,17 +112,23 @@ interface Props<T> {
  * page itself scrolls. A row is a table row where the list is wide enough for it, and a stacked row
  * from edge to edge where it is not, as on a phone.
  */
-export function DataList<T>({ label, columns, entries, emptyText, onEndReached, rowOf }: Props<T>) {
+export function DataList<T>(props: Props<T>) {
+  const { label, columns, entries, emptyText, onEndReached, rowOf, classOf, openFirst = false } = props
   const body = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
   const [stacked, setStacked] = useState(true)
   // By the key of the entry, so that it is still the same row after the list has changed.
-  const [openKey, setOpenKey] = useState<string | null>(null)
+  // Undefined until a row is opened or closed, which `openFirst` needs to tell apart.
+  const [chosenKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const [menuKey, setMenuKey] = useState<string | null>(null)
   const [hint, setHint] = useState('')
   const hold = useHold()
   const id = useId()
   const empty = entries.length === 0
+  const first = openFirst ? entries.find((entry) => entry.type === 'row')?.key : undefined
+  // Also the first again once the row that was open is gone.
+  const openKey =
+    chosenKey === null ? null : (entries.find((entry) => entry.key === chosenKey)?.key ?? first ?? null)
 
   useEffect(() => {
     if (!hint) return
@@ -243,6 +253,7 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached, 
                   styles.row,
                   details && styles.tappable,
                   isOpen && styles.open,
+                  entry.type === 'row' && classOf?.(entry.item),
                   entries[index + 1]?.type === 'group' && styles.beforeGroup,
                 ]
                   .filter(Boolean)
@@ -339,6 +350,8 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached, 
               disabled={action.disabled}
               onClick={() => {
                 setMenuKey(null)
+                // Answered: the next one is the one to look at.
+                if (openFirst) setOpenKey(undefined)
                 action.onSelect()
               }}
             >

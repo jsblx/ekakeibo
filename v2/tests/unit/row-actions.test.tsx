@@ -145,3 +145,36 @@ test('a screen reader finds a button for the actions, which needs no holding', (
   // The row says what it amounts to.
   expect(document.getElementById(row('Rent').getAttribute('aria-describedby')!)!.textContent).toBe('CAD 1.00')
 })
+
+test('a list that is answered one row at a time has its first row open, and then the next one', () => {
+  const answered = vi.fn<(id: string) => void>()
+  const view = (ids: string[]) => (
+    <DataList
+      label="Pairs"
+      columns={columns}
+      entries={toEntries(ids.map((id) => ({ id })))}
+      emptyText="Nothing"
+      openFirst
+      rowOf={(line) => ({
+        name: line.id,
+        facts: [['Out', `${line.id} money`]],
+        actions: [{ label: 'Pair', onSelect: () => answered(line.id) }],
+      })}
+    />
+  )
+  const open = () => screen.queryAllByText(/ money$/).map((fact) => fact.textContent)
+  const { rerender } = render(view(['First', 'Second', 'Third']))
+  expect(open()).toEqual(['First money'])
+
+  // One at a time, and it can be closed.
+  fireEvent.click(row('Second'))
+  expect(open()).toEqual(['Second money'])
+  fireEvent.click(row('Second'))
+  expect(open()).toEqual([])
+
+  fireEvent.keyDown(row('First'), { key: 'Enter', shiftKey: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
+  expect(answered).toHaveBeenCalledWith('First')
+  rerender(view(['Second', 'Third']))
+  expect(open()).toEqual(['Second money'])
+})

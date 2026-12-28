@@ -38,6 +38,13 @@ const shortMonthFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', time
 /** "2030-01" is "Jan". */
 export const formatShortMonth = (month: string) => shortMonthFormat.format(new Date(`${month}-01T00:00:00Z`))
 
+const headingFormat = new Intl.DateTimeFormat('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+/** The heading of a day, like "Thu, Dec 17", with the year if it is not that of `today`. */
+export function formatDayHeading(date: string, today: string) {
+  const text = headingFormat.format(new Date(`${date}T00:00:00Z`))
+  return date.slice(0, 4) === today.slice(0, 4) ? text : `${text}, ${date.slice(0, 4)}`
+}
+
 export function isDate(text: string): boolean {
   const time = Date.parse(`${text}T00:00:00Z`)
   // Also refuses days that do not exist, which Date would move into the next month.

@@ -45,6 +45,11 @@ export interface Transaction {
   isMine: boolean
   /** Only on the parts of a split transaction, which all have the same. */
   splitId?: string
+  /**
+   * With `splitId`: the payment as the one line of the bank statement, with all of its parts, also
+   * those that a filter leaves out. `balance` is what was on the account after all of it.
+   */
+  split?: { amount: string; parts: number; balance: string }
   /** About the whole payment, so the same on all parts of a split. Only there with one, as all below. */
   note?: string
   /**
@@ -218,10 +223,45 @@ export interface Flow {
   moved?: string
 }
 
+/** The sum of one day, for each currency apart. */
+export interface DayTotals {
+  date: string
+  totals: Money[]
+}
+
 export interface TransactionPage extends Page<Transaction> {
   /** Sum of all that match, on all pages, for each currency. */
   totals: Money[]
   flows: Flow[]
+  /** How many payments match, on all pages: the parts of a split are one. */
+  payments: number
+  /**
+   * For the days on this page: all that happened on them on the accounts and in the currency asked
+   * for, whatever else the list is filtered by. With one account that is everything that changed its
+   * balance; with more, what only moved between accounts is left out.
+   */
+  days: DayTotals[]
+}
+
+export interface CurrencySummary {
+  currency: Currency
+  /** What is on the accounts now. */
+  balance: string
+  /** Money in and money out in the month that was asked for. Both as positive amounts. */
+  in: string
+  out: string
+  /** By how much the accounts changed in each month, from January to the month that was asked for. */
+  months: string[]
+}
+
+export interface AccountSummary {
+  /** Every account that the person sees, with what is on it now. */
+  balances: { accountId: string; balance: string }[]
+  /**
+   * Of the account that was asked for, or of all of them. For all of them, what only moved between
+   * accounts is in the balance, but not in `in`, `out` and `months`.
+   */
+  currencies: CurrencySummary[]
 }
 
 export interface LooseEntryPage extends Page<LooseEntry> {
@@ -250,8 +290,12 @@ export interface DataSource {
   listBudgetMonths(range: MonthRange): Promise<BudgetMonths[]>
   /** Without `hideZero`, also the categories in which nothing happened that month. */
   getCashFlow(query: LineFilter & { month: string; hideZero?: boolean }): Promise<CashFlow>
-  /** Newest first. */
+  /**
+   * Newest first. The parts of a split stand together, and a page never ends between them.
+   */
   listTransactions(query: TransactionFilter & { cursor?: string }): Promise<TransactionPage>
+  /** Without `accountId`, of all accounts. */
+  getAccountSummary(query: { accountId?: string; month: string }): Promise<AccountSummary>
   /** Newest first. */
   listNotes(query: { search?: string; cursor?: string }): Promise<Page<Note>>
   addNote(note: NewNote): Promise<{ id: string }>

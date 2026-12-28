@@ -104,6 +104,8 @@ export function SheetButton({
 export interface Option {
   id: string
   label: string
+  /** Stands at the right end, such as a balance. */
+  detail?: ReactNode
 }
 
 /** One of several, such as an account or a month. */
@@ -118,9 +120,15 @@ export function ChoiceList({
 }) {
   return (
     <>
-      {options.map(({ id, label }) => (
+      {options.map(({ id, label, detail }) => (
         <SheetButton key={id} pressed={id === selected} onClick={() => onChoose(id)}>
-          {label}
+          {detail === undefined ? (
+            label
+          ) : (
+            <>
+              <span>{label}</span> <span className={styles.detail}>{detail}</span>
+            </>
+          )}
         </SheetButton>
       ))}
     </>

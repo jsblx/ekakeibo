@@ -2,6 +2,7 @@ import { api, ApiError } from './api.ts'
 import { today } from './dates.ts'
 import type { AccountDetails } from './sharing-types.ts'
 import type {
+  AccountSummary,
   BudgetList,
   BudgetMonths,
   CashFlow,
@@ -39,6 +40,8 @@ export function createServerSource(): DataSource {
         'GET',
         withQuery('transactions', { search, account: accountIds, category: categoryIds, currency, cursor }),
       ),
+    getAccountSummary: ({ accountId, month }) =>
+      api<AccountSummary>('GET', withQuery('account-summary', { account: accountId, month })),
     listNotes: ({ search, cursor }) => api<Page<Note>>('GET', withQuery('notes', { search, cursor })),
     addNote: ({ money, ...note }) => api<{ id: string }>('POST', 'notes', { ...note, ...money }),
     deleteNote: (id) => api('DELETE', `notes/${id}`),
@@ -59,6 +62,7 @@ export function createUnavailableSource(): DataSource {
     listBudgetMonths: fail,
     getCashFlow: fail,
     listTransactions: fail,
+    getAccountSummary: fail,
     listNotes: fail,
     addNote: fail,
     deleteNote: fail,

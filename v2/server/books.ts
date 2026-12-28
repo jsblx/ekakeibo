@@ -2,10 +2,12 @@ import type { Context, Hono } from 'hono'
 import { budgetFigures, budgetOfMonth, budgetPeriod } from '../app/data/budget-figures.ts'
 import type { CategoryDetails } from '../app/data/books-types.ts'
 import { isDate, monthEnd, monthsBetween } from '../app/data/dates.ts'
-import { decimalsOf, negate, scaleAmount } from '../app/data/money.ts'
+import { addAmounts, decimalsOf, negate, scaleAmount } from '../app/data/money.ts'
 import { budgetTotals, cashFlowTotals } from '../app/data/totals.ts'
 import { MOST_NOTE, MOST_PART_NOTE } from '../app/data/types.ts'
+import { MOST_PARTS } from '../app/data/transfer-types.ts'
 import type {
+  AccountSummary,
   BudgetLine,
   BudgetList,
   BudgetMonths,
@@ -61,6 +63,14 @@ interface Cursor {
   date: string | null
   seq: string | null
 }
+
+/**
+ * Where the transaction `t` stands within its day: at its own number, or if it is a part of a split,
+ * at that of the first part that was saved. So the parts stand together.
+ */
+const placeOf = (t: string) =>
+  `case when ${t}.split_id is null then ${t}.seq else (select min(p.seq) from ekakeibo.transactions p
+     where p.split_id = ${t}.split_id and p.account_id = ${t}.account_id) end`
 
 /** Names the last record of the page before, so that a new or deleted one does not repeat or skip another. */
 export function readCursor(c: Context): Cursor {
@@ -191,6 +201,58 @@ async function readBudgetMonths(query: Query, personId: string, from: string, un
   return [...byCurrency.values()]
 }
 
+/**
+ * What is on the accounts that the person sees, and what came in and went out in the year of
+ * `month` up to it. With `account`, only that one is summed, and only if they see it.
+ */
+async function readAccountSummary(
+  query: Query,
+  personId: string,
+  month: string,
+  account: string | null,
+): Promise<AccountSummary> {
+  const { rows: accounts } = await query<{ accountId: string; currency: string; balance: string }>(
+    `select a.id as "accountId", a.currency,
+       (a.opening_balance + coalesce((select sum(t.amount) from ekakeibo.transactions t
+          where t.account_id = a.id), 0))::text as balance
+     from ekakeibo.accounts a where a.id = any (array(${VISIBLE_ACCOUNTS}))
+     order by a.currency, a.id`,
+    [personId],
+  )
+  const { rows: months } = await query<{ currency: string; month: number; in: string; out: string; net: string }>(
+    // One account counts everything that changed it. Several leave out what only moved between them.
+    `select a.currency, extract(month from t.date)::int as month,
+       coalesce(sum(t.amount) filter (where t.amount > 0), 0)::text as "in",
+       coalesce(-sum(t.amount) filter (where t.amount < 0), 0)::text as "out",
+       sum(t.amount)::text as net
+     from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
+     where t.account_id = any (array(${VISIBLE_ACCOUNTS}))
+       and ($4::uuid is null and t.transfer_id is null or t.account_id = $4::uuid)
+       and t.date >= $2::date and t.date < $3::date
+     group by 1, 2`,
+    [personId, `${month.slice(0, 4)}-01-01`, monthEnd(month), account],
+  )
+  const count = Number(month.slice(5))
+  const chosen = accounts.filter((one) => account === null || one.accountId === account.toLowerCase())
+  return {
+    balances: accounts.map(({ accountId, balance }) => ({ accountId, balance })),
+    currencies: [...new Set(chosen.map((one) => one.currency))].map((currency) => {
+      const zero = scaleAmount('0', 1, 1, decimalsOf(currency))
+      const own = months.filter((line) => line.currency === currency)
+      const now = own.find((line) => line.month === count)
+      return {
+        currency,
+        balance: addAmounts(zero, ...chosen.filter((one) => one.currency === currency).map((one) => one.balance)),
+        in: addAmounts(zero, now?.in ?? zero),
+        out: addAmounts(zero, now?.out ?? zero),
+        months: Array.from({ length: count }, (_, i) =>
+          addAmounts(zero, own.find((line) => line.month === i + 1)?.net ?? zero),
+        ),
+      }
+    }),
+  }
+}
+
 export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
   // --- Categories ---
 
@@ -270,6 +332,13 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
 
   // --- Transactions ---
 
+  app.get('/api/account-summary', async (c) => {
+    const month = requireMonth(c.req.query('month'))
+    const account = c.req.query('account')
+    const id = account === undefined ? null : requireUuid(account)
+    return c.json(await asPerson(c, ({ personId, query }) => readAccountSummary(query, personId, month, id)))
+  })
+
   app.get('/api/transactions', async (c) => {
     const search = readSearch(c)
     const accounts = readIds(c, 'account').map(requireUuid)
@@ -290,9 +359,12 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
               and (t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))))
           and ($6::text is null or a.currency = $6::text)`
       const filter = [personId, search, accounts, categories.ids, categories.none, currency]
-      const { rows: sums } = await query<Omit<Flow, 'moved'> & { count: number; net: string; moved: string | null }>(
+      const { rows: sums } = await query<
+        Omit<Flow, 'moved'> & { count: number; payments: number; net: string; moved: string | null }
+      >(
         // Money in and out without what was only moved from or to another account.
-        `select a.currency, count(*)::int as count, sum(t.amount)::text as net,
+        `select a.currency, count(*)::int as count, count(distinct coalesce(t.split_id, t.id))::int as payments,
+           sum(t.amount)::text as net,
            coalesce(sum(t.amount) filter (where t.amount > 0 and t.transfer_id is null), 0)::text as "in",
            coalesce(sum(t.amount) filter (where t.amount < 0 and t.transfer_id is null), 0)::text as "out",
            (sum(t.amount) filter (where t.transfer_id is not null))::text as moved
@@ -302,9 +374,13 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       const { rows } = await query<
         Omit<Transaction, 'money' | 'splitId' | 'transfer' | 'note' | 'noteBy' | 'partNote' | 'partNoteBy'> & {
           seq: string
+          place: string
           currency: string
           amount: string
           splitId: string | null
+          splitAmount: string | null
+          splitParts: number | null
+          splitBalance: string | null
           note: string | null
           noteBy: string | null
           partNote: string | null
@@ -313,18 +389,22 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
           other: { date: string; accountName: string; amount: string; currency: string } | null
         }
       >(
-        // The balance is made from everything on the account, not only from what matches.
+        // The balance is made from everything on the account, not only from what matches. The parts of
+        // a split stand where the first of them was saved, so that nothing of that day comes between.
         `with page as materialized (
-           select t.*, a.name as account_name, a.currency ${matching}
-             and ($7::date is null or (t.date, t.seq) < ($7::date, $8::bigint))
-           order by t.date desc, t.seq desc limit ${PAGE_SIZE + 1}
+           select t.*, a.name as account_name, a.currency, ${placeOf('t')} as place ${matching}
+             and ($7::date is null or (t.date, ${placeOf('t')}) < ($7::date, $8::bigint))
+           -- So many more than a page that the split at its end is read whole.
+           order by t.date desc, place desc, t.seq desc limit ${PAGE_SIZE + MOST_PARTS}
          ), balances as (
            select x.id, a.opening_balance
-             + sum(x.amount) over (partition by x.account_id order by x.date, x.seq) as balance
+             + sum(x.amount) over (partition by x.account_id order by x.date, ${placeOf('x')}, x.seq) as balance
            from ekakeibo.transactions x join ekakeibo.accounts a on a.id = x.account_id
            where x.account_id = any (array(select page.account_id from page))
          )
-         select page.id, page.seq::text, page.date::text, page.description, page.category_id as "categoryId",
+         select page.id, page.seq::text, page.place::text, page.date::text, page.description,
+           page.category_id as "categoryId", whole.amount as "splitAmount", whole.parts as "splitParts",
+           whole.balance as "splitBalance",
            c.item, page.account_id as "accountId", page.account_name as "accountName",
            page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine",
            page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other,
@@ -346,23 +426,73 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            where o.transfer_id = page.transfer_id and o.id <> page.id
              and o.account_id = any (array(${VISIBLE_ACCOUNTS}))
          ) other on true
-         order by page.date desc, page.seq desc`,
+         -- The split as a whole, with the parts that do not match too.
+         left join lateral (
+           select sum(x.amount)::text as amount, count(*)::int as parts,
+             -- After the last of its parts.
+             (array_agg(xb.balance order by x.seq desc))[1]::text as balance
+           from ekakeibo.transactions x join balances xb on xb.id = x.id
+           where x.split_id = page.split_id and x.account_id = page.account_id
+         ) whole on page.split_id is not null
+         order by page.date desc, page.place desc, page.seq desc`,
         [...filter, cursor.date, cursor.seq],
       )
+      // Not between the parts of a split.
+      let size = Math.min(PAGE_SIZE, rows.length)
+      while (size < rows.length && rows[size]!.splitId && rows[size]!.splitId === rows[size - 1]!.splitId) size++
+      const shown = rows.slice(0, size)
+      const last = shown.at(-1)
+      const { rows: days } = await query<{ date: string; currency: string; amount: string }>(
+        // One account counts everything that changed it. Several leave out what only moved between them.
+        `select t.date::text, a.currency, sum(t.amount)::text as amount
+         from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
+         where t.account_id = any (array(${VISIBLE_ACCOUNTS}))
+           and (cardinality($2::uuid[]) = 0 or t.account_id = any ($2::uuid[]))
+           and ($3::text is null or a.currency = $3::text)
+           and (cardinality($2::uuid[]) = 1 or t.transfer_id is null)
+           and t.date = any ($4::date[])
+         group by t.date, a.currency order by t.date desc, a.currency`,
+        [personId, accounts, currency, [...new Set(shown.map((row) => row.date))]],
+      )
       return {
-        ...toPage<Transaction>(
-          rows.map(({ currency: of, amount, splitId, note, noteBy, partNote, partNoteBy, isTransfer, other, ...row }) => ({
+        items: shown.map(
+          ({
+            currency: of,
+            amount,
+            splitId,
+            splitAmount,
+            splitParts,
+            splitBalance,
+            note,
+            noteBy,
+            partNote,
+            partNoteBy,
+            isTransfer,
+            other,
+            ...row
+          }) => ({
             ...row,
+            // The places in the database stay out of the records; the cursor has what is needed of them.
+            seq: undefined,
+            place: undefined,
             money: { amount, currency: of },
-            ...(splitId ? { splitId } : {}),
+            ...(splitId
+              ? { splitId, split: { amount: splitAmount!, parts: splitParts!, balance: splitBalance! } }
+              : {}),
             ...(note === null ? {} : { note }),
             ...(noteBy === null ? {} : { noteBy }),
             ...(partNote === null ? {} : { partNote }),
             ...(partNoteBy === null ? {} : { partNoteBy }),
             ...(isTransfer ? { transfer: { other: other && toOtherSide(other) } } : {}),
-          })),
-          sums.reduce((count, sum) => count + sum.count, 0),
+          }),
         ),
+        nextCursor: rows.length > size && last ? `${last.date}|${last.place}` : null,
+        total: sums.reduce((count, sum) => count + sum.count, 0),
+        payments: sums.reduce((count, sum) => count + sum.payments, 0),
+        days: [...new Set(days.map((day) => day.date))].map((date) => ({
+          date,
+          totals: days.filter((day) => day.date === date).map(({ amount, currency: of }) => ({ amount, currency: of })),
+        })),
         totals: sums.map((sum) => ({ amount: sum.net, currency: sum.currency })),
         flows: sums.map((sum) => ({
           currency: sum.currency,
