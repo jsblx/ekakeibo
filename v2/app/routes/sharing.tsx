@@ -3,9 +3,10 @@ import { AccountDialog } from '../components/BookDialogs.tsx'
 import controls from '../components/Controls.module.css'
 import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { Amount } from '../components/Money.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { ConfirmDialog, ShareDialog, TextDialog } from '../components/SharingDialogs.tsx'
-import type { AccountDetails, Group, GroupMember } from '../data/sharing-types.ts'
+import type { AccountDetails, Group, GroupMember, Person } from '../data/sharing-types.ts'
 import { useAccountDetails, useChange, useGroups, useInvitations, usePerson, useSignOut } from '../data/sharing.ts'
 import styles from './sharing.module.css'
 
@@ -15,15 +16,26 @@ type Open =
   | { dialog: 'invite' | 'rename-group' | 'delete-group' | 'leave-group'; group: Group }
   | { dialog: 'remove-member'; group: Group; member: GroupMember }
 
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+/** A part of the page under a band, as a group of rows in the lists. */
+function Section({ title, note, group, children }: { title: string; note?: string; group?: boolean; children: ReactNode }) {
   return (
-    <section className={styles.section} aria-label={title}>
-      <div className={styles.heading}>
+    <section className={styles.section} role={group ? 'group' : undefined} aria-label={title}>
+      <div className={`${styles.band} ${styles.noted}`}>
         <h2>{title}</h2>
-        {action}
+        {note && <span>{note}</span>}
       </div>
       {children}
     </section>
+  )
+}
+
+/** Something to do that is not about one record: a button of its own, outside the lists. */
+function Command({ label, onClick, disabled }: { label: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className={styles.command} onClick={onClick} disabled={disabled}>
+      <span>{label}</span>
+      <Icon name="next" />
+    </button>
   )
 }
 
@@ -115,13 +127,182 @@ function Quiet({ label, onClick, disabled }: { label: ReactNode; onClick: () => 
   )
 }
 
-/** Says for screen readers which record a button belongs to. */
+/** Says for screen readers which record or group a button belongs to. */
 const of = (label: string, name: string) => (
   <>
-    {label}
-    <span className={styles.hidden}> {name}</span>
+    {label} <span className={styles.hidden}>{name}</span>
   </>
 )
+
+/** Somebody in a group, or an invitation to it that is still open. */
+type InGroup =
+  | { id: string; member: GroupMember; invitation?: never }
+  | { id: string; member?: never; invitation: Group['invitations'][number] }
+
+/** The people of a group and its open invitations, and below them what can be done with the group. */
+function GroupSection({
+  group,
+  me,
+  accounts,
+  saving,
+  onTakeBack,
+  onOpen,
+}: {
+  group: Group
+  me: string
+  accounts: AccountDetails[]
+  saving: boolean
+  onTakeBack: (id: string) => void
+  onOpen: (open: Open) => void
+}) {
+  const inGroup: InGroup[] = [
+    ...group.members.map((member) => ({ id: member.id, member })),
+    ...group.invitations.map((invitation) => ({ id: invitation.id, invitation })),
+  ]
+  const about = ({ member, invitation }: InGroup) =>
+    invitation
+      ? 'Invited, not accepted yet'
+      : [member.id === me && 'You', member.email, member.isManager && 'manages the group'].filter(Boolean).join(', ')
+  // Only one's own accounts say with whom they are shared.
+  const sees = ({ member }: InGroup) =>
+    member && member.id !== me
+      ? accounts
+          .filter((account) => account.isMine && account.shares.some((share) => share.personId === member.id))
+          .map((account) => account.name)
+          .join(', ')
+      : ''
+  const removable = ({ member }: InGroup) => (group.isManager && member && !member.isManager ? member : undefined)
+  const remove = (member: GroupMember) => onOpen({ dialog: 'remove-member', group, member })
+
+  const columns: Column<InGroup>[] = [
+    {
+      header: 'Name',
+      width: 'minmax(0, 1fr)',
+      phone: 'title',
+      cell: (one) => (one.member ? one.member.name : one.invitation.email),
+    },
+    { header: 'About', width: 'minmax(0, 2fr)', phone: 'detail', cell: about },
+    { header: 'Sees', width: 'minmax(0, 1fr)', phone: 'hidden', cell: sees },
+    {
+      header: 'Actions',
+      hideHeader: true,
+      width: '140px',
+      phone: 'action',
+      end: true,
+      cell: (one) => {
+        const member = removable(one)
+        const { invitation } = one
+        return (
+          <div className={styles.actions}>
+            {member && <Quiet label={of('Remove', member.name)} onClick={() => remove(member)} />}
+            {invitation && (
+              <Quiet
+                label={of('Take back', invitation.email)}
+                disabled={saving}
+                onClick={() => onTakeBack(invitation.id)}
+              />
+            )}
+          </div>
+        )
+      },
+    },
+  ]
+
+  const rowOf = (one: InGroup): RowDetails => {
+    const { member, invitation } = one
+    if (invitation) {
+      return {
+        name: invitation.email,
+        actions: [{ label: 'Take back', disabled: saving, onSelect: () => onTakeBack(invitation.id) }],
+      }
+    }
+    const seen = sees(one)
+    const removed = removable(one)
+    return {
+      name: member.name,
+      about: member.email,
+      facts:
+        member.id === me
+          ? []
+          : [
+              ['Role', member.isManager ? 'manages the group' : 'member'],
+              ...(seen ? [['Sees', seen] satisfies [string, string]] : []),
+            ],
+      actions: removed ? [{ label: 'Remove from group', danger: true, onSelect: () => remove(removed) }] : [],
+    }
+  }
+
+  return (
+    <Section title={group.name} note={group.isManager ? 'Your group' : undefined} group>
+      <DataList
+        label={`People in ${group.name}`}
+        columns={columns}
+        entries={toEntries(inGroup)}
+        rowOf={rowOf}
+        emptyText="Nobody yet."
+      />
+      <div className={styles.commands}>
+        {group.isManager ? (
+          <>
+            <Command
+              label={of('Invite somebody', `to ${group.name}`)}
+              onClick={() => onOpen({ dialog: 'invite', group })}
+            />
+            <Command label={of('Rename group', group.name)} onClick={() => onOpen({ dialog: 'rename-group', group })} />
+            <Command label={of('Delete group', group.name)} onClick={() => onOpen({ dialog: 'delete-group', group })} />
+          </>
+        ) : (
+          <Command label={of('Leave group', group.name)} onClick={() => onOpen({ dialog: 'leave-group', group })} />
+        )}
+      </div>
+    </Section>
+  )
+}
+
+/** Who is signed in, whose name can be changed, and the ways to sign out. */
+function You({
+  person,
+  signingOut,
+  onRename,
+  onSignOut,
+}: {
+  person: Person
+  signingOut: boolean
+  onRename: () => void
+  onSignOut: (path: 'sign-out' | 'sign-out-everywhere') => void
+}) {
+  const columns: Column<Person>[] = [
+    { header: 'Name', width: 'minmax(0, 1fr)', phone: 'title', cell: (one) => one.name },
+    { header: 'Email', width: 'minmax(0, 2fr)', phone: 'detail', cell: (one) => one.email },
+    {
+      header: 'Actions',
+      hideHeader: true,
+      width: '140px',
+      phone: 'action',
+      end: true,
+      cell: () => (
+        <div className={styles.actions}>
+          <Quiet label={of('Rename', 'yourself')} onClick={onRename} />
+        </div>
+      ),
+    },
+  ]
+  return (
+    <Section title="You">
+      <DataList
+        label="You"
+        columns={columns}
+        entries={toEntries([person])}
+        rowOf={(one) => ({ name: one.name, about: one.email, actions: [{ label: 'Rename', onSelect: onRename }] })}
+        emptyText="Nobody is signed in."
+      />
+      <div className={styles.commands}>
+        <Command label="Sign out" disabled={signingOut} onClick={() => onSignOut('sign-out')} />
+        <Command label="Sign out on all devices" disabled={signingOut} onClick={() => onSignOut('sign-out-everywhere')} />
+      </div>
+    </Section>
+  )
+}
 
 export default function Sharing() {
   const { person, refresh } = usePerson()
@@ -174,19 +355,21 @@ export default function Sharing() {
                   <strong>{invitation.groupName}</strong>
                   <span className={styles.detail}>From {invitation.invitedBy}</span>
                 </p>
-                <button
-                  type="button"
-                  className={controls.button}
-                  disabled={change.isPending}
-                  onClick={() => change.mutate({ method: 'POST', path: `invitations/${invitation.id}/accept` })}
-                >
-                  {of('Accept', invitation.groupName)}
-                </button>
-                <Quiet
-                  label={of('Decline', invitation.groupName)}
-                  disabled={change.isPending}
-                  onClick={() => change.mutate({ method: 'DELETE', path: `invitations/${invitation.id}` })}
-                />
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={controls.button}
+                    disabled={change.isPending}
+                    onClick={() => change.mutate({ method: 'POST', path: `invitations/${invitation.id}/accept` })}
+                  >
+                    {of('Accept', invitation.groupName)}
+                  </button>
+                  <Quiet
+                    label={of('Decline', invitation.groupName)}
+                    disabled={change.isPending}
+                    onClick={() => change.mutate({ method: 'DELETE', path: `invitations/${invitation.id}` })}
+                  />
+                </div>
               </li>
             ))}
           </ul>
@@ -195,83 +378,32 @@ export default function Sharing() {
 
       <Accounts accounts={accounts.data} groups={groups.data} onOpen={setOpen} />
 
-      <Section
-        title="Groups"
-        action={
-          <button type="button" className={controls.button} onClick={() => setOpen({ dialog: 'add-group' })}>
-            Add group
-          </button>
-        }
-      >
+      {groups.data.map((group) => (
+        <GroupSection
+          key={group.id}
+          group={group}
+          me={person.id}
+          accounts={accounts.data}
+          saving={change.isPending}
+          onTakeBack={(id) => change.mutate({ method: 'DELETE', path: `invitations/${id}` })}
+          onOpen={setOpen}
+        />
+      ))}
+      <div className={styles.section}>
         {groups.data.length === 0 && (
           <p className={styles.empty}>No groups yet. Add one, for example for your household, to share accounts.</p>
         )}
-        {groups.data.map((group) => (
-          <div key={group.id} className={styles.group} role="group" aria-label={group.name}>
-            <div className={styles.row}>
-              <h3 className={styles.main}>{group.name}</h3>
-              {group.isManager ? (
-                <>
-                  <Quiet label={of('Invite', `to ${group.name}`)} onClick={() => setOpen({ dialog: 'invite', group })} />
-                  <Quiet label={of('Rename', group.name)} onClick={() => setOpen({ dialog: 'rename-group', group })} />
-                  <Quiet label={of('Delete', group.name)} onClick={() => setOpen({ dialog: 'delete-group', group })} />
-                </>
-              ) : (
-                <Quiet label={of('Leave', group.name)} onClick={() => setOpen({ dialog: 'leave-group', group })} />
-              )}
-            </div>
-            <ul className={styles.list}>
-              {group.members.map((member) => (
-                <li key={member.id} className={styles.row}>
-                  <p className={styles.main}>
-                    {member.name}
-                    {member.id === person.id && ' (you)'}
-                    <span className={styles.detail}>
-                      {member.email}
-                      {member.isManager && ' · manages the group'}
-                    </span>
-                  </p>
-                  {group.isManager && !member.isManager && (
-                    <Quiet
-                      label={of('Remove', member.name)}
-                      onClick={() => setOpen({ dialog: 'remove-member', group, member })}
-                    />
-                  )}
-                </li>
-              ))}
-              {group.invitations.map((invitation) => (
-                <li key={invitation.id} className={styles.row}>
-                  <p className={styles.main}>
-                    {invitation.email}
-                    <span className={styles.detail}>Invited, not accepted yet</span>
-                  </p>
-                  <Quiet
-                    label={of('Take back', invitation.email)}
-                    disabled={change.isPending}
-                    onClick={() => change.mutate({ method: 'DELETE', path: `invitations/${invitation.id}` })}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </Section>
-
-      <Section title="You">
-        <div className={styles.row}>
-          <p className={styles.main}>
-            <strong>{person.name}</strong>
-            <span className={styles.detail}>{person.email}</span>
-          </p>
-          <Quiet label={of('Rename', 'yourself')} onClick={() => setOpen({ dialog: 'rename-me' })} />
-          <Quiet label="Sign out" disabled={signOut.isPending} onClick={() => signOut.mutate('sign-out')} />
-          <Quiet
-            label="Sign out on all devices"
-            disabled={signOut.isPending}
-            onClick={() => signOut.mutate('sign-out-everywhere')}
-          />
+        <div className={styles.commands}>
+          <Command label="Add group" onClick={() => setOpen({ dialog: 'add-group' })} />
         </div>
-      </Section>
+      </div>
+
+      <You
+        person={person}
+        signingOut={signOut.isPending}
+        onRename={() => setOpen({ dialog: 'rename-me' })}
+        onSignOut={(path) => signOut.mutate(path)}
+      />
 
       {open && <OpenDialog open={open} accounts={accounts.data} groups={groups.data} onClose={close} />}
     </>

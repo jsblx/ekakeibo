@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { HOLD_MS } from '../../app/components/useHold.ts'
-import type { AccountDetails, Group } from '../../app/data/sharing-types.ts'
+import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
 import Sharing from '../../app/routes/sharing.tsx'
 
@@ -168,4 +168,151 @@ test('the header leads back to More and opens the dialog that adds an account', 
 test('says so when there are no accounts', async () => {
   const region = await show([])
   expect(within(region).getByText('No accounts yet.')).toBeTruthy()
+})
+
+const flat: Group = {
+  id: 'f',
+  name: 'Flat',
+  isManager: false,
+  invitations: [],
+  members: [
+    { id: 'one', name: 'Sam', email: 'sam.one@example.com', isManager: true },
+    { ...me, isManager: false },
+  ],
+}
+
+/** The page with these groups and invitations, and every request that changes something. */
+async function showGroups(groups: Group[], invitations: Invitation[] = []) {
+  const sent: string[] = []
+  const answers: Record<string, unknown> = { '/api/accounts': [shared], '/api/groups': groups, '/api/invitations': invitations }
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (method !== 'GET') sent.push(`${method} ${url}`)
+    return Promise.resolve(Response.json(answers[url] ?? {}))
+  })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
+        <MemoryRouter>
+          <Sharing />
+        </MemoryRouter>
+      </PersonContext>
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('region', { name: 'Accounts' })
+  return sent
+}
+
+const group = (name: string) => within(screen.getByRole('group', { name }))
+/** The commands of a group: its buttons outside the list. */
+const commands = (name: string) =>
+  group(name)
+    .getAllByRole('button')
+    .filter((button) => !button.closest('[role="table"]'))
+    .map(words)
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const settle = () => act(() => vi.advanceTimersByTimeAsync(50))
+
+function holdIn(groupName: string, name: string) {
+  fireEvent.pointerDown(group(groupName).getByRole('button', { name }), { button: 0, clientX: 10, clientY: 10 })
+  act(() => void vi.advanceTimersByTime(HOLD_MS))
+}
+const actionsFor = (name: string) =>
+  menu(name) &&
+  within(menu(name)!)
+    .getAllByRole('button')
+    .map(words)
+
+test('a manager gets Invite, Rename and Delete, and can remove a member but not a manager', async () => {
+  const two = { ...household, members: [...household.members, { id: 'm', name: 'Robin', email: 'robin@example.com', isManager: true }] }
+  const sent = await showGroups([two])
+  expect(commands('Household')).toEqual([
+    'Invite somebody to Household',
+    'Rename group Household',
+    'Delete group Household',
+  ])
+  holdIn('Household', 'Robin')
+  expect(menu('Robin')).toBeNull()
+  // One's own row offers nothing at all.
+  expect(group('Household').queryByRole('button', { name: /Alex/ })).toBeNull()
+  const sam = group('Household').getAllByRole('button', { name: 'Sam' })[0]!
+  fireEvent.click(sam, { detail: 1 })
+  expect(words(sam.closest('[role="row"]'))).toContain('RolememberSeesSample chequing')
+  fireEvent.contextMenu(sam)
+  expect(actionsFor('Sam')).toEqual(['Remove from group'])
+  fireEvent.click(within(menu('Sam')!).getByRole('button', { name: 'Remove from group' }))
+  const dialog = screen.getByRole('dialog', { name: 'Remove from group?' })
+  await settle()
+  expect(sent).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+  await settle()
+  expect(sent).toEqual(['DELETE /api/groups/g/members/one'])
+})
+
+test('a member who does not manage gets only Leave, which asks first', async () => {
+  const sent = await showGroups([flat])
+  expect(commands('Flat')).toEqual(['Leave group Flat'])
+  holdIn('Flat', 'Sam')
+  expect(menu('Sam')).toBeNull()
+  expect(group('Flat').queryByRole('button', { name: /Remove|Take back/ })).toBeNull()
+  click('Leave group Flat')
+  const dialog = screen.getByRole('dialog', { name: 'Leave group?' })
+  await settle()
+  expect(sent).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }))
+  await settle()
+  expect(sent).toEqual(['DELETE /api/groups/f/members/me'])
+})
+
+test('deleting a group asks first', async () => {
+  const sent = await showGroups([household])
+  click('Delete group Household')
+  const dialog = screen.getByRole('dialog', { name: 'Delete group?' })
+  await settle()
+  expect(sent).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await settle()
+  expect(sent).toEqual(['DELETE /api/groups/g'])
+})
+
+test.each([
+  ['Accept Flat', 'POST /api/invitations/i/accept'],
+  ['Decline Flat', 'DELETE /api/invitations/i'],
+])('%s sends the one request', async (button, request) => {
+  const sent = await showGroups([], [{ id: 'i', groupName: 'Flat', invitedBy: 'Sam' }])
+  click(button)
+  await settle()
+  expect(sent).toEqual([request])
+})
+
+test('holding an open invitation offers Take back, which sends the one request', async () => {
+  const sent = await showGroups([{ ...household, invitations: [{ id: 'i', email: 'kim@example.com' }] }])
+  expect(group('Household').getByText('Invited, not accepted yet')).toBeTruthy()
+  holdIn('Household', 'kim@example.com')
+  expect(actionsFor('kim@example.com')).toEqual(['Take back'])
+  fireEvent.click(within(menu('kim@example.com')!).getByRole('button', { name: 'Take back' }))
+  await settle()
+  expect(sent).toEqual(['DELETE /api/invitations/i'])
+})
+
+test.each([
+  ['Sign out', 'POST /api/sign-out'],
+  ['Sign out on all devices', 'POST /api/sign-out-everywhere'],
+])('%s sends its request', async (button, request) => {
+  const sent = await showGroups([household])
+  click(button)
+  await settle()
+  expect(sent).toEqual([request])
+})
+
+test('says so when there are no groups, and still offers to add one and to rename oneself', async () => {
+  await showGroups([])
+  expect(screen.getByText(/^No groups yet/)).toBeTruthy()
+  click('Add group')
+  expect(screen.getByRole('dialog', { name: 'Add group' })).toBeTruthy()
+  cleanup()
+  await showGroups([])
+  fireEvent.click(within(screen.getByRole('region', { name: 'You' })).getByRole('button', { name: 'Alex' }))
+  fireEvent.click(within(menu('Alex')!).getByRole('button', { name: 'Rename' }))
+  expect(screen.getByRole('dialog', { name: 'Your name' })).toBeTruthy()
 })
