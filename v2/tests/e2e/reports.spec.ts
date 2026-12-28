@@ -1,10 +1,16 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { today } from '../../app/data/dates.ts'
+import { addMonths, today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
 import { expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
 
 // The frame of the five reports, at the size of a phone and of a desktop, with amounts that are long.
 // Needs PostgreSQL.
+
+const LONG_CATEGORY = 'Household and everything that belongs around the house'
+const LONG_ITEMS = [
+  'Everything for the long list of things in the house and the garden shed',
+  'Supercalifragilisticexpialidocioushouseholdsupplies',
+]
 
 let app: RunningApp
 let session: Awaited<ReturnType<BrowserContext['cookies']>> = []
@@ -26,6 +32,28 @@ test.beforeAll(async () => {
        join ekakeibo.categories c on c.owner_id = a.owner_id and c.item = d.item
        where a.name = 'Everyday Chequing'`,
       [`${year}-01-01`, `${year - 1}-01-01`],
+    )
+    // Names that are long, one of them without a place to break, with large amounts in every report.
+    await owner.query(
+      `with account as (select id, owner_id from ekakeibo.accounts where name = 'Everyday Chequing'),
+       added as (
+         insert into ekakeibo.categories (owner_id, code, item, category, kind)
+         select owner_id, 'Outflow:' || item, item, $1, 'spending'
+         from account, unnest($2::text[]) as item
+         returning id, owner_id
+       ),
+       budgeted as (
+         insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period)
+         select owner_id, id, 'CAD', 1234.56, 'yearly' from added
+       )
+       insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount)
+       select account.owner_id, account.id, added.id, day::date, 'Long name', -7654321.09
+       from account, added, unnest($3::date[]) as day`,
+      [
+        LONG_CATEGORY,
+        LONG_ITEMS,
+        [`${year}-01-01`, `${year - 1}-01-01`, `${addMonths(today().slice(0, 7), -1)}-01`],
+      ],
     )
   })
 })
@@ -105,5 +133,71 @@ for (const [report, table, words] of [
     await expect(small.locator('b')).toContainText(words)
     await expectGoodLayout(page)
     await screenshot(page, `frame-${report}-scrolled`, { fullPage: false })
+  })
+}
+
+/** What a phone lists in each report, the row that is opened in it, and what that shows. */
+const LISTS = [
+  {
+    report: 'forecast',
+    table: 'Forecast',
+    row: LONG_ITEMS[0]!,
+    terms: ['So far', 'Still expected', 'Budget', 'Category'],
+    columns: ['Item', 'So far', 'Still expected', 'Whole year', 'Against the budget'],
+  },
+  {
+    report: 'years',
+    table: 'Year on year',
+    row: LONG_ITEMS[1]!,
+    terms: [/^\d{4} to the same day$/, /^All of \d{4}$/, 'Category'],
+    columns: ['Item', /^All of \d{4}$/, /to the same day$/, /^\d{4}$/, 'Change'],
+  },
+  {
+    report: 'ratios',
+    table: 'Cost ratios',
+    row: LONG_CATEGORY,
+    // The cost, and then each item of the category.
+    terms: [/^Cost this year$/, /./, /./],
+    columns: ['Item', 'Of spending', 'Of income', 'Cost'],
+  },
+  {
+    report: 'trend',
+    table: 'Three-month trend',
+    row: LONG_ITEMS[0]!,
+    terms: [/ \d{4}$/, / \d{4}$/, / \d{4}$/, 'Category'],
+    columns: ['Item', / \d{4}$/, / \d{4}$/, / \d{4}$/, 'Average and trend'],
+  },
+] as const
+
+for (const { report, table, row, terms, columns } of LISTS) {
+  test(`${report}: a list with details on a phone, the table on a wide screen`, async ({ page, isMobile }) => {
+    await page.goto(`${app.origin}/reports/${report}`)
+    const list = page.getByRole('table', { name: table })
+    await expect(list.getByRole('cell').first()).toBeVisible()
+
+    if (!isMobile) {
+      const shown = list.getByRole('columnheader').filter({ visible: true })
+      await expect(shown).toHaveText([...columns])
+      await expect(list.getByRole('button')).toHaveCount(0)
+      return
+    }
+    const button = list.getByRole('button', { name: row, exact: true })
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    const opened = list.getByRole('row').filter({ has: page.getByRole('button', { name: row, exact: true }) })
+    await expect(opened.locator('dt')).toHaveText([...terms])
+    // The answer stands on the right of the name.
+    const [name, answer] = await Promise.all([
+      opened.getByRole('cell').nth(0).boundingBox(),
+      opened.getByRole('cell').nth(2).boundingBox(),
+    ])
+    expect(answer!.x).toBeGreaterThanOrEqual(name!.x + name!.width)
+    await page.evaluate(() => document.fonts.ready)
+    await expectGoodLayout(page)
+    expect(await cutOrWrapped(page)).toEqual([])
+    await screenshot(page, `list-${report}`)
+    // At its top: the opened figures lie over the rest of the row.
+    await button.click({ position: { x: 20, y: 10 } })
+    await expect(opened.locator('dt')).toHaveCount(0)
   })
 }

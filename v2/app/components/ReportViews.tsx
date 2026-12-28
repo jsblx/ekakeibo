@@ -20,6 +20,8 @@ import { Money } from './Money.tsx'
 import { MonthList } from './MonthList.tsx'
 import { Figure, Hero, HeroNote } from './Page.tsx'
 import styles from './PagedList.module.css'
+import { PhoneReportList } from './PhoneReportList.tsx'
+import { comparesYears, forecastRows, inYear, isPast, nameOf, ratiosRows, trendRows, yearsRows } from './reportRows.ts'
 import reportStyles from './ReportViews.module.css'
 import { useIsPhone } from './useIsPhone.ts'
 
@@ -33,7 +35,6 @@ export interface ViewProps<Name extends ReportName> {
 
 type Line<Report extends { lines: unknown[] }> = Report['lines'][number]
 
-const nameOf = (line: ReportLine) => (line.ownerName ? `${line.item} (${line.ownerName})` : line.item)
 const itemColumn = <T extends ReportLine>(): Column<T> => ({
   header: 'Item',
   width: 'minmax(0, 1fr)',
@@ -62,9 +63,6 @@ export interface Headline {
 export type Total = { label: string } & ({ money: Value; signed?: boolean; note?: string } | { text: string })
 
 type Head<Name extends ReportName> = (report: Reports[Name] & ReportFrame) => Headline
-
-const isPast = (year: number) => year < Number(today().slice(0, 4))
-const inYear = (year: number) => (isPast(year) ? `in ${year}` : 'this year')
 
 /** "Jan to Dec 28, 2026": what a report of one year counts. */
 const span = (until: string) => `Jan to ${formatDay(until)}`
@@ -115,10 +113,9 @@ const forecastHeadline: Head<'forecast'> = (report) => {
 }
 
 const yearsHeadline: Head<'years'> = (report) => {
-  const { currency, year, firstMonth, until, untilBefore } = report
+  const { currency, year, until, untilBefore } = report
   const total = totalsIn(currency)
-  // Without anything from the year before, a change would only repeat what there is now.
-  const compares = firstMonth !== null && firstMonth <= untilBefore.slice(0, 7)
+  const compares = comparesYears(report)
   const names = [
     ['income', 'Income'],
     ['spending', 'Spending'],
@@ -342,6 +339,8 @@ export function MonthlyView({ report, currency, currencies, onCurrency }: ViewPr
 
 export function ForecastView({ report, currency, currencies, onCurrency }: ViewProps<'forecast'>) {
   const headline = HEADLINES.forecast(report)
+  const phone = useIsPhone()
+  const groups = useMemo(() => forecastRows(report), [report])
   const columns = useMemo((): Column<Line<ForecastReport>>[] => {
     const show = (amount: string) => once(amount, currency)
     return [
@@ -386,7 +385,11 @@ export function ForecastView({ report, currency, currencies, onCurrency }: ViewP
   return (
     <>
       <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
-      <DataList label="Forecast" columns={columns} entries={entries} emptyText={NOTHING} />
+      {phone ? (
+        <PhoneReportList label="Forecast" groups={groups} currency={currency} emptyText={NOTHING} />
+      ) : (
+        <DataList label="Forecast" columns={columns} entries={entries} emptyText={NOTHING} />
+      )}
       <TotalsAfter headline={headline} />
     </>
   )
@@ -394,6 +397,8 @@ export function ForecastView({ report, currency, currencies, onCurrency }: ViewP
 
 export function YearsView({ report, currency, currencies, onCurrency }: ViewProps<'years'>) {
   const headline = HEADLINES.years(report)
+  const phone = useIsPhone()
+  const groups = useMemo(() => yearsRows(report), [report])
   const { year } = report
   const columns = useMemo((): Column<Line<YearsReport>>[] => {
     const show = (amount: string) => once(amount, currency)
@@ -437,7 +442,11 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
   return (
     <>
       <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
-      <DataList label="Year on year" columns={columns} entries={entries} emptyText={NOTHING} />
+      {phone ? (
+        <PhoneReportList label="Year on year" groups={groups} currency={currency} emptyText={NOTHING} />
+      ) : (
+        <DataList label="Year on year" columns={columns} entries={entries} emptyText={NOTHING} />
+      )}
       <TotalsAfter headline={headline} />
     </>
   )
@@ -445,6 +454,8 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
 
 export function RatiosView({ report, currency, currencies, onCurrency }: ViewProps<'ratios'>) {
   const headline = HEADLINES.ratios(report)
+  const phone = useIsPhone()
+  const groups = useMemo(() => ratiosRows(report), [report])
   const columns = useMemo(
     (): Column<Line<RatiosReport>>[] => [
       itemColumn(),
@@ -488,8 +499,14 @@ export function RatiosView({ report, currency, currencies, onCurrency }: ViewPro
   return (
     <>
       <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
-      <p className={styles.count}>The largest category is first.</p>
-      <DataList label="Cost ratios" columns={columns} entries={entries} emptyText={NOTHING} />
+      {phone ? (
+        <PhoneReportList label="Cost ratios" groups={groups} currency={currency} emptyText={NOTHING} />
+      ) : (
+        <>
+          <p className={styles.count}>The largest category is first.</p>
+          <DataList label="Cost ratios" columns={columns} entries={entries} emptyText={NOTHING} />
+        </>
+      )}
       <TotalsAfter headline={headline} />
     </>
   )
@@ -499,6 +516,8 @@ const DIRECTIONS = { up: '↑ Up', down: '↓ Down', steady: '→ Steady' }
 
 export function TrendView({ report, currency, currencies, onCurrency }: ViewProps<'trend'>) {
   const headline = HEADLINES.trend(report)
+  const phone = useIsPhone()
+  const groups = useMemo(() => trendRows(report), [report])
   const columns = useMemo((): Column<Line<TrendReport>>[] => {
     const show = (amount: string) => once(amount, currency)
     return [
@@ -540,7 +559,11 @@ export function TrendView({ report, currency, currencies, onCurrency }: ViewProp
       <p className={styles.count}>
         The average of the last three complete months, compared with the three before them. Less than 5% is steady.
       </p>
-      <DataList label="Three-month trend" columns={columns} entries={entries} emptyText={NOTHING} />
+      {phone ? (
+        <PhoneReportList label="Three-month trend" groups={groups} currency={currency} emptyText={NOTHING} />
+      ) : (
+        <DataList label="Three-month trend" columns={columns} entries={entries} emptyText={NOTHING} />
+      )}
       <TotalsAfter headline={headline} />
     </>
   )
