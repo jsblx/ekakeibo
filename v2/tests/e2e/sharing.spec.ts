@@ -34,6 +34,7 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
 
   await signIn(page, origin, 'alex@example.com')
   for (const [name, text] of [
+    ['Home', 'No accounts yet.'],
     ['Budgets', 'No budgets yet.'],
     ['Cash Flow', 'Nothing this month.'],
     ['Transactions', 'No transactions yet.'],

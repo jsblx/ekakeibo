@@ -1,0 +1,207 @@
+/*
+ * The graph stands on the green ground of the figure. Of one height, so that nothing below moves while
+ * it loads or when the line under the bars takes two lines, as on a narrow phone. It stands at the
+ * bottom, next to its name.
+ */
+.graph {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: calc(var(--space-2) + 68px + 3em);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
+.graphState {
+  margin-bottom: auto;
+  padding-top: var(--space-6);
+  text-align: center;
+}
+
+.retry {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field);
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* What the bars are, with where one is among the currencies. */
+.graphName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.graphName > span {
+  margin-top: 0;
+}
+
+/* The other currencies, each with its own figure. */
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  list-style: none;
+  font-family: var(--font-figure);
+  font-size: 23px;
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+}
+
+.also small {
+  color: var(--color-on-field-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+/* Few rows, so more space between the groups than elsewhere, and larger headings. */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-6);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--color-band);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.head h2 {
+  color: var(--color-text);
+  font-family: var(--font-head);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+}
+
+.group ul {
+  list-style: none;
+}
+
+/* Lines stay inside a group, clear of the edges. */
+.group li + li {
+  position: relative;
+}
+
+.group li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--space-4);
+  left: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 50px;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-name);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.name small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.value {
+  font-family: var(--font-figure);
+  font-size: var(--text-amount);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  text-align: right;
+}
+
+.value > small {
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 500;
+  font-stretch: 100%;
+}
+
+.row svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.empty {
+  padding: var(--space-8) 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.empty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.none {
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-name);
+}
+
+/* On a phone, rows and headings reach both edges of the screen. */
+@media (max-width: 768px) {
+  /* The first group starts right under the green area, without the room that follows that. */
+  .groups {
+    margin-top: calc(-1 * var(--space-3));
+  }
+
+  .head,
+  .group ul,
+  .none,
+  .state {
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}

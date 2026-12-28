@@ -1,5 +1,5 @@
 import { addMonths, daysBetween, monthEnd } from './dates.ts'
-import { addAmounts, decimalsOf, scaleAmount, subtract } from './money.ts'
+import { addAmounts, compareToPercent, decimalsOf, scaleAmount, subtract } from './money.ts'
 import type { BudgetFigures, Period } from './types.ts'
 
 /** Which transactions count for a budget on this day: from `from` up to, but without, `to`. */
@@ -31,4 +31,16 @@ export function budgetFigures(
 export function budgetOfMonth({ monthly, yearly }: Record<Period, string>, currency: string): string {
   const decimals = decimalsOf(currency)
   return addAmounts(scaleAmount(monthly, 1, 1, decimals), scaleAmount(yearly, 1, 12, decimals))
+}
+
+/**
+ * Where spending stands against the budget to date, from the exact amounts. It runs low with less
+ * than a quarter left. Nothing spent reaches no limit, also where the budget so far is zero.
+ */
+export function spendingState(used: string, budgetToDate: string): 'over' | 'full' | 'low' | '' {
+  const compareTo = (limit: number) => compareToPercent(used, budgetToDate, limit)
+  if (compareTo(0) <= 0) return ''
+  if (compareTo(100) > 0) return 'over'
+  if (compareTo(100) === 0) return 'full'
+  return compareTo(75) > 0 ? 'low' : ''
 }

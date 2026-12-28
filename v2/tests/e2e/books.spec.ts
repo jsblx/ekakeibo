@@ -37,7 +37,7 @@ test.beforeEach(async ({ page }) => {
   } else {
     await page.context().addCookies(session)
     await page.goto(app.origin)
-    await expect(page.getByRole('heading', { name: 'Budgets' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   }
 })
 test.afterEach(() => expect(problems).toEqual([]))
@@ -87,6 +87,32 @@ test('"Rename" and "Sign out" under "You" stand apart on a wide screen', async (
   const right = (await signOut.boundingBox())!
   expect(right.y).toBe(left.y)
   expect(right.x - (left.x + left.width)).toBeGreaterThanOrEqual(8)
+})
+
+test('home shows what there is in each currency, and leads to the pages behind it', async ({ page, isMobile }) => {
+  await open(page, 'Home')
+  const figure = page.locator('[data-hero] dd')
+  await expect(figure).toContainText(/CAD\s[\d,]+\.\d\d/)
+  await expect(page.locator('[data-hero]')).toContainText('in 2 accounts')
+  await expect(page.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/ so far$/, 'Budgets low or over'])
+  await expectGoodLayout(page)
+  await screenshot(page, 'home')
+
+  // The currency goes with the person to the page behind a row.
+  await page.getByRole('button', { name: 'Currency: CAD. Change' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'PHP' }).click()
+  await expect(figure).toContainText(/PHP\s[\d,]+\.\d\d/)
+  await page.getByRole('link', { name: /^Kept/ }).click()
+  await expect(page).toHaveURL(/\/cash-flow\?currency=PHP$/)
+  await open(page, 'Home')
+  await page.getByRole('button', { name: 'Currency: CAD. Change' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'PHP' }).click()
+  await page.getByRole('link', { name: /in the budgets|Over the budgets/ }).click()
+  await expect(page).toHaveURL(/\/budgets\?currency=PHP$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Budgets' })).toBeVisible()
+  if (isMobile) await expect(page.locator('[data-hero]')).toContainText('PHP')
+  else await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeVisible()
 })
 
 test('each report shows its figures', async ({ page }) => {
@@ -614,6 +640,7 @@ test('a member sees the shared account only, and may set a category and add a no
   // Not by signing out, which would end the session that the other tests use.
   await page.context().clearCookies()
   await signIn(page, app.origin, MEMBER)
+  await open(page, 'Budgets')
   await expect(page.getByText('No budgets yet.')).toBeVisible()
   await open(page, 'Transactions')
   const table = page.getByRole('table', { name: 'Transactions' })

@@ -9,6 +9,7 @@ interface NavItem {
 }
 
 const ITEMS: NavItem[] = [
+  { to: '/', label: 'Home', icon: <path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z" /> },
   {
     to: '/budgets',
     label: 'Budgets',

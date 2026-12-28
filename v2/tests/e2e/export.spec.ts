@@ -35,8 +35,8 @@ async function downloadFrom(page: Page, button: string) {
 test('the books of one currency are downloaded as a spreadsheet file', async ({ page }) => {
   // The way to it, first.
   await page.goto(app.origin)
-  // The start page has to be there, or its redirect could undo the next click.
-  await expect(page.getByRole('heading', { level: 1, name: 'Budgets' })).toBeVisible()
+  // The start page has to be there, or the next click could be lost while it arrives.
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
   const link = page.getByRole('link', { name: 'Export', exact: true })
   const more = page.getByRole('link', { name: 'More', exact: true })
   await expect(link.or(more).filter({ visible: true }).first()).toBeVisible()

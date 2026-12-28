@@ -134,6 +134,65 @@ for (const [name, url, table, title] of [
   })
 }
 
+test('home leads with what there is in the accounts, on a phone and on a desktop', async ({ page }) => {
+  const problems: string[] = []
+  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
+  page.on('pageerror', (error) => problems.push(error.message))
+
+  await page.goto('/')
+  const hero = page.locator('[data-hero]')
+  const figure = hero.locator('dd')
+  await expect(figure).toContainText(/CAD\s[\d,]+\.\d\d/)
+  await expect(hero).toContainText('in 2 accounts')
+  await expect(hero.getByRole('list', { name: 'In other currencies' }).getByRole('listitem')).toHaveCount(2)
+  // The bars of what was kept, named in words.
+  await expect(hero.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
+  await expect(hero.getByText('Month by month')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/ so far$/, 'Budgets low or over'])
+  await expect(page.locator('main')).not.toContainText('$')
+  // Which budgets these are depends on the day. Where there are some, each is a link to Budgets.
+  const budgets = page.getByRole('region', { name: 'Budgets low or over' })
+  await expect(budgets.getByRole('link').first().or(budgets.getByText('None in CAD'))).toBeVisible()
+  for (const link of await budgets.getByRole('link').all()) {
+    await expect(link).toHaveAttribute('href', '/budgets?currency=CAD')
+  }
+  // Nothing here changes anything: that is done on the pages that the rows lead to.
+  await expect(page.getByRole('main').getByRole('button', { name: /add|edit|delete|favourite/i })).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+  await expectTouchTargets(page)
+  await screenshot(page, 'home')
+
+  // A tap on the green area changes nothing: there is one graph, and nothing to slide over.
+  const before = await hero.innerText()
+  await hero.getByRole('img', { name: /^Kept in/ }).click()
+  await hero.getByText('Month by month').click()
+  expect(await hero.innerText()).toBe(before)
+  await expect(hero.getByRole('slider')).toHaveCount(0)
+  await expect(hero.getByRole('button')).toHaveCount(1)
+
+  await hero.getByRole('button', { name: 'Currency: CAD. Change' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'USD' }).click()
+  await expect(figure).toContainText(/USD\s[\d,]+\.\d\d/)
+  await expect(hero).toContainText('in 1 account')
+  await expect(page.getByRole('button', { name: /add transaction/i })).toHaveCount(0)
+
+  // Scrolled, the header names the figure, where the page is high enough to get that far.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const short = page.getByRole('button', { name: /What we have\s*USD/ })
+  await expect(short).toBeVisible()
+  // The same amount as the figure.
+  const shown = /[\d,]+\.\d\d/.exec(await figure.innerText())![0]
+  await expect(short).toContainText(shown)
+  await screenshot(page, 'home-scrolled')
+
+  await page.getByRole('link', { name: /Kept/ }).click()
+  await expect(page).toHaveURL('/cash-flow?currency=USD')
+  await expect(page.getByRole('heading', { level: 1, name: 'Cash Flow' })).toBeVisible()
+  await expect(page.locator('[data-hero] dd').first()).toContainText('USD')
+  expect(problems).toEqual([])
+})
+
 test('a long list keeps only the rows near the screen and loads further pages', async ({ page }) => {
   // Errors such as a ResizeObserver loop reach the window only, not the console.
   await page.addInitScript(() => {

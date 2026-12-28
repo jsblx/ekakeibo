@@ -122,6 +122,16 @@ export function compareToPercent(part: string, whole: string, percent: number): 
   return difference > 0n ? 1 : difference < 0n ? -1 : 0
 }
 
+/**
+ * Compares the share that `part` is of `whole` with that of another pair, without rounding: below
+ * zero if it is smaller. Both wholes have to be above zero.
+ */
+export function compareShares(part: string, whole: string, otherPart: string, otherWhole: string): -1 | 0 | 1 {
+  const [p = 0n, w = 0n, q = 0n, v = 0n] = align([part, whole, otherPart, otherWhole]).units
+  const difference = p * v - q * w
+  return difference > 0n ? 1 : difference < 0n ? -1 : 0
+}
+
 /** One sum for each currency. Amounts in different currencies are never added together. */
 export function totalsByCurrency(values: Money[]): Money[] {
   const sums = new Map<Currency, string>()
