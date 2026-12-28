@@ -25,6 +25,15 @@ interface ServeStatus extends ServeConfig {
 /** Where "tailscale serve" sends the visitors of the private address. */
 export const phoneTarget = (phonePort: number) => `http://127.0.0.1:${phonePort}`
 
+const allConfigs = (serve: ServeStatus | null): ServeConfig[] =>
+  serve ? [serve, ...Object.values(serve.Foreground ?? {})] : []
+
+export function refuseFunnel(serve: ServeStatus | null) {
+  if (allConfigs(serve).some((config) => Object.values(config.AllowFunnel ?? {}).some(Boolean))) {
+    throw new Error('Tailscale Funnel is on, which makes addresses public. Turn it off with "tailscale funnel reset".')
+  }
+}
+
 /**
  * The address of this computer inside the tailnet, for `port`, and whether it is open already: an
  * administrator can open it once for a user who may not. Throws if it cannot be used, if it leads
@@ -36,10 +45,8 @@ export function privateAddress(status: Status, serve: ServeStatus | null, port: 
   if (!status.CertDomains?.length) {
     throw new Error('Turn on HTTPS certificates for the tailnet first (Tailscale admin console, DNS page).')
   }
-  const configs: ServeConfig[] = serve ? [serve, ...Object.values(serve.Foreground ?? {})] : []
-  if (configs.some((config) => Object.values(config.AllowFunnel ?? {}).some(Boolean))) {
-    throw new Error('Tailscale Funnel is on, which makes addresses public. Turn it off with "tailscale funnel reset".')
-  }
+  refuseFunnel(serve)
+  const configs = allConfigs(serve)
   const onPort = configs
     .map((config) => ({
       tcp: config.TCP?.[port],
@@ -78,4 +85,24 @@ export function readPrivateAddress(port: number, phonePort: number) {
     throw new Error('Tailscale did not answer. Is it installed and running?', { cause: error })
   }
   return privateAddress(status, serve, port, phonePort)
+}
+
+/**
+ * For a preview, whose address somebody else opens. Throws if Funnel is on. Returns false if Tailscale
+ * did not answer; local/preview-guard.ts still refuses every request that comes through Funnel.
+ */
+export function checkFunnelIsOff(): boolean {
+  let serve: ServeStatus | null
+  try {
+    const answer = execFileSync(tailscaleCommand(), ['serve', 'status', '--json'], {
+      encoding: 'utf8',
+      timeout: 5_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    serve = JSON.parse(answer) as ServeStatus | null
+  } catch {
+    return false
+  }
+  refuseFunnel(serve)
+  return true
 }

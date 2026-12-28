@@ -1,10 +1,10 @@
 import { serveStatic } from '@hono/node-server/serve-static'
-import { Hono } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import { addApiRoutes } from './api.ts'
 import { DatabaseUnavailable, type Database } from './database.ts'
 import { Refusal } from './request.ts'
-import type { SignInMethod } from './sign-in.ts'
+import type { SignInContext, SignInMethod } from './sign-in.ts'
 
 export interface AppOptions {
   /** Resolves when the database answers, rejects when it does not. */
@@ -17,12 +17,14 @@ export interface AppOptions {
   signInMethod?: SignInMethod
   /** How many proxies of our own are in front of the server. */
   trustedProxies?: number
+  /** Asked before every request, also those for the client and the health check. It needs `database`. */
+  guard?: (context: SignInContext) => MiddlewareHandler
 }
 
 /** PostgreSQL error codes for a change that somebody else's change at the same moment made impossible. */
 const CONFLICTS = new Set(['23503', '23505', '40001', '40P01'])
 
-export function createApp({ checkDatabase, clientDir, database, signInMethod, trustedProxies = 0 }: AppOptions) {
+export function createApp({ checkDatabase, clientDir, database, signInMethod, trustedProxies = 0, guard }: AppOptions) {
   const app = new Hono()
 
   app.onError((error, c) => {
@@ -40,6 +42,11 @@ export function createApp({ checkDatabase, clientDir, database, signInMethod, tr
     await next()
     c.header('Cache-Control', 'no-store')
   })
+
+  if (guard) {
+    if (!database) throw new Error('The guard needs the database.')
+    app.use(guard({ database, trustedProxies }))
+  }
 
   app.get('/api/health', async (c) => {
     try {
