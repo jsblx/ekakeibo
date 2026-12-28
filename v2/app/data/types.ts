@@ -135,6 +135,8 @@ export interface CashFlowLine extends Item {
   ownerName: string | null
   kind: Kind
   money: Money
+  /** How many transactions of the month make up the amount. */
+  count: number
 }
 
 export interface CashFlowTotal {
@@ -150,6 +152,11 @@ export interface CashFlow {
   totals: CashFlowTotal[]
   /** The oldest month with data. */
   firstMonth: string
+}
+
+/** What came in and went out in one month, in one currency. */
+export interface CashFlowMonth extends CashFlowTotal {
+  month: string
 }
 
 /** The lists with lines that can be kept at the top. */
@@ -212,6 +219,8 @@ export interface TransactionFilter {
   accountIds?: string[]
   categoryIds?: string[]
   currency?: Currency
+  /** "YYYY-MM". */
+  month?: string
 }
 
 /** Money in and money out, for one currency. */
@@ -290,6 +299,8 @@ export interface DataSource {
   listBudgetMonths(range: MonthRange): Promise<BudgetMonths[]>
   /** Without `hideZero`, also the categories in which nothing happened that month. */
   getCashFlow(query: LineFilter & { month: string; hideZero?: boolean }): Promise<CashFlow>
+  /** The sums of Cash Flow month by month. Only the months and currencies with transactions, oldest first. */
+  listCashFlowMonths(query: MonthRange & { categoryIds?: string[] }): Promise<CashFlowMonth[]>
   /**
    * Newest first. The parts of a split stand together, and a page never ends between them.
    */

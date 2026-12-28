@@ -1,0 +1,124 @@
+.view {
+  display: flow-root;
+  min-height: 98px;
+}
+
+/* The bars reach the edges of the green area, their words keep the usual distance. */
+.flow {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) calc(-1 * var(--space-4)) 0;
+}
+
+.flow div {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-2);
+  font-weight: 600;
+}
+
+.flow i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  border-radius: 0 3px 3px 0;
+}
+
+.in {
+  background-color: var(--color-graph);
+}
+
+.out {
+  background-color: var(--color-graph-muted);
+}
+
+.bars {
+  position: relative;
+  display: flex;
+  height: 48px;
+  margin-top: var(--space-2);
+}
+
+.bars span {
+  position: relative;
+  flex: 1;
+}
+
+.bars i {
+  position: absolute;
+  left: 50%;
+  width: 14px;
+  margin-left: -7px;
+  background-color: color-mix(in srgb, var(--color-on-field-muted) 68%, var(--color-field));
+  border-radius: 3px 3px 0 0;
+}
+
+.bars i.below {
+  border-radius: 0 0 3px 3px;
+}
+
+.bars .on i {
+  background-color: var(--color-graph);
+}
+
+/* Where nothing was kept. */
+.bars b {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--color-on-field-muted);
+}
+
+.names {
+  display: flex;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+  line-height: 20px;
+}
+
+.names span {
+  flex: 1;
+  text-align: center;
+}
+
+.names .on {
+  color: var(--color-on-field);
+  font-weight: 700;
+}
+
+.compared {
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  margin: 0 calc(-1 * var(--space-2));
+}
+
+.switch button {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.switch button[aria-pressed='true'] {
+  color: var(--color-on-field);
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+
+.switch span {
+  margin-left: auto;
+  padding-right: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-small);
+}

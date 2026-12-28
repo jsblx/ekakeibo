@@ -3,6 +3,7 @@ import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, MEMBER, OWNER } from '../../scripts/made-up-books.ts'
 import {
   expectGoodLayout,
+  hold,
   openAccounts,
   rowAction,
   screenshot,
@@ -204,27 +205,28 @@ test('an account, a category and a budget can be added, and used at once', async
   await expectGoodLayout(page)
 })
 
-test('cash flow can hide what is zero', async ({ page, isMobile }) => {
+test('cash flow leaves out what is zero', async ({ page, isMobile }) => {
   await open(page, 'Cash Flow')
-  // A phone has no arrows: the month is chosen in the title, where the newest comes first.
+  // A phone has no arrows: the month is chosen in the title.
   if (isMobile) {
     await page.getByRole('button', { name: /^Month: / }).click()
-    await page.getByRole('dialog').getByRole('button').nth(1).click()
+    const dialog = page.getByRole('dialog')
+    const months = dialog.locator('button[aria-pressed]')
+    // The month before this one, which in January is in the year before.
+    if ((await months.count()) > 1) await months.nth((await months.count()) - 2).click()
+    else {
+      await dialog.getByRole('button', { name: 'Previous year' }).click()
+      await months.last().click()
+    }
   } else await page.getByRole('button', { name: 'Previous month' }).click()
   await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
+  // There is a category Insurance, in which nothing ever happened.
   await (await searchField(page, 'Search items')).fill('in')
-  await expect(row(page, 'Insurance')).toContainText(/CAD\s0\.00/)
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await page.getByRole('button', { name: 'Filter' }).click()
-  await page.getByRole('checkbox', { name: 'Hide zero' }).check()
-  await page.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByText('Showing: Hide zero')).toBeVisible()
-  await (await searchField(page, 'Search items')).fill('in')
-  await expect(row(page, 'Insurance')).toHaveCount(0)
   await expect(row(page, 'Dining out').first()).toBeVisible()
+  await expect(row(page, 'Insurance')).toHaveCount(0)
 })
 
-test('cash flow shows what came in and what was spent apart, also under one category name', async ({ page }) => {
+test('cash flow shows what came in and what was spent apart, also under one category name', async ({ page, isMobile }) => {
   const dialog = page.getByRole('dialog')
   for (const [item, type, amount] of [
     ['Stall rent', 'Spending', '70'],
@@ -255,12 +257,12 @@ test('cash flow shows what came in and what was spent apart, also under one cate
       .evaluateAll((rows) =>
         rows.map((element) => element.querySelector('[role=cell]')!.textContent.replaceAll('\u00a0', ' ')),
       )
-  await expect.poll(firstCells).toEqual([
-    'Income · Market+PHP 120.00',
-    'Stall sales',
-    'Spending · Market-PHP 70.00',
-    'Stall rent',
-  ])
+  // A phone has the spending by category first, without signs; a table has the income first.
+  await expect.poll(firstCells).toEqual(
+    isMobile
+      ? ['SpendingPHP 70.00', 'MarketPHP 70.00', 'Stall rent', 'IncomePHP 120.00', 'Stall sales']
+      : ['Income · Market+PHP 120.00', 'Stall sales', 'Spending · Market-PHP 70.00', 'Stall rent'],
+  )
 
   // As favourites they share a heading, which still has a sum for each.
   await rowAction(page, row(page, 'Stall sales'), 'Favourite: Stall sales (PHP)', 'Add to favourites')
@@ -276,6 +278,66 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   await expect(row(page, 'Salary').first()).toBeVisible()
   await expectGoodLayout(page)
   await screenshot(page, 'cash-flow-both-kinds', { fullPage: false })
+})
+
+test('cash flow has one figure with two graphs, and leads from a row to its transactions', async ({ page, isMobile }) => {
+  await open(page, 'Cash Flow')
+  const hero = page.locator('[data-hero]')
+  await expect(hero).toContainText(/kept|more out than in/)
+  await screenshot(page, 'cash-flow-in-and-out', { fullPage: false })
+  // A tap on the green area goes to the other graph.
+  await hero.click({ position: { x: 200, y: 30 } })
+  await expect(page.getByRole('button', { name: 'Month by month' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(hero.getByRole('img', { name: /^Kept in each month of / })).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'cash-flow-month-by-month', { fullPage: false })
+
+  await page.getByRole('button', { name: /^Month: / }).click()
+  await expectGoodLayout(page)
+  await screenshot(page, 'cash-flow-months', { fullPage: false })
+  await page.keyboard.press('Escape')
+
+  if (!isMobile) return
+  // Whole rows on the first screen, headings not counted. The proposal's goal is eight, without
+  // favourites; here two of them have a heading of their own, which leaves room for seven.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'In and out' }).click()
+  const barTop = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!.y
+  await expect
+    .poll(async () => {
+      const boxes = await page
+        .locator('[data-index]:has(button)')
+        // The heading of the favourites has a button too.
+        .filter({ hasNotText: 'Favourites' })
+        .evaluateAll((rows) => rows.map((element) => element.getBoundingClientRect().bottom))
+      return boxes.filter((bottom) => bottom <= barTop).length
+    })
+    .toBeGreaterThanOrEqual(7)
+  await screenshot(page, 'cash-flow-phone', { fullPage: false })
+
+  const category = page.locator('[data-index] button[aria-expanded]').filter({ hasText: 'Food' })
+  await category.click()
+  await expect(category).toHaveAttribute('aria-expanded', 'true')
+  const item = row(page, 'Dining out').first()
+  await item.click()
+  await expect(item).toContainText('Share of spending')
+  // The rows below make room for what has opened.
+  await expect
+    .poll(() =>
+      page.locator('[data-index]').evaluateAll((rows) => {
+        const boxes = rows.map((element) => element.getBoundingClientRect())
+        return boxes.filter((box, i) => i > 0 && box.top < boxes[i - 1]!.bottom - 1).length
+      }),
+    )
+    .toBe(0)
+  await screenshot(page, 'cash-flow-open', { fullPage: false })
+  const count = Number((await item.locator('dd').last().innerText()).trim())
+  await hold(item)
+  await page.getByRole('dialog').getByRole('button', { name: 'See transactions' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  await expect(page.getByText(/^Showing: .*Dining out, [A-Z]{3}, /)).toBeVisible()
+  await expect(page.locator('main')).toContainText(`${count} transaction`)
+  await expectGoodLayout(page)
 })
 
 test('favourites come first and can be put in order', async ({ page, isMobile }) => {

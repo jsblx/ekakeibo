@@ -203,16 +203,25 @@ test('cash flow moves between months, not past this one', async ({ page, isMobil
   await expect(page.getByRole('row').nth(1)).toBeVisible()
   const current = await month.innerText()
   if (isMobile) {
-    // No arrows: the month is in the title, and the list of months starts with this one.
+    // No arrows: the month is in the title, and in its list this one is marked.
     await expect(next).toBeHidden()
     const choice = page.getByRole('button', { name: /^Month: / })
-    const months = page.getByRole('dialog').getByRole('button')
+    const dialog = page.getByRole('dialog')
+    const months = dialog.locator('button[aria-pressed]')
     await choice.click()
-    await expect(months.first()).toHaveText(current)
-    await months.nth(1).click()
+    await expect(months.last()).toHaveAttribute('aria-pressed', 'true')
+    await expect(months.last()).toContainText(current.slice(0, 3))
+    // The month before this one, which in January is in the year before.
+    if ((await months.count()) > 1) await months.nth((await months.count()) - 2).click()
+    else {
+      await dialog.getByRole('button', { name: 'Previous year' }).click()
+      await months.last().click()
+    }
     await expect(month).not.toHaveText(current)
     await choice.click()
-    await months.first().click()
+    const nextYear = dialog.getByRole('button', { name: 'Next year' })
+    if (await nextYear.isEnabled()) await nextYear.click()
+    await months.last().click()
   } else {
     await expect(next).toBeDisabled()
     await page.getByRole('button', { name: 'Previous month' }).click()

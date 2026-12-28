@@ -2,7 +2,7 @@ import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
 import { isDate, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
 import { addAmounts, CURRENCIES, decimalsOf, fromMinorUnits, isAmount, negate, signOf, totalsByCurrency } from '../money.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
-import type { BudgetLine, BudgetMonth, CashFlowLine, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
+import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES } from './records.ts'
 
 export const PAGE_SIZE = 100
@@ -151,24 +151,48 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
 
     getCashFlow({ month, search, categoryIds, hideZero }) {
       const sums = sumsFor(month)
+      const counts = new Map<string, number>()
+      for (const { date, item, money } of transactions) {
+        const key = `${money.currency}:${item}`
+        if (date.startsWith(month)) counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
       const lines = RULES.flatMap(({ accountId, item, category, kind }): CashFlowLine[] => {
         const currency = currencyOf.get(accountId)!
         const amount = sums.get(`${currency}:${item}`) ?? '0.00'
         if (!matches(item, search) || !chosen(categoryIds, item) || (hideZero && signOf(amount) === 0)) return []
         const id = `${currency}:${category}:${item}`
-        return [{ id, categoryId: item, item, category, ownerName: null, kind, money: { amount, currency } }]
+        const count = counts.get(`${currency}:${item}`) ?? 0
+        return [{ id, categoryId: item, item, category, ownerName: null, kind, money: { amount, currency }, count }]
       }).sort((a, b) => byKind(a, b) || byCategory(a, b))
       const firstMonth = (transactions.at(-1)?.date ?? today).slice(0, 7)
       return Promise.resolve({ lines, totals: cashFlowTotals(lines), firstMonth })
     },
 
-    listTransactions({ search, accountIds, categoryIds, currency, cursor }) {
+    listCashFlowMonths({ from, until, categoryIds }) {
+      const months = monthsFrom(from, monthsBetween(from, until) + 1).flatMap((month): CashFlowMonth[] => {
+        const sums = sumsFor(month)
+        // As the lines of Cash Flow: what there is a rule for, in its currency.
+        const lines = RULES.flatMap(({ accountId, item, category, kind }): CashFlowLine[] => {
+          const currency = currencyOf.get(accountId)!
+          const amount = sums.get(`${currency}:${item}`)
+          if (amount === undefined || !chosen(categoryIds, item)) return []
+          const id = `${currency}:${category}:${item}`
+          const money = { amount, currency }
+          return [{ id, categoryId: item, item, category, ownerName: null, kind, money, count: 0 }]
+        })
+        return cashFlowTotals(lines).map((total) => ({ month, ...total }))
+      })
+      return Promise.resolve(months)
+    },
+
+    listTransactions({ search, accountIds, categoryIds, currency, month, cursor }) {
       const found = transactions.filter(
         (t) =>
           matches(t.description, search) &&
           (!accountIds?.length || accountIds.includes(t.accountId)) &&
           chosen(categoryIds, t.categoryId) &&
-          (!currency || t.money.currency === currency),
+          (!currency || t.money.currency === currency) &&
+          (!month || t.date.startsWith(month)),
       )
       const totals = totalsByCurrency(found.map((t) => t.money))
       const flows = totals.map((total) => {

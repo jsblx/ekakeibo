@@ -13,6 +13,7 @@ import type {
   BudgetMonths,
   CashFlow,
   CashFlowLine,
+  CashFlowMonth,
   Favourite,
   FavouriteList,
   Flow,
@@ -253,6 +254,42 @@ async function readAccountSummary(
   }
 }
 
+/**
+ * What the lines of Cash Flow add up to, for each month from `from` to `until`: the same accounts,
+ * the same transactions and the same split into income and spending.
+ */
+async function readCashFlowMonths(
+  query: Query,
+  personId: string,
+  from: string,
+  until: string,
+  categories: { ids: string[]; none: boolean },
+): Promise<CashFlowMonth[]> {
+  const { rows } = await query<{ month: string; currency: string; kind: 'income' | 'spending'; amount: string }>(
+    `with visible as materialized (
+       select a.id, a.currency from ekakeibo.accounts a where a.id in (${VISIBLE_ACCOUNTS})
+     )
+     select to_char(t.date, 'YYYY-MM') as month, v.currency,
+       coalesce(c.kind, case when t.category_id is null and t.amount < 0 then 'spending' else 'income' end) as kind,
+       sum(t.amount)::text as amount
+     from ekakeibo.transactions t join visible v on v.id = t.account_id
+     left join ekakeibo.categories c on c.id = t.category_id
+     where t.date >= $2::date and t.date < $3::date + interval '1 month' and t.transfer_id is null
+       and ((cardinality($4::uuid[]) = 0 and not $5::boolean)
+         or t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))
+     group by 1, 2, 3
+     order by 1, 2`,
+    [personId, `${from}-01`, `${until}-01`, categories.ids, categories.none],
+  )
+  const months = new Map<string, CashFlowMonth>()
+  for (const { month, currency, kind, amount } of rows) {
+    const key = `${month} ${currency}`
+    const sum = months.get(key) ?? { month, currency, income: '0.00', spending: '0.00', net: '0.00' }
+    months.set(key, { ...sum, [kind]: addAmounts(sum[kind], amount), net: addAmounts(sum.net, amount) })
+  }
+  return [...months.values()]
+}
+
 export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
   // --- Categories ---
 
@@ -345,6 +382,8 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     const categories = readCategoryFilter(c)
     const asked = c.req.query('currency')
     const currency = asked === undefined ? null : requireCurrency(asked)
+    const inMonth = c.req.query('month')
+    const month = inMonth === undefined ? null : `${requireMonth(inMonth)}-01`
     const cursor = readCursor(c)
     const page = await asPerson(c, async ({ personId, query }): Promise<TransactionPage> => {
       const matching = `
@@ -357,8 +396,9 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
           and ((cardinality($4::uuid[]) = 0 and not $5::boolean)
             or (t.transfer_id is null
               and (t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))))
-          and ($6::text is null or a.currency = $6::text)`
-      const filter = [personId, search, accounts, categories.ids, categories.none, currency]
+          and ($6::text is null or a.currency = $6::text)
+          and ($7::date is null or (t.date >= $7::date and t.date < $7::date + interval '1 month'))`
+      const filter = [personId, search, accounts, categories.ids, categories.none, currency, month]
       const { rows: sums } = await query<
         Omit<Flow, 'moved'> & { count: number; payments: number; net: string; moved: string | null }
       >(
@@ -393,7 +433,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
         // a split stand where the first of them was saved, so that nothing of that day comes between.
         `with page as materialized (
            select t.*, a.name as account_name, a.currency, ${placeOf('t')} as place ${matching}
-             and ($7::date is null or (t.date, ${placeOf('t')}) < ($7::date, $8::bigint))
+             and ($8::date is null or (t.date, ${placeOf('t')}) < ($8::date, $9::bigint))
            -- So many more than a page that the split at its end is read whole.
            order by t.date desc, place desc, t.seq desc limit ${PAGE_SIZE + MOST_PARTS}
          ), balances as (
@@ -661,6 +701,16 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
 
   // --- Cash flow ---
 
+  app.get('/api/cash-flow/months', async (c) => {
+    const from = requireMonth(c.req.query('from'))
+    const until = requireMonth(c.req.query('until'))
+    const span = monthsBetween(from, until)
+    if (span < 0 || span >= MOST_MONTHS) throw new Refusal(400, 'invalid_month')
+    const categories = readCategoryFilter(c)
+    const months = await asPerson(c, ({ personId, query }) => readCashFlowMonths(query, personId, from, until, categories))
+    return c.json(months)
+  })
+
   app.get('/api/cash-flow', async (c) => {
     const month = requireMonth(c.req.query('month'))
     const search = readSearch(c)
@@ -672,7 +722,9 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            select a.id, a.currency from ekakeibo.accounts a where a.id in (${VISIBLE_ACCOUNTS})
          ), moved as (
            -- Without a category, the sign has to say whether it is income or spending.
-           select t.category_id, t.category_id is null and t.amount < 0 as is_out, v.currency, sum(t.amount) as amount
+           select t.category_id, t.category_id is null and t.amount < 0 as is_out, v.currency, sum(t.amount) as amount,
+             -- The parts of a split are one payment, as in the list of transactions.
+             count(distinct coalesce(t.split_id, t.id))::int as count
            from ekakeibo.transactions t join visible v on v.id = t.account_id
            where t.date >= $2::date and t.date < $3::date and t.transfer_id is null
            group by 1, 2, 3
@@ -696,7 +748,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
          ), lines as (
            select * from moved where not $4 or amount <> 0
            union all
-           select i.category_id, false, i.currency, 0 from idle i
+           select i.category_id, false, i.currency, 0, 0 from idle i
            where not exists (select from moved m where m.category_id = i.category_id and m.currency = i.currency)
          )
          select coalesce(l.category_id::text, case when l.is_out then 'none-out' else 'none-in' end)
@@ -705,7 +757,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            coalesce(c.category, 'Uncategorized') as category,
            coalesce(c.kind, case when l.is_out then 'spending' else 'income' end) as kind,
            case when c.owner_id <> $1 then p.display_name end as "ownerName",
-           l.currency, l.amount::text
+           l.currency, l.amount::text, l.count
          from lines l
          left join ekakeibo.categories c on c.id = l.category_id
          left join ekakeibo.people p on p.id = c.owner_id

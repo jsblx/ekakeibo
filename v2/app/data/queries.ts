@@ -50,6 +50,11 @@ export function useCashFlow(filter: LineFilter & { month: string; hideZero: bool
   return useQuery({ ...read, queryKey: ['data', 'cash-flow', filter], queryFn: () => source.getCashFlow(filter) })
 }
 
+export function useCashFlowMonths(query: MonthRange & { categoryIds?: string[] }) {
+  const source = useSource()
+  return useQuery({ ...read, queryKey: ['data', 'cash-flow-months', query], queryFn: () => source.listCashFlowMonths(query) })
+}
+
 export function useFavourites(list: FavouriteList) {
   const source = useSource()
   return useQuery({ ...read, queryKey: ['data', 'favourites', list], queryFn: () => source.listFavourites(list) })

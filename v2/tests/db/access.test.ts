@@ -207,6 +207,7 @@ describe.each([
     ['PATCH', `budgets/${budget}`, { amount: '1', period: 'monthly' }],
     ['DELETE', `budgets/${budget}`],
     ['GET', 'cash-flow?month=2030-06'],
+    ['GET', 'cash-flow/months?from=2030-06&until=2030-06'],
     ['GET', 'notes'],
     ['POST', 'notes', note(sharedAccount)],
     ['DELETE', `notes/${sharedNote}`],
@@ -288,6 +289,8 @@ describe.each([
       'budgets/months?from=2020-01&until=2020-12',
       'budgets/months?from=2030-06&until=2030-07',
       'cash-flow?month=2030-06',
+      'cash-flow/months?from=2030-01&until=2030-12',
+      'transactions?month=2030-06',
       'notes',
       `notes?account=${sharedAccount}&account=${privateAccount}`,
       'loose-entries',
@@ -340,6 +343,9 @@ describe.each([
 
     const flow = await shared.get<CashFlow>('cash-flow?month=2030-06')
     expect(flow.lines.map((line) => line.money)).toEqual([{ amount: '-12.50', currency: 'CAD' }])
+    expect(await shared.get('cash-flow/months?from=2030-01&until=2030-12')).toEqual([
+      { month: '2030-06', currency: 'CAD', income: '0.00', spending: '-12.50', net: '-12.50' },
+    ])
     expect((await shared.get<RatiosReport>(`reports/ratios?currency=CAD&today=${TODAY}`)).spending.amount).toBe('12.50')
     expect((await shared.get<RatiosReport>(`reports/ratios?currency=PHP&today=${TODAY}`)).lines).toEqual([])
 

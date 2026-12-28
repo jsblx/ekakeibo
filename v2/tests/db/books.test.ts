@@ -3,7 +3,7 @@ import type { CategoryDetails } from '../../app/data/books-types.ts'
 import type { Project, ProjectEntryPage } from '../../app/data/project-types.ts'
 import type { Reports } from '../../app/data/report-types.ts'
 import type { AccountDetails } from '../../app/data/sharing-types.ts'
-import type { BudgetList, CashFlow, Favourite, Note, Page, Transaction, TransactionPage } from '../../app/data/types.ts'
+import type { BudgetList, CashFlow, CashFlowMonth, Favourite, Note, Page, Transaction, TransactionPage } from '../../app/data/types.ts'
 import { addMadeUpBooks, HasRecords, OWNER } from '../../scripts/made-up-books.ts'
 import { createTestApp, randomAddress, Visitor, type TestApp } from './test-app.ts'
 
@@ -200,6 +200,62 @@ describe('one person', () => {
       ['income', 'Living', 'Refund', '6.00'],
       ['spending', 'Living', 'Food', '-20.00'],
     ])
+  })
+
+  test('cash flow month by month adds up as each month does, and a line counts its transactions', async () => {
+    await add('2030-02-10', '-5.00', { account: php })
+    await add('2030-03-10', '-20.00')
+    await add('2030-03-31', '-1.50')
+    await add('2030-03-05', '-3.00', { category: null })
+    await add('2030-03-05', '4.00', { category: null })
+    await add('2030-03-12', '1000.00', { category: salary })
+    await add('2030-05-01', '-999.00')
+    const months = (query: string) => me.get<CashFlowMonth[]>(`cash-flow/months?${query}`)
+
+    // Only the months asked for, and of those only the ones with transactions.
+    expect(await months('from=2030-01&until=2030-04')).toEqual([
+      { month: '2030-02', currency: 'PHP', income: '0.00', spending: '-5.00', net: '-5.00' },
+      { month: '2030-03', currency: 'CAD', income: '1004.00', spending: '-24.50', net: '979.50' },
+    ])
+    const flow = await me.get<CashFlow>('cash-flow?month=2030-03&hideZero=true')
+    expect(flow.totals).toEqual([{ currency: 'CAD', income: '1004.00', spending: '-24.50', net: '979.50' }])
+    expect(flow.lines.map(({ item, money, count }) => [item, money.amount, count])).toEqual([
+      ['Salary', '1000.00', 1],
+      ['No category', '4.00', 1],
+      ['Food', '-21.50', 2],
+      ['No category', '-3.00', 1],
+    ])
+    expect(await months(`from=2030-03&until=2030-03&category=${food}`)).toEqual([
+      { month: '2030-03', currency: 'CAD', income: '0.00', spending: '-21.50', net: '-21.50' },
+    ])
+    expect(await months('from=2030-03&until=2030-03&category=none')).toEqual([
+      { month: '2030-03', currency: 'CAD', income: '4.00', spending: '-3.00', net: '1.00' },
+    ])
+
+    // The transactions behind a line.
+    const behind = await list(`?month=2030-03&currency=CAD&category=${food}`)
+    expect(behind.items.map((item) => item.date)).toEqual(['2030-03-31', '2030-03-10'])
+    expect(behind.total).toBe(2)
+    expect((await list('?month=2030-02')).items.map((item) => item.money.amount)).toEqual(['-5.00'])
+    expect((await list('?month=2030-04')).total).toBe(0)
+
+    for (const query of ['cash-flow/months?from=2030-03&until=2030-02', 'cash-flow/months?from=2000-01&until=2030-01', 'cash-flow/months?from=x&until=2030-01', 'transactions?month=2030-13']) {
+      expect((await me.request('GET', query)).status, query).toBe(400)
+    }
+  })
+
+  test('the parts of a split under one category count as one transaction of the line, as in the list', async () => {
+    const whole = await add('2030-03-10', '-20.00')
+    const parts = [
+      { id: whole, amount: '-15.00', categoryId: food },
+      { amount: '-5.00', categoryId: food },
+    ]
+    expect((await me.request('PUT', `transactions/${whole}/split`, { parts })).status).toBe(204)
+    await add('2030-03-11', '-1.00')
+    const { lines } = await me.get<CashFlow>('cash-flow?month=2030-03&hideZero=true')
+    expect(lines.map(({ money, count }) => [money.amount, count])).toEqual([['-21.00', 2]])
+    const behind = await me.get<TransactionPage>(`transactions?month=2030-03&currency=CAD&category=${food}`)
+    expect([behind.payments, behind.total]).toEqual([2, 3])
   })
 
   test('categories have a code of their own, and leave their transactions behind', async () => {

@@ -124,6 +124,30 @@ describe('budgets and cash flow', () => {
   })
 })
 
+describe('cash flow month by month', () => {
+  test('has for each month the sums that Cash Flow has for it, under the same filter', async () => {
+    const data = source()
+    for (const categoryIds of [undefined, ['Groceries']]) {
+      const months = await data.listCashFlowMonths({ from: '2030-01', until: '2030-12', categoryIds })
+      // Nothing for the months that are still to come.
+      expect([...new Set(months.map(({ month }) => month))]).toEqual(['2030-01', '2030-02', '2030-03', '2030-04', '2030-05', '2030-06'])
+      const { totals } = await data.getCashFlow({ month: '2030-05', categoryIds, hideZero: true })
+      expect(months.filter(({ month }) => month === '2030-05')).toEqual(totals.map((total) => ({ month: '2030-05', ...total })))
+    }
+  })
+
+  test('each line counts its transactions, which the month filter finds', async () => {
+    const data = source()
+    const { lines } = await data.getCashFlow({ month: '2030-05', hideZero: true })
+    for (const line of lines) {
+      const found = await allTransactions(data, { categoryIds: [line.categoryId!], currency: line.money.currency, month: '2030-05' })
+      expect(found).toHaveLength(line.count)
+      expect(addAmounts(...found.map((t) => t.money.amount))).toBe(line.money.amount)
+      expect(found.every((t) => t.date.startsWith('2030-05'))).toBe(true)
+    }
+  })
+})
+
 describe('notes', () => {
   const note: NewNote = {
     date: TODAY,

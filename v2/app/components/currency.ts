@@ -20,8 +20,10 @@ export interface CurrencyChoice {
  * The one currency that a page shows at a time, out of those it has something in. Until one is
  * chosen, and while the chosen one has nothing to show, it is the first of them: a search or a filter
  * never says "nothing" while there are matches in another currency. For that, `available` has to be
- * what is left after every filter of the page. As the currency can change by itself, the page has to
- * name it at all times: in its figure, and in the header while something is searched for.
+ * what is left after every filter of the page. Cash Flow, which goes from month to month, adds the
+ * currencies of all accounts while nothing is searched for, so that the chosen one stays. As the
+ * currency can change by itself, the page has to name it at all times: in its figure, and in the
+ * header while something is searched for.
  */
 export function useCurrencyChoice(available: Currency[]) {
   const [chosen, setCurrency] = useState<Currency | null>(null)

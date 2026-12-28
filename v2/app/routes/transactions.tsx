@@ -13,13 +13,16 @@ import listStyles from '../components/PagedList.module.css'
 import { ChoiceList, Chips } from '../components/Sheet.tsx'
 import { Suggested } from '../components/Suggested.tsx'
 import { lineClass, lineColumns, lineDetails, toLines, type Line } from '../components/transactionLines.tsx'
-import { formatDayHeading, today } from '../data/dates.ts'
-import { formatMoney, type Money as Value } from '../data/money.ts'
+import { formatDayHeading, formatMonth, today } from '../data/dates.ts'
+import { CURRENCIES, formatMoney, type Money as Value } from '../data/money.ts'
 import { useAccountSummary, useAccounts, useSavesBooks, useTransactions } from '../data/queries.ts'
 import { MOST_SUGGESTED_PAIRS } from '../data/transfer-types.ts'
 import { useTransferSuggestions } from '../data/transfers.ts'
 import type { Transaction } from '../data/types.ts'
 import styles from './transactions.module.css'
+
+/** The month in the address, if it is one. */
+const monthAsked = (text: string | null) => (text && /^\d{4}-(0[1-9]|1[0-2])$/.test(text) ? text : undefined)
 
 const NOUN: [string, string] = ['transaction', 'transactions']
 
@@ -53,27 +56,25 @@ function Pairs({ count }: { count: number }) {
 
 export default function Transactions() {
   const { text, setText, search } = useSearch()
-  // Empty is all accounts, and below all currencies.
+  // Empty is all accounts.
   const [accountId, setAccountId] = useState('')
-  const [currency, setCurrency] = useState('')
-  // Another page can lead here with the categories to show, like "See transactions" in Categories.
-  const [params, setParams] = useSearchParams()
-  const [categoryIds, setChosenCategoryIds] = useState(() => params.getAll('category'))
-  function setCategoryIds(ids: string[]) {
-    setChosenCategoryIds(ids)
-    // The address said what to show on arriving. It must not bring that back after another choice.
-    if (params.has('category')) setParams({}, { replace: true, preventScrollReset: true })
-  }
+  // Another page can lead here with what to show: the categories, like "See transactions" in Categories,
+  // and also a currency and a month, for the payments behind a figure of Cash Flow.
+  const [asked, setAsked] = useSearchParams()
+  const [categoryIds, setChosenCategoryIds] = useState(() => asked.getAll('category'))
+  const currency = CURRENCIES.find((known) => known === asked.get('currency'))
+  const month = monthAsked(asked.get('month'))
   const [view, setView] = useState<AccountView>('flow')
   const [open, setOpen] = useState<{ transaction?: Transaction; start: TransactionStart } | null>(null)
   const savesBooks = useSavesBooks()
   const { data: accounts = [] } = useAccounts()
   const categories = useCategoryChoices({ withNone: true })
   const accountIds = useMemo(() => (accountId ? [accountId] : []), [accountId])
-  const query = useTransactions({ search, accountIds, categoryIds, currency: currency || undefined })
+  const query = useTransactions({ search, accountIds, categoryIds, currency, month })
   const { onEndReached, failed } = useNextPage(query)
-  const month = today().slice(0, 7)
-  const summary = useAccountSummary({ accountId: accountId || undefined, month })
+  // The header is of now, also while the list is of another month.
+  const thisMonth = today().slice(0, 7)
+  const summary = useAccountSummary({ accountId: accountId || undefined, month: thisMonth })
   // Not the figures of the account that was shown before.
   const current = summary.isPlaceholderData ? undefined : summary.data
   const pairs = useTransferSuggestions({ enabled: savesBooks }).data
@@ -86,7 +87,7 @@ export default function Transactions() {
   const suggested = useMemo(() => new Set(pairs?.flatMap((pair) => [pair.out.id, pair.in.id])), [pairs])
   const openWith = useCallback(
     (transaction: Transaction, start: TransactionStart) => setOpen({ transaction, start }),
-    [],
+    [setOpen],
   )
   const options = useMemo(
     () => ({ once, suggested, onOpen: savesBooks ? openWith : undefined }),
@@ -95,7 +96,7 @@ export default function Transactions() {
   const columns = useMemo(() => lineColumns(options), [options])
 
   // A day can reach over two pages. Its sum is of everything, so it is left out while only part is shown.
-  const filtered = Boolean(search || categoryIds.length || currency)
+  const filtered = Boolean(search || categoryIds.length || currency || month)
   const entries = useMemo(() => {
     const now = today()
     const headingOf = (date: string) => formatDayHeading(date, now)
@@ -111,9 +112,21 @@ export default function Transactions() {
     })
   }, [items, query.data, filtered, once])
 
+  function changeAddress(name: 'category' | 'currency', value?: string) {
+    if ((asked.get(name) ?? undefined) === value) return
+    const next = new URLSearchParams(asked)
+    if (value) next.set(name, value)
+    else next.delete(name)
+    setAsked(next, { replace: true, preventScrollReset: true })
+  }
+  function setCategoryIds(ids: string[]) {
+    setChosenCategoryIds(ids)
+    // The address said what to show on arriving. It must not bring that back after another choice.
+    changeAddress('category')
+  }
   function chooseAccount(id: string) {
     setAccountId(id)
-    setCurrency('')
+    changeAddress('currency')
   }
 
   const balances = new Map(summary.data?.balances.map((one) => [one.accountId, one.balance]))
@@ -158,10 +171,15 @@ export default function Transactions() {
           currency: account ? { currency: account.currency, currencies: [account.currency] } : undefined,
         }}
         filter={{
-          active: [...categories.filter(({ id }) => categoryIds.includes(id)).map(({ label }) => label), ...(currency ? [currency] : [])],
+          active: [
+            ...categories.filter(({ id }) => categoryIds.includes(id)).map(({ label }) => label),
+            ...(currency ? [currency] : []),
+            ...(month ? [formatMonth(month)] : []),
+          ],
           onClear: () => {
-            setCategoryIds([])
-            setCurrency('')
+            // All at once: one change of the address would undo the other.
+            setChosenCategoryIds([])
+            setAsked({}, { replace: true, preventScrollReset: true })
           },
           children: (
             <>
@@ -173,7 +191,7 @@ export default function Transactions() {
                   allLabel="All currencies"
                   options={currencies.map((one) => ({ id: one, label: one }))}
                   selected={currency ? [currency] : []}
-                  onChange={(chosen) => setCurrency(chosen.at(-1) ?? '')}
+                  onChange={(chosen) => changeAddress('currency', chosen.at(-1))}
                 />
               )}
             </>
@@ -184,7 +202,7 @@ export default function Transactions() {
         {!text && accounts.length > 0 && !summary.isError && (
           <AccountHeader
             summary={current}
-            month={month}
+            month={thisMonth}
             accounts={accounts}
             accountId={accountId}
             onAccount={chooseAccount}

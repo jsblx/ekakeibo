@@ -6,6 +6,18 @@
   opacity: 0.6;
 }
 
+/* The whole green area takes a tap. Its words are not to be marked by it. */
+.figure {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The names of the graphs are at its lower edge, as high as anything that is tapped. */
+.figure > [data-hero] {
+  padding-bottom: 0;
+}
+
 /* Only with room for them beside the title. */
 .arrows {
   display: none;
@@ -15,8 +27,4 @@
   .arrows {
     display: flex;
   }
-}
-
-.tick {
-  padding: 0 var(--space-4);
 }

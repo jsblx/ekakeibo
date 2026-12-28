@@ -217,3 +217,37 @@ test('a category filter says how many it finds and what they add up to, without 
   fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
   await waitFor(() => expect(sum()).toEqual(['3 transactions']))
 })
+
+test('a month and a currency in the address are filters too, and go with the others', async () => {
+  // As "See transactions" in Cash Flow leads here.
+  show('/?category=food&currency=CAD&month=2030-05')
+  await list()
+  expect(asked).toMatchObject({ categoryIds: ['food'], currency: 'CAD', month: '2030-05' })
+  expect(screen.getByText('Showing: Living: Food, CAD, May 2030')).toBeTruthy()
+  // The header stays that of now.
+  expect(await screen.findByText('In Jun')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+  await waitFor(() => expect(asked).toMatchObject({ categoryIds: [], currency: undefined, month: undefined }))
+  expect(screen.queryByText(/^Showing: /)).toBeNull()
+})
+
+test('a month or currency in the address that is none is left out', async () => {
+  show('/?currency=XXX&month=2030-13')
+  await list()
+  expect(asked).toMatchObject({ currency: undefined, month: undefined })
+})
+
+test('the currency chosen in the filter reaches the list, keeps the month, and goes with another account', async () => {
+  show('/?month=2030-05')
+  await list()
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
+  await waitFor(() => expect(asked).toMatchObject({ currency: 'PHP', month: '2030-05' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'CAD' }))
+  await waitFor(() => expect(asked).toMatchObject({ currency: 'CAD', month: '2030-05' }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Island/ }))
+  await waitFor(() => expect(asked).toMatchObject({ accountIds: ['island'], currency: undefined, month: '2030-05' }))
+})
