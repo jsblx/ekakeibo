@@ -1,6 +1,7 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import styles from './DataList.module.css'
+import { Icon } from './Icon.tsx'
 import { Sheet, SheetButton } from './Sheet.tsx'
 import { useHold } from './useHold.ts'
 
@@ -27,7 +28,13 @@ export interface Column<T> {
 
 export type Entry<T> =
   | { type: 'group'; key: string; label: string; summary?: ReactNode }
-  | { type: 'row'; key: string; item: T }
+  /**
+   * A row that stands for several and shows them on a tap: the rows under it are only in the list
+   * while it is open. `share` is how many percent of all it is, shown as a line. For stacked rows.
+   */
+  | { type: 'fold'; key: string; label: string; value: ReactNode; share: number; open: boolean; onToggle: () => void }
+  /** `indent` sets a row under the fold that it belongs to. */
+  | { type: 'row'; key: string; item: T; indent?: boolean }
 
 /** Puts a heading before each run of items with the same label. The items must be sorted for it. */
 export function toEntries<T extends { id: string }>(
@@ -93,6 +100,8 @@ interface Props<T> {
   label: string
   columns: Column<T>[]
   entries: Entry<T>[]
+  /** Where stacked rows are arranged another way than the table, as on a phone. */
+  stackedEntries?: Entry<T>[]
   emptyText: string
   /** Given while there is another page to load. */
   onEndReached?: () => void
@@ -113,7 +122,7 @@ interface Props<T> {
  * from edge to edge where it is not, as on a phone.
  */
 export function DataList<T>(props: Props<T>) {
-  const { label, columns, entries, emptyText, onEndReached, rowOf, classOf, openFirst = false } = props
+  const { label, columns, emptyText, onEndReached, rowOf, classOf, openFirst = false, ...given } = props
   const body = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
   const [stacked, setStacked] = useState(true)
@@ -124,6 +133,7 @@ export function DataList<T>(props: Props<T>) {
   const [hint, setHint] = useState('')
   const hold = useHold()
   const id = useId()
+  const entries = (stacked && given.stackedEntries) || given.entries
   const empty = entries.length === 0
   const first = openFirst ? entries.find((entry) => entry.type === 'row')?.key : undefined
   // Also the first again once the row that was open is gone.
@@ -249,11 +259,14 @@ export function DataList<T>(props: Props<T>) {
           const className =
             entry.type === 'group'
               ? `${styles.group} ${index ? styles.spaced : ''}`
-              : [
+              : entry.type === 'fold'
+                ? `${styles.fold} ${entries[index + 1]?.type === 'group' ? styles.beforeGroup : ''}`
+                : [
                   styles.row,
                   details && styles.tappable,
                   isOpen && styles.open,
-                  entry.type === 'row' && classOf?.(entry.item),
+                  classOf?.(entry.item),
+                  entry.indent && styles.indented,
                   entries[index + 1]?.type === 'group' && styles.beforeGroup,
                 ]
                   .filter(Boolean)
@@ -273,6 +286,15 @@ export function DataList<T>(props: Props<T>) {
                 <div className={styles.groupCell} role="cell" aria-colspan={columns.length}>
                   <span className={styles.groupLabel}>{entry.label}</span>
                   {entry.summary}
+                </div>
+              ) : entry.type === 'fold' ? (
+                <div role="cell" aria-colspan={columns.length}>
+                  <button type="button" className={styles.foldButton} aria-expanded={entry.open} onClick={entry.onToggle}>
+                    <span className={styles.share} style={{ width: `${entry.share}%` }} aria-hidden="true" />
+                    <span className={styles.foldName}>{entry.label}</span>
+                    <span className={styles.foldValue}>{entry.value}</span>
+                    <Icon name="next" />
+                  </button>
                 </div>
               ) : (
                 columns.map((column) => (

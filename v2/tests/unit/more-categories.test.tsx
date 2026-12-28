@@ -193,3 +193,19 @@ test('a filter cleared in Transactions does not come back with the address', asy
   expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
   await vi.waitFor(() => expect(router.state.location.search).toBe(''))
 })
+
+test('Transactions keeps the month and currency asked for when another category is chosen, until cleared', async () => {
+  const [first, second] = await createSampleSource().listCategories()
+  const labelOf = (one: typeof first) => `${one!.category}: ${one!.item}`
+  const router = show(<Transactions />, `/?category=${first!.id}&currency=CAD&month=2030-06`)
+  await screen.findByText(`Showing: ${labelOf(first)}, CAD, June 2030`)
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  const sheet = screen.getByRole('dialog', { name: 'Filter' })
+  fireEvent.click(within(sheet).getByRole('button', { name: labelOf(second) }))
+  await vi.waitFor(() => expect(router.state.location.search).toBe('?currency=CAD&month=2030-06'))
+  expect(screen.getByText(/^Showing: .*CAD, June 2030$/).textContent).toContain(labelOf(second))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+  await vi.waitFor(() => expect(router.state.location.search).toBe(''))
+  expect(screen.queryByText(/^Showing/)).toBeNull()
+})

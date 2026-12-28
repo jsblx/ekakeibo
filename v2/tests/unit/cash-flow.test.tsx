@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { DataContext } from '../../app/data/queries.ts'
 import { cashFlowTotals } from '../../app/data/totals.ts'
-import type { CashFlowLine, DataSource, Favourite, Kind } from '../../app/data/types.ts'
+import type { CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Kind } from '../../app/data/types.ts'
 import CashFlow from '../../app/routes/cash-flow.tsx'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll. It has no windows either.
@@ -17,13 +18,24 @@ beforeEach(() => {
   }
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50)
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  // Only the date is made up; timers run as they do.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2030, 5, 15))
 })
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
-const line = (kind: Kind, category: string, item: string, amount: string, currency = 'CAD'): CashFlowLine => ({
+const line = (
+  kind: Kind,
+  category: string,
+  item: string,
+  amount: string,
+  currency = 'CAD',
+  count = 1,
+): CashFlowLine => ({
   id: `${item} ${currency}`,
   categoryId: item,
   item,
@@ -31,6 +43,7 @@ const line = (kind: Kind, category: string, item: string, amount: string, curren
   ownerName: null,
   kind,
   money: { amount, currency },
+  count,
 })
 
 // Food has money coming in and going out. In the order that a data source gives.
@@ -38,7 +51,7 @@ const LINES = [
   line('income', 'Food', 'Cashback', '15.00'),
   line('income', 'Income', 'Salary', '2000.00'),
   line('spending', 'Food', 'Dining out', '-40.50'),
-  line('spending', 'Food', 'Groceries', '-100.00'),
+  line('spending', 'Food', 'Groceries', '-100.00', 'CAD', 7),
   line('spending', 'Food', 'Groceries', '-900.00', 'PHP'),
   line('spending', 'Housing', 'Rent', '-1200.00'),
 ]
@@ -50,26 +63,78 @@ const firstCells = (table: HTMLElement) =>
     .slice(1)
     .map((row) => within(row).getAllByRole('cell')[0]!.textContent.replaceAll('\u00a0', ' '))
 
-async function show(favourites: Favourite[] = []) {
-  const source = {
-    getCashFlow: ({ search = '' }: { search?: string }) => {
-      const lines = LINES.filter(({ item }) => item.toLowerCase().includes(search.toLowerCase()))
-      return Promise.resolve({ lines, totals: cashFlowTotals(lines), firstMonth: '2030-01' })
+function Where() {
+  const { pathname, search } = useLocation()
+  return <p>{`At ${pathname}${search}`}</p>
+}
+
+const CATEGORIES = [...new Map(LINES.map((one) => [one.item, one])).values()].map(
+  ({ item, category, kind }): Category => ({ id: item, ownerId: 'me', isMine: true, code: item, item, category, kind }),
+)
+
+/** Every month that has begun has the same lines, so May and June are alike but for what is kept. */
+const sourceOf = (asked: { month: string; categoryIds?: string[]; hideZero?: boolean }[] = []) =>
+  ({
+    getCashFlow: (query: { month: string; search?: string; categoryIds?: string[]; hideZero?: boolean }) => {
+      asked.push(query)
+      const { search = '', categoryIds = [] } = query
+      const lines = LINES.filter(
+        ({ item }) =>
+          item.toLowerCase().includes(search.toLowerCase()) && (!categoryIds.length || categoryIds.includes(item)),
+      )
+      return Promise.resolve({ lines, totals: cashFlowTotals(lines), firstMonth: '2029-11' })
     },
-    listCategories: () => Promise.resolve([]),
-    listFavourites: () => Promise.resolve(favourites),
-  } as Partial<DataSource> as DataSource
+    listCashFlowMonths: ({ from }: { from: string }) =>
+      Promise.resolve(
+        (from.startsWith('2030') ? ['2030-05', '2030-06'] : ['2029-11', '2029-12']).flatMap((month): CashFlowMonth[] =>
+          cashFlowTotals(LINES).map((total) => ({
+            month,
+            ...total,
+            ...(month === '2030-05' && total.currency === 'CAD' ? { net: '500.00' } : {}),
+          })),
+        ),
+      ),
+    listCategories: () => Promise.resolve(CATEGORIES),
+    listAccounts: () =>
+      Promise.resolve(['CAD', 'PHP'].map((currency) => ({ id: currency, name: currency, currency, ownerId: 'me', isMine: true }))),
+  }) as Partial<DataSource> as DataSource
+
+function mount(source: DataSource) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DataContext value={source}>
-        <CashFlow />
+        <MemoryRouter initialEntries={['/cash-flow']}>
+          <Routes>
+            <Route path="/cash-flow" element={<CashFlow />} />
+            <Route path="/transactions" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
       </DataContext>
     </QueryClientProvider>,
   )
-  const table = await screen.findByRole('table', { name: 'Cash flow' })
+}
+
+function open(source: DataSource) {
+  mount(source)
+  return screen.findByRole('table', { name: 'Cash flow' })
+}
+
+/** As on a wide screen, where the list is a table with its columns, or as on a phone. */
+async function show(favourites: Favourite[] = [], { wide = true, asked = [] as Parameters<typeof sourceOf>[0] } = {}) {
+  if (wide) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1000, top: 0, bottom: 0 } as DOMRect)
+  }
+  const table = await open({ ...sourceOf(asked), listFavourites: () => Promise.resolve(favourites) })
   if (favourites.length) await within(table).findByText('Favourites')
   return firstCells(table)
 }
+
+const rows = () => firstCells(screen.getByRole('table', { name: 'Cash flow' }))
+const phone = (favourites: Favourite[] = [], options: { asked?: Parameters<typeof sourceOf>[0] } = {}) =>
+  show(favourites, { wide: false, ...options })
+
+/** A space that does not break counts as a space. */
+const text = (element: Element) => element.textContent.replaceAll('\u00a0', ' ')
 
 /** Names the currency in the header and picks another. */
 function chooseCurrency(from: string, to: string) {
@@ -118,6 +183,11 @@ async function searchFor(text: string, rows: string[]) {
   await waitFor(() => expect(firstCells(screen.getByRole('table', { name: 'Cash flow' }))).toEqual(rows))
 }
 
+test('a search on a phone opens the categories that have matches', async () => {
+  await phone()
+  await searchFor('dining', ['SpendingCAD 40.50', 'FoodCAD 40.50', 'Dining out'])
+})
+
 test('a search names its currency, and offers the others that have matches', async () => {
   await show()
   await searchFor('groceries', ['Spending · Food-CAD 100.00', 'Groceries'])
@@ -131,4 +201,225 @@ test('a search names its currency, and offers the others that have matches', asy
   expect(screen.getByText('CAD', { selector: '[data-currency]' })).toBeTruthy()
   expect(screen.getByText('1 item in CAD')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Currency: / })).toBeNull()
+})
+
+test('on a phone, the categories come first with the largest on top, and a tap shows their items', async () => {
+  const asked: Parameters<typeof sourceOf>[0] = []
+  expect(await phone([], { asked })).toEqual([
+    'SpendingTap a category for its items',
+    'HousingCAD 1,200.00',
+    'FoodCAD 140.50',
+    'IncomeCAD 2,015.00',
+    'Salary',
+    'Cashback',
+  ])
+  // What has no amount is never asked for.
+  expect(asked[0]!.hideZero).toBe(true)
+
+  const food = screen.getByRole('button', { name: /^Food/ })
+  expect(food.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(food)
+  expect(food.getAttribute('aria-expanded')).toBe('true')
+  // The largest item first.
+  expect(rows().slice(2, 5)).toEqual(['FoodCAD 140.50', 'Groceries', 'Dining out'])
+  // What was spent has no sign, and what came in has one. Said as the stacked row says it: the
+  // cells of the table's columns are not shown on a phone.
+  const valueOf = (name: string) =>
+    text(document.getElementById(screen.getByRole('button', { name }).getAttribute('aria-describedby')!)!)
+  expect([valueOf('Groceries'), valueOf('Dining out'), valueOf('Salary')]).toEqual([
+    'CAD 100.00',
+    'CAD 40.50',
+    '+CAD 2,000.00',
+  ])
+  fireEvent.click(food)
+  expect(rows()).not.toContain('Groceries')
+})
+
+test('a row says its share and how many transactions it is, and leads to them', async () => {
+  await phone()
+  fireEvent.click(screen.getByRole('button', { name: /^Food/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Groceries' }))
+  // 100.00 of the 1340.50 spent in the month.
+  await waitFor(() => expect(screen.getByText('7.5%')).toBeTruthy())
+  expect(screen.getByText('Share of spending')).toBeTruthy()
+  expect(screen.getByText('Transactions').nextElementSibling!.textContent).toBe('7')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for Groceries' }))
+  const menu = screen.getByRole('dialog', { name: 'Actions for Groceries' })
+  fireEvent.click(within(menu).getByRole('button', { name: 'See transactions' }))
+  expect(screen.getByText('At /transactions?category=Groceries&currency=CAD&month=2030-06')).toBeTruthy()
+})
+
+test('on a phone, favourites stay at the top and what stands under a heading is what it sums', async () => {
+  const favourites = [{ categoryId: 'Groceries', currency: 'CAD' }]
+  expect((await phone(favourites)).slice(0, 5)).toEqual([
+    'Favourites-CAD 100.00',
+    'Groceries',
+    'SpendingTap a category for its items',
+    'HousingCAD 1,200.00',
+    'FoodCAD 40.50',
+  ])
+})
+
+test('one figure says what was kept, and a tap on the green area changes the graph under it', async () => {
+  await phone()
+  expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptCAD 674.50')
+  const inAndOut = () => screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')
+  expect(inAndOut()).toBe('true')
+  const hero = document.querySelector('[data-hero]')!
+  expect(text(hero)).toContain('InCAD 2,015.00')
+  expect(text(hero)).toContain('OutCAD 1,340.50')
+
+  fireEvent.click(hero)
+  expect(inAndOut()).toBe('false')
+  // June against May, of which 500.00 was kept.
+  await waitFor(() => expect(text(hero)).toContain('CAD 174.50 more than in May, so far'))
+  expect(screen.getByRole('img', { name: /^Kept in each month of 2030, in CAD: Jan 0.00, .*May \+500.00, Jun \+674.50$/ })).toBeTruthy()
+
+  // The names are buttons, which choose and do not switch back and forth.
+  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  expect(inAndOut()).toBe('false')
+  fireEvent.click(screen.getByRole('button', { name: 'In and out' }))
+  expect(inAndOut()).toBe('true')
+
+  // Nor does choosing a currency, or a pointer that was dragged.
+  chooseCurrency('CAD', 'PHP')
+  expect(inAndOut()).toBe('true')
+  fireEvent.pointerDown(hero, { clientX: 200, clientY: 100 })
+  fireEvent.click(document.querySelector('[data-hero]')!, { clientX: 100, clientY: 100 })
+  expect(inAndOut()).toBe('true')
+})
+
+test('a swipe across the green area changes the month, not the graph', async () => {
+  await phone()
+  const swipe = (from: number, to: number) => {
+    const hero = document.querySelector('[data-hero]')!
+    fireEvent.touchStart(hero, { touches: [{ clientX: from, clientY: 100 }] })
+    fireEvent.touchEnd(hero, { changedTouches: [{ clientX: to, clientY: 100 }] })
+  }
+  swipe(100, 300)
+  expect(await screen.findByRole('button', { name: 'Month: May. Change' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')).toBe('true')
+  await waitFor(() => expect(document.querySelector('[data-hero]')).toBeTruthy())
+  swipe(300, 100)
+  expect(await screen.findByRole('button', { name: 'Month: Jun. Change' })).toBeTruthy()
+})
+
+test('the months are chosen a year at a time, each with what was kept', async () => {
+  await phone()
+  fireEvent.click(screen.getByRole('button', { name: 'Month: Jun. Change' }))
+  const sheet = screen.getByRole('dialog', { name: 'Which month?' })
+  expect(within(sheet).getByText('What was kept, in CAD')).toBeTruthy()
+  const months = () => within(within(sheet).getByRole('heading', { level: 3 }).parentElement!.parentElement!)
+    .getAllByRole('button', { name: /^[A-Z][a-z]{2}( |$)/ })
+    .map(text)
+  // None after this month.
+  await waitFor(() => expect(months()).toEqual(['Jan CAD 0.00', 'Feb CAD 0.00', 'Mar CAD 0.00', 'Apr CAD 0.00', 'May +CAD 500.00', 'Jun +CAD 674.50']))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Previous year' }))
+  // Nor any before the first with data.
+  await waitFor(() => expect(months()).toEqual(['Nov +CAD 674.50', 'Dec +CAD 674.50']))
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Nov/ }))
+  expect(await screen.findByRole('button', { name: 'Month: November 2029. Change' })).toBeTruthy()
+})
+
+test('the filter chooses categories, and what it leaves is not behind a tap', async () => {
+  const asked: Parameters<typeof sourceOf>[0] = []
+  await phone([], { asked })
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  const sheet = screen.getByRole('dialog', { name: 'Filter' })
+  expect(within(sheet).queryByRole('checkbox')).toBeNull()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Food' }))
+  await waitFor(() => expect(rows()).toEqual(['SpendingCAD 140.50', 'FoodCAD 140.50', 'Groceries', 'Dining out', 'IncomeCAD 15.00', 'Cashback']))
+  expect(asked.at(-1)!.categoryIds).toEqual(['Cashback', 'Dining out', 'Groceries'])
+  expect(screen.getByText('Showing: Food')).toBeTruthy()
+})
+
+test('a month with nothing in it still has its figure and its graphs', async () => {
+  mount({
+    ...sourceOf(),
+    getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-11' }),
+    listFavourites: () => Promise.resolve([]),
+  })
+  await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptCAD 0.00'))
+  expect(screen.getByText('Nothing this month.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
+})
+
+/** What a month has is up to `has`, after the category filter and the search. */
+const sourceWith = (has: (line: CashFlowLine, month: string) => boolean): DataSource => ({
+  ...sourceOf(),
+  getCashFlow: async (query) => {
+    const flow = await sourceOf().getCashFlow(query)
+    const lines = flow.lines.filter((one) => has(one, query.month))
+    return { ...flow, lines, totals: cashFlowTotals(lines) }
+  },
+  listFavourites: () => Promise.resolve([]),
+})
+
+const figure = () => {
+  const shown = document.querySelector('[data-hero] dl')
+  return shown && text(shown)
+}
+const swipe = (from: number, to: number) => {
+  const hero = document.querySelector('[data-hero]')!
+  fireEvent.touchStart(hero, { touches: [{ clientX: from, clientY: 100 }] })
+  fireEvent.touchEnd(hero, { changedTouches: [{ clientX: to, clientY: 100 }] })
+}
+
+test('the chosen currency stays in a month that has something in another one only', async () => {
+  await open(sourceWith((one, month) => month === '2030-06' || one.money.currency === 'CAD'))
+  chooseCurrency('CAD', 'PHP')
+  expect(figure()).toBe('more out than inPHP 900.00')
+
+  // Through the month chooser.
+  fireEvent.click(screen.getByRole('button', { name: 'Month: Jun. Change' }))
+  const sheet = screen.getByRole('dialog', { name: 'Which month?' })
+  expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole('button', { name: /^May/ }))
+  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  expect(screen.getByText('Nothing in PHP this month.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  expect(await screen.findByRole('img', { name: /^Kept in each month of 2030, in PHP: / })).toBeTruthy()
+
+  // Through a swipe and through the arrows.
+  swipe(300, 100)
+  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+})
+
+test('a currency without anything in the month can be chosen', async () => {
+  await open(sourceWith((one) => one.money.currency === 'CAD'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Currency: CAD. Change' }))
+  // Not with chooseCurrency, which reads the table: there is none without a row.
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Currency' })).getByRole('button', { name: 'PHP' }))
+  expect(figure()).toBe('keptPHP 0.00')
+})
+
+test('with a filter, a month without a match keeps its currency, its figure and its swipe', async () => {
+  await open(sourceWith((one, month) => month === '2030-06' || one.category !== 'Food'))
+  chooseCurrency('CAD', 'PHP')
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Food' }))
+  await screen.findByText('Showing: Food')
+  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+
+  swipe(100, 300)
+  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  expect(screen.getByText('Nothing this month.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Month: May. Change' }))
+  const sheet = screen.getByRole('dialog', { name: 'Which month?' })
+  expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()
+
+  swipe(300, 100)
+  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+})
+
+test('a search that is only spaces does not count currencies as items', async () => {
+  await open(sourceWith((one) => one.money.currency === 'CAD'))
+  await screen.findByRole('button', { name: 'Currency: CAD. Change' })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' ' } })
+  expect(await screen.findByText(/^5 items in CAD/)).toBeTruthy()
 })

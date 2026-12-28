@@ -42,7 +42,8 @@
 }
 
 .row,
-.group {
+.group,
+.fold {
   position: absolute;
   top: 0;
   left: 0;
@@ -69,6 +70,68 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+.foldButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 54px;
+  padding: var(--space-2) var(--space-4);
+  background: none;
+  border: 0;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.foldButton[aria-expanded='true'] {
+  background-color: var(--color-tint);
+}
+
+.foldButton:focus-visible {
+  outline-offset: -3px;
+}
+
+.foldButton[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.foldButton svg {
+  flex: none;
+}
+
+.foldName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-name);
+  font-weight: 700;
+}
+
+.foldValue {
+  font-family: var(--font-figure);
+  font-size: var(--text-amount);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  white-space: nowrap;
+}
+
+/* How much of all it is, as a line along its lower edge. */
+.share {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background-color: var(--color-graph);
+  border-radius: 0 2px 2px 0;
+}
+
+/* A row under a fold. */
+.row.indented {
+  min-height: 48px;
+  padding-left: var(--space-8);
 }
 
 .open,

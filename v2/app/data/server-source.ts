@@ -6,6 +6,7 @@ import type {
   BudgetList,
   BudgetMonths,
   CashFlow,
+  CashFlowMonth,
   Category,
   DataSource,
   Favourite,
@@ -35,10 +36,12 @@ export function createServerSource(): DataSource {
     listBudgetMonths: ({ from, until }) => api<BudgetMonths[]>('GET', withQuery('budgets/months', { from, until })),
     getCashFlow: ({ month, search, categoryIds, hideZero }) =>
       api<CashFlow>('GET', withQuery('cash-flow', { month, search, category: categoryIds, hideZero })),
-    listTransactions: ({ search, accountIds, categoryIds, currency, cursor }) =>
+    listCashFlowMonths: ({ from, until, categoryIds }) =>
+      api<CashFlowMonth[]>('GET', withQuery('cash-flow/months', { from, until, category: categoryIds })),
+    listTransactions: ({ search, accountIds, categoryIds, currency, month, cursor }) =>
       api<TransactionPage>(
         'GET',
-        withQuery('transactions', { search, account: accountIds, category: categoryIds, currency, cursor }),
+        withQuery('transactions', { search, account: accountIds, category: categoryIds, currency, month, cursor }),
       ),
     getAccountSummary: ({ accountId, month }) =>
       api<AccountSummary>('GET', withQuery('account-summary', { account: accountId, month })),
@@ -61,6 +64,7 @@ export function createUnavailableSource(): DataSource {
     listBudgets: fail,
     listBudgetMonths: fail,
     getCashFlow: fail,
+    listCashFlowMonths: fail,
     listTransactions: fail,
     getAccountSummary: fail,
     listNotes: fail,

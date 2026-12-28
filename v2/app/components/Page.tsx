@@ -358,12 +358,15 @@ export function Figure({
   figures,
   currencies,
   onCurrency,
+  dots = true,
 }: {
   /** The first one is the large figure. */
   figures: FigureData[]
   /** With more than one, the page shows one at a time and the code of the large figure chooses. */
   currencies?: Currency[]
   onCurrency?: (currency: Currency) => void
+  /** Left out where a swipe goes through something else than the currencies. */
+  dots?: boolean
 }) {
   const choosable = currencies !== undefined && currencies.length > 1 && onCurrency !== undefined
 
@@ -394,7 +397,7 @@ export function Figure({
           </dl>
         )
       })}
-      {choosable && (
+      {choosable && dots && (
         // Where one is among them while swiping. The button says it in words.
         <span className={styles.dots} aria-hidden="true">
           {currencies.map((currency) => (

@@ -152,7 +152,7 @@ export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, hea
       ]
     }
 
-    return { entries, buttons, actions, reordering: inOrder, error }
+    return { entries, top, buttons, actions, reordering: inOrder, error }
   }, [favourites, lines, reordering, mutate, error, currencyOf, headingOf, summaryOf])
 }
 
