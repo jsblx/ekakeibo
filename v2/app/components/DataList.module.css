@@ -1,16 +1,27 @@
+/* Stacked, the rows have no box around them: only a thin line between one and the next. */
 .table {
   container-type: inline-size;
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   font-size: var(--text-label);
 }
 
-.empty {
-  padding: var(--space-8) var(--space-4);
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
+/*
+ * As a table, with its columns, it keeps its frame. An outline and not a border: it takes no width, or
+ * the list would be too narrow for a table as soon as it is one.
+ */
+.boxed {
+  outline: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* On a phone, rows reach both edges of the screen. */
+@media (max-width: 768px) {
+  .table {
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}
+
+.empty {
+  padding: var(--space-8) 0;
   color: var(--color-text-muted);
   text-align: center;
 }
@@ -40,6 +51,8 @@
 }
 
 .row {
+  /* Focused, it is not left under the header. */
+  scroll-margin-top: var(--header-height);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-content: center;
@@ -48,6 +61,136 @@
   min-height: 54px;
   padding: var(--space-2) var(--space-4);
   overflow-wrap: anywhere;
+}
+
+/* A held row is not text to be marked, and phones must not offer to. */
+.tappable {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.open,
+.beforeGroup {
+  border-bottom-color: transparent;
+}
+
+.open {
+  border-bottom-color: var(--color-border);
+}
+
+/* Holding the row is the way to them; a table shows them as buttons. */
+.tappable .action {
+  display: none;
+}
+
+/* Over the whole row, so it takes no place in the grid. */
+.tools {
+  position: absolute;
+  inset: 0;
+}
+
+.tap {
+  width: 100%;
+  height: 100%;
+  background: none;
+  border: 0;
+}
+
+.tap:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Not seen, but there for screen readers, and as high as anything that can be tapped. */
+.menuButton {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Above the button that lies over the row. */
+.facts {
+  position: relative;
+  grid-column: 1 / -1;
+  padding: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-group);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.facts dl,
+.facts dl div {
+  display: flex;
+}
+
+.facts dl {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.facts dl div {
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+}
+
+.facts dd {
+  min-width: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+/* A row with an arrow leads to another page: its link is stretched over the whole of it. */
+/* The whole row is its target, by the layer below; its own box is as tall as a target too. */
+.rowLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -10px;
+  font-weight: inherit;
+}
+
+.rowLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.arrow {
+  display: inline-block;
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+  vertical-align: middle;
+}
+
+/* Says something once, above the bar at the bottom. */
+.hint {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  left: var(--space-4);
+  z-index: 20;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--color-text);
+  border-radius: var(--radius-md);
+  color: var(--color-bg);
+  font-size: var(--text-label);
+  text-align: center;
+}
+
+/* A group starts with space above its band. */
+.spaced {
+  padding-top: 14px;
 }
 
 .title {
@@ -108,13 +251,13 @@
 /* Takes no room itself, so that nothing moves when it appears. */
 .sticky {
   position: sticky;
-  top: 0;
+  top: calc(var(--header-height) + env(safe-area-inset-top));
   z-index: 1;
   height: 0;
 }
 
 .stickyLabel {
-  padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-4) var(--space-2);
+  padding: var(--space-2) var(--space-4);
   background-color: var(--color-band);
   border-bottom: 1px solid var(--color-border);
   font-size: var(--text-label);
@@ -186,6 +329,24 @@
   }
 
   .stackedOnly {
+    display: none;
+  }
+
+  /* The link is just a link again, and there is no arrow. */
+  .rowLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--color-accent);
+    font-weight: 700;
+    text-decoration: underline;
+  }
+
+  .rowLink::after {
+    display: none;
+  }
+
+  .arrow {
     display: none;
   }
 }

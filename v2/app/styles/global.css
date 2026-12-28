@@ -43,6 +43,11 @@
   padding: 0;
 }
 
+/* What is scrolled into view is not left under the header of the page. */
+html {
+  scroll-padding-top: var(--header-height);
+}
+
 body {
   background-color: var(--color-bg);
   color: var(--color-text);

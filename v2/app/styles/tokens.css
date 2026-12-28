@@ -60,6 +60,9 @@
   --space-6: 24px;
   --space-8: 32px;
 
+  /* The header of a page, which stays at the top. Lists scroll their rows and headings clear of it. */
+  --header-height: 52px;
+
   --radius-md: 6px;
   --radius-full: 999px;
 }

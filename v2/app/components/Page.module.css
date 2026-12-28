@@ -1,76 +1,433 @@
-.header {
+/* Stays at the top. One line, so that nothing moves when it shrinks. */
+.bar {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 5;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  min-height: var(--header-height);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  background-color: var(--color-field);
+  color: var(--color-on-field);
+}
+
+.bar :focus-visible,
+.hero :focus-visible {
+  outline-color: var(--color-on-field);
+}
+
+.titles {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: var(--header-height);
+}
+
+.full,
+.mini {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .title {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--font-head);
   font-size: var(--text-title);
   font-weight: var(--weight-figure);
   font-stretch: var(--stretch-figure);
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.card {
-  padding: var(--space-6) var(--space-4);
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.choice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice svg {
+  flex: none;
+}
+
+/* The name goes above the choice, and the whole height is its target. */
+.stack .title {
+  position: absolute;
+  top: 6px;
+  color: var(--color-on-field-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-stretch: 100%;
+  pointer-events: none;
+}
+
+.stack .choice {
+  max-width: 100%;
+  height: var(--header-height);
+  margin-left: calc(-1 * var(--space-2));
+  padding-top: var(--space-4);
+  color: var(--color-on-field);
+}
+
+.mini {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.mini small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+}
+
+.mini b {
+  font-family: var(--font-figure);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  line-height: 1.15;
+}
+
+/* The title stays for screen readers; the choice is in the short line now. */
+.scrolled .title {
+  opacity: 0;
+}
+
+.scrolled .choice {
+  visibility: hidden;
+}
+
+.iconButton {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
   border-radius: var(--radius-md);
+  color: var(--color-on-field);
+}
+
+.iconButton:disabled {
+  opacity: 0.5;
+}
+
+.back {
+  margin-left: calc(-1 * var(--space-3));
+}
+
+/* A filter is on. The line under the header says which. */
+.dot::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  background-color: var(--color-graph);
+  border: 1.5px solid var(--color-field);
+  border-radius: 50%;
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  background: none;
+  border: 0;
+  color: var(--color-on-field);
+  font: inherit;
+  font-size: var(--text-name);
+}
+
+/* Clear of the frame that the field has while it is typed in. */
+.search + .code,
+.search + .currency {
+  margin-left: var(--space-3);
+}
+
+.search::placeholder {
+  color: var(--color-on-field-muted);
+}
+
+.search::-webkit-search-cancel-button {
+  display: none;
+}
+
+.textButton,
+.textLink {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 0;
+  color: var(--color-on-field);
+  font-weight: 600;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+}
+
+.showing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+/* Right under the figure, without the space that otherwise follows it. */
+.hero + .showing,
+:has(> .hero) + .showing {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+.showing span {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+
+.clear {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  background: none;
+  border: 0;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.done {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.done button {
+  flex: 1;
+}
+
+.hero {
+  margin-bottom: var(--space-3);
+  padding: var(--space-1) var(--space-4) var(--space-4);
+  background-color: var(--color-field);
+  color: var(--color-on-field);
+  touch-action: pan-y;
+}
+
+.big {
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 var(--space-2);
+}
+
+.big dt {
+  color: var(--color-on-field-muted);
+  font-size: var(--text-name);
+  font-weight: 600;
+}
+
+.big dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  font-family: var(--font-figure);
+  font-size: var(--text-figure);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  line-height: 1.05;
+}
+
+.big small,
+.code,
+.currency {
+  color: var(--color-on-field-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-name);
+  font-weight: 600;
+  font-stretch: 100%;
+}
+
+.currency {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+/* The other currencies take less room: what explains each stands in one line. */
+.further {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.further .big {
+  flex-basis: 100%;
+}
+
+.further .line {
+  justify-content: flex-start;
+  column-gap: var(--space-1);
+}
+
+.further .big dd {
+  font-size: var(--text-amount);
+}
+
+.further .big small,
+.further .big dt {
+  font-size: var(--text-label);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-1);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+}
+
+.line dd {
+  color: var(--color-on-field);
+  font-weight: 600;
+  text-align: right;
+}
+
+.note {
+  margin-top: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+}
+
+.dots {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: var(--space-2);
+}
+
+.dots i {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-on-field-muted);
+  border-radius: var(--radius-full);
+}
+
+.dots .on {
+  width: 16px;
+  background-color: var(--color-on-field);
+  border-color: var(--color-on-field);
+}
+
+/* Words that follow the header directly need room; a list or a figure may touch it. */
+.bar + p {
+  margin-top: var(--space-3);
+}
+
+.sign {
+  margin-right: calc(-1 * var(--space-1));
+}
+
+.state {
+  padding: var(--space-8) var(--space-4);
   color: var(--color-text-muted);
   text-align: center;
 }
 
-.card button {
+.state button {
   margin-top: var(--space-3);
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+.problem {
+  margin: var(--space-3) 0;
 }
 
-.figures {
-  flex: 1 1 220px;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-label);
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.figure {
-  display: contents;
-}
-
-.figures dt {
-  align-self: center;
-  color: var(--color-text-muted);
-}
-
-.figures dd {
-  text-align: right;
-  font-family: var(--font-figure);
-  font-size: var(--text-amount);
-  font-weight: var(--weight-figure);
-  font-stretch: var(--stretch-figure);
-}
-
-/* With room to spare, a card is as wide as its longest figure needs, and no figure is broken. */
-@media (min-width: 769px) {
-  .figures dd {
-    white-space: nowrap;
+/* On a phone the header and the figure reach both edges of the screen. */
+@media (max-width: 768px) {
+  .bar,
+  .hero,
+  .showing {
+    margin-inline: calc(-1 * var(--space-4));
   }
 }
 
-.problem {
-  margin-bottom: var(--space-4);
+@media (min-width: 769px) {
+  .bar {
+    margin-bottom: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+
+  .hero {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
+
+  /* The figure may be further down, in a box of its own. */
+  .bar:not(:has(~ [data-hero], ~ * > [data-hero])) {
+    margin-bottom: var(--space-4);
+    border-radius: var(--radius-md);
+  }
 }

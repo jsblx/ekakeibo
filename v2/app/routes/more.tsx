@@ -1,6 +1,8 @@
 import { Link } from 'react-router'
+import { Icon } from '../components/Icon.tsx'
 import { MORE_ITEMS, NavIcon } from '../components/Nav.tsx'
 import { PageHeader } from '../components/Page.tsx'
+import { usePerson } from '../data/sharing.ts'
 import styles from './more.module.css'
 
 const ITEMS = [
@@ -14,6 +16,8 @@ const ITEMS = [
 
 /** What the bar at the bottom of a phone has no room for. */
 export default function More() {
+  // The frame of a phone has no room for the name, so it stands here.
+  const name = usePerson().person?.name
   return (
     <>
       <PageHeader title="More" />
@@ -22,7 +26,13 @@ export default function More() {
           <li key={to}>
             <Link to={to} className={styles.link}>
               <NavIcon>{icon}</NavIcon>
-              {label}
+              <span className={styles.words}>
+                {label}
+                {to === '/sharing' && name && <small>Signed in as {name}</small>}
+              </span>
+              <span className={styles.arrow}>
+                <Icon name="next" />
+              </span>
             </Link>
           </li>
         ))}

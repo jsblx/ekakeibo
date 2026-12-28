@@ -8,7 +8,7 @@ import { ImportReview } from '../components/ImportReview.tsx'
 import styles from '../components/ImportReview.module.css'
 import form from '../components/NoteDialogs.module.css'
 import notice from '../components/Notice.module.css'
-import { LoadState, PageHeader } from '../components/Page.tsx'
+import { headerLink, LoadState, PageHeader } from '../components/Page.tsx'
 import { PagedList } from '../components/PagedList.tsx'
 import list from '../components/PagedList.module.css'
 import { ConfirmDialog } from '../components/SharingDialogs.tsx'
@@ -69,11 +69,14 @@ export default function Import() {
 
   return (
     <>
-      <PageHeader title="Import">
-        <Link to="/category-rules" className={`${controls.quietButton} ${form.link}`}>
-          Category rules
-        </Link>
-      </PageHeader>
+      <PageHeader
+        title="Import"
+        actions={
+          <Link to="/category-rules" className={headerLink}>
+            Category rules
+          </Link>
+        }
+      />
       {!mine ? (
         <LoadState failed={accounts.isError} onRetry={() => void accounts.refetch()} />
       ) : !account ? (

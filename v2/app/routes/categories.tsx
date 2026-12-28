@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { CategoryDialog } from '../components/BookDialogs.tsx'
-import { EditIcon, SearchField, Toolbar, useSearch } from '../components/Controls.tsx'
+import { EditIcon, useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import { DataList, toEntries, type Column } from '../components/DataList.tsx'
+import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import listStyles from '../components/PagedList.module.css'
 import type { CategoryDetails } from '../data/books-types.ts'
@@ -11,7 +11,7 @@ import { useCategoryDetails } from '../data/books.ts'
 export default function Categories() {
   const { text, setText, search } = useSearch()
   const { data, isError, refetch } = useCategoryDetails()
-  const [open, setOpen] = useState<'new' | CategoryDetails | null>(null)
+  const [open, setOpen] = useState<{ category?: CategoryDetails; remove?: boolean } | null>(null)
 
   const mine = useMemo(() => {
     const wanted = search.toLowerCase()
@@ -25,11 +25,11 @@ export default function Categories() {
   const columns = useMemo(
     (): Column<CategoryDetails>[] => [
       { header: 'Item', width: 'minmax(0, 1fr)', phone: 'title', cell: (category) => category.item },
-      { header: 'Code', width: '240px', phone: 'detail', cell: (category) => category.code },
+      { header: 'Code', width: '240px', phone: 'hidden', cell: (category) => category.code },
       {
         header: 'Type',
         width: '100px',
-        phone: 'detail',
+        phone: 'hidden',
         cell: (category) => (category.kind === 'income' ? 'Income' : 'Spending'),
       },
       {
@@ -53,7 +53,7 @@ export default function Categories() {
             type="button"
             className={controls.iconButton}
             aria-label={`Edit category: ${category.item}`}
-            onClick={() => setOpen(category)}
+            onClick={() => setOpen({ category })}
           >
             <EditIcon />
           </button>
@@ -63,16 +63,25 @@ export default function Categories() {
     [],
   )
 
+  const rowOf = (category: CategoryDetails): RowDetails => ({
+    name: category.item,
+    facts: [
+      ['Type', category.kind === 'income' ? 'Income' : 'Spending'],
+      ['Code', category.code],
+    ],
+    actions: [
+      { label: 'Edit category', onSelect: () => setOpen({ category }) },
+      { label: 'Delete category…', danger: true, onSelect: () => setOpen({ category, remove: true }) },
+    ],
+  })
+
   return (
     <>
-      <PageHeader title="Categories">
-        <button type="button" className={controls.button} onClick={() => setOpen('new')}>
-          Add category
-        </button>
-      </PageHeader>
-      <Toolbar>
-        <SearchField label="Search items and codes" value={text} onChange={setText} />
-      </Toolbar>
+      <PageHeader
+        title="Categories"
+        search={{ label: 'Search items and codes', value: text, onChange: setText }}
+        add={{ label: 'Add category', onClick: () => setOpen({}) }}
+      />
       {mine ? (
         <>
           <p className={listStyles.count} aria-live="polite">
@@ -82,13 +91,16 @@ export default function Categories() {
             label="Categories"
             columns={columns}
             entries={entries}
+            rowOf={rowOf}
             emptyText={search ? 'No categories match.' : 'No categories yet.'}
           />
         </>
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />
       )}
-      {open && <CategoryDialog category={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
+      {open && (
+        <CategoryDialog category={open.category} startRemoving={open.remove} onClose={() => setOpen(null)} />
+      )}
     </>
   )
 }

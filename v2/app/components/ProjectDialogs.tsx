@@ -63,10 +63,12 @@ export function EntryDialog({
   project,
   entry,
   lastEntry,
+  startRemoving,
   onClose,
 }: {
   project: Project
   entry?: ProjectEntry
+  startRemoving?: boolean
   /** Its rate is offered for a new entry, with the day it is from. */
   lastEntry?: ProjectEntry
   onClose: () => void
@@ -107,6 +109,7 @@ export function EntryDialog({
           change: { method: 'DELETE', path: `projects/${project.id}/entries/${entry.id}` },
         }
       }
+      startRemoving={startRemoving}
       onClose={onClose}
     >
       <TextField label="Date" type="date" value={date} onChange={setDate} />

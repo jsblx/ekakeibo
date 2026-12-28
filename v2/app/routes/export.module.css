@@ -2,7 +2,7 @@
   display: grid;
   gap: var(--space-3);
   max-width: 65ch;
-  margin-bottom: var(--space-4);
+  margin: var(--space-3) 0 var(--space-4);
 }
 
 .choice {

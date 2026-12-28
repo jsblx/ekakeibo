@@ -90,16 +90,27 @@ interface RecordDialogProps {
   read: () => Change | string
   /** For a record that is there already. */
   remove?: { title: string; text: string; change: Change }
+  /** Opens with the question whether to delete, as chosen from the menu of a row. */
+  startRemoving?: boolean
   /** Leaves the page of the record, before the data is read again. */
   onRemoved?: () => void | Promise<void>
   onClose: () => void
 }
 
 /** A form that saves one record, and can delete it after asking once more. */
-export function RecordDialog({ title, action, children, read, remove, onRemoved, onClose }: RecordDialogProps) {
+export function RecordDialog({
+  title,
+  action,
+  children,
+  read,
+  remove,
+  startRemoving = false,
+  onRemoved,
+  onClose,
+}: RecordDialogProps) {
   const save = useChange()
   const [problem, setProblem] = useState('')
-  const [removing, setRemoving] = useState(false)
+  const [removing, setRemoving] = useState(startRemoving)
   const close = () => {
     if (!save.isPending) onClose()
   }
@@ -120,7 +131,8 @@ export function RecordDialog({ title, action, children, read, remove, onRemoved,
       <ConfirmDialog
         {...remove}
         action="Delete"
-        onClose={() => setRemoving(false)}
+        // Who asked for nothing but the deletion is not shown the form instead.
+        onClose={startRemoving ? onClose : () => setRemoving(false)}
         onDone={onClose}
         onSaved={onRemoved}
       />

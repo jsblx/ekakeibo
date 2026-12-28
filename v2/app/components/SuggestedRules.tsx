@@ -1,9 +1,9 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { RuleSuggestion } from '../data/import-types.ts'
 import { useRuleSuggestions } from '../data/imports.ts'
 import { useChange } from '../data/sharing.ts'
 import controls from './Controls.module.css'
-import { DataList, toEntries, type Column } from './DataList.tsx'
+import { DataList, toEntries, type Column, type RowDetails } from './DataList.tsx'
 import styles from './ImportReview.module.css'
 import { Problem } from './Page.tsx'
 import buttons from './TransferDialogs.module.css'
@@ -16,6 +16,20 @@ export function SuggestedRules() {
   const save = useChange()
   const { mutate, isPending } = save
   const entries = useMemo(() => toEntries((data ?? []).map((one): Item => ({ ...one, id: one.words }))), [data])
+  const dismiss = useCallback(
+    ({ words, categoryId }: Item) =>
+      mutate({ method: 'POST', path: 'rule-suggestions/dismiss', body: { words, categoryId } }),
+    [mutate],
+  )
+  const accept = useCallback(
+    ({ words, categoryId, ruleId }: Item) =>
+      mutate({
+        method: ruleId ? 'PATCH' : 'POST',
+        path: ruleId ? `category-rules/${ruleId}` : 'category-rules',
+        body: { words, categoryId },
+      }),
+    [mutate],
+  )
   const columns = useMemo(
     (): Column<Item>[] => [
       { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
@@ -30,49 +44,54 @@ export function SuggestedRules() {
         header: 'Actions',
         hideHeader: true,
         width: '230px',
-        phone: 'wide',
+        phone: 'action',
         end: true,
-        cell: ({ words, categoryId, ruleId }) => (
+        cell: (rule) => (
           <div className={buttons.row}>
             <button
               type="button"
               className={controls.quietButton}
-              aria-label={`Dismiss the suggested rule: ${words}`}
+              aria-label={`Dismiss the suggested rule: ${rule.words}`}
               disabled={isPending}
-              onClick={() =>
-                mutate({ method: 'POST', path: 'rule-suggestions/dismiss', body: { words, categoryId } })
-              }
+              onClick={() => dismiss(rule)}
             >
               Dismiss
             </button>
             <button
               type="button"
               className={controls.button}
-              aria-label={`${ruleId ? 'Change' : 'Add'} the suggested rule: ${words}`}
+              aria-label={`${rule.ruleId ? 'Change' : 'Add'} the suggested rule: ${rule.words}`}
               disabled={isPending}
-              onClick={() =>
-                mutate({
-                  method: ruleId ? 'PATCH' : 'POST',
-                  path: ruleId ? `category-rules/${ruleId}` : 'category-rules',
-                  body: { words, categoryId },
-                })
-              }
+              onClick={() => accept(rule)}
             >
-              {ruleId ? 'Change rule' : 'Add rule'}
+              {rule.ruleId ? 'Change rule' : 'Add rule'}
             </button>
           </div>
         ),
       },
     ],
-    [mutate, isPending],
+    [dismiss, accept, isPending],
   )
+
+  const rowOf = (rule: Item): RowDetails => ({
+    name: rule.words,
+    facts: [
+      ['Becomes', `${rule.category}: ${rule.item}`],
+      ['Comes from', `${rule.count} corrections`],
+      ...(rule.ruleId ? [['Changes', 'your rule'] as [string, string]] : []),
+    ],
+    actions: [
+      { label: rule.ruleId ? 'Change rule' : 'Add rule', disabled: isPending, onSelect: () => accept(rule) },
+      { label: 'Dismiss', disabled: isPending, onSelect: () => dismiss(rule) },
+    ],
+  })
 
   if (!data?.length) return null
   return (
     <>
       <h2 className={styles.heading}>Suggested rules</h2>
       <Problem error={save.error} />
-      <DataList label="Suggested rules" columns={columns} entries={entries} emptyText="" />
+      <DataList label="Suggested rules" columns={columns} entries={entries} rowOf={rowOf} emptyText="" />
       <h2 className={styles.heading}>Your rules</h2>
     </>
   )

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { NavLink, useParams, useSearchParams } from 'react-router'
-import { SelectField, Toolbar } from '../components/Controls.tsx'
+import { SelectField } from '../components/Controls.tsx'
 import { EmptyPage } from '../components/EmptyPage.tsx'
-import { LoadState, PageHeader } from '../components/Page.tsx'
+import { FilterLine, LoadState, PageHeader, UnderFigure } from '../components/Page.tsx'
 import {
   ForecastView,
   MonthlyView,
@@ -17,12 +17,12 @@ import type { ReportName } from '../data/report-types.ts'
 import { useAccounts } from '../data/queries.ts'
 import styles from './reports.module.css'
 
-const TABS: { name: ReportName; label: string; hasYears: boolean }[] = [
-  { name: 'monthly', label: 'By month', hasYears: true },
-  { name: 'forecast', label: 'Forecast', hasYears: false },
-  { name: 'years', label: 'Year on year', hasYears: true },
-  { name: 'ratios', label: 'Cost ratios', hasYears: true },
-  { name: 'trend', label: '3-month trend', hasYears: false },
+const TABS: { name: ReportName; label: string; question: string; hasYears: boolean }[] = [
+  { name: 'monthly', label: 'By month', question: 'What was kept each month?', hasYears: true },
+  { name: 'forecast', label: 'Forecast', question: 'Where does the year end?', hasYears: false },
+  { name: 'years', label: 'Year on year', question: 'What changed since last year?', hasYears: true },
+  { name: 'ratios', label: 'Cost ratios', question: 'What takes the largest share?', hasYears: true },
+  { name: 'trend', label: '3-month trend', question: 'What is going up or down?', hasYears: false },
 ]
 
 export default function Reports() {
@@ -47,46 +47,79 @@ export default function Reports() {
       { replace: true },
     )
 
-  return (
-    <>
-      <PageHeader title="Reports" />
+  const choice = {
+    label: 'Report',
+    value: tab.label,
+    title: 'Which report?',
+    options: (close: () => void) => (
       <nav aria-label="Reports">
         <ul className={styles.tabs}>
-          {TABS.map(({ name, label }) => (
+          {TABS.map(({ name, label, question }) => (
             <li key={name}>
               <NavLink
                 // The currency and the year stay chosen.
                 to={{ pathname: `/reports/${name}`, search: query.toString() }}
                 className={`${styles.tab} ${name === tab.name ? styles.active : ''}`}
                 aria-current={name === tab.name ? 'page' : undefined}
+                aria-label={label}
+                aria-describedby={`report-${name}`}
+                onClick={close}
               >
                 {label}
+                <small id={`report-${name}`}>{question}</small>
               </NavLink>
             </li>
           ))}
         </ul>
       </nav>
-      {accounts.data && !currency ? (
+    ),
+  }
+
+  const chosenYear = {
+    active: year === thisYear ? [] : [String(year)],
+    onClear: () => choose('year', String(thisYear)),
+  }
+
+  if (currency) {
+    return (
+      <Report
+        underFigure={tab.hasYears && <FilterLine {...chosenYear} />}
+        name={tab.name}
+        currency={currency}
+        year={year}
+        currencies={currencies}
+        onCurrency={(value) => choose('currency', value)}
+        header={(firstMonth) => (
+          <PageHeader
+            title="Reports"
+            choice={choice}
+            filter={
+              tab.hasYears
+                ? {
+                    ...chosenYear,
+                    lineUnderFigure: true,
+                    children: (
+                      <div className={styles.year}>
+                        <SelectField label="Year" value={String(year)} onChange={(value) => choose('year', value)}>
+                          {yearsFrom(firstMonth, year, thisYear).map((one) => (
+                            <option key={one}>{one}</option>
+                          ))}
+                        </SelectField>
+                      </div>
+                    ),
+                  }
+                : undefined
+            }
+          />
+        )}
+      />
+    )
+  }
+  return (
+    <>
+      <PageHeader title="Reports" choice={choice} />
+      {accounts.data ? (
         <p className={styles.empty}>No accounts yet. The reports are made from the transactions on them.</p>
-      ) : currency ? (
-        <Report name={tab.name} currency={currency} year={year}>
-          {(firstMonth) => (
-            <Toolbar>
-              <SelectField label="Currency" value={currency} onChange={(value) => choose('currency', value)}>
-                {currencies.map((code) => (
-                  <option key={code}>{code}</option>
-                ))}
-              </SelectField>
-              {tab.hasYears && (
-                <SelectField label="Year" value={String(year)} onChange={(value) => choose('year', value)}>
-                  {yearsFrom(firstMonth, year, thisYear).map((one) => (
-                    <option key={one}>{one}</option>
-                  ))}
-                </SelectField>
-              )}
-            </Toolbar>
-          )}
-        </Report>
       ) : (
         <LoadState failed={accounts.isError} onRetry={() => void accounts.refetch()} />
       )}
@@ -112,22 +145,30 @@ function Report<Name extends ReportName>({
   name,
   currency,
   year,
-  children,
+  currencies,
+  onCurrency,
+  header,
+  underFigure,
 }: {
   name: Name
   currency: string
   year: number
-  children: (firstMonth: string | null) => ReactNode
+  currencies: string[]
+  onCurrency: (currency: string) => void
+  header: (firstMonth: string | null) => ReactNode
+  underFigure: ReactNode
 }) {
   const { data, isError, isPlaceholderData, refetch } = useReport(name, currency, year)
   const View = VIEWS[name] as (props: ViewProps<Name>) => ReactNode
   return (
     <>
-      {children(data?.firstMonth ?? null)}
+      {header(data?.firstMonth ?? null)}
       {data ? (
         <div className={isPlaceholderData ? styles.stale : undefined} aria-busy={isPlaceholderData}>
           {/* In its own currency, also while the figures of the next one are on their way. */}
-          <View report={data} currency={data.currency} />
+          <UnderFigure value={underFigure}>
+            <View report={data} currency={data.currency} currencies={currencies} onCurrency={onCurrency} />
+          </UnderFigure>
         </div>
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />

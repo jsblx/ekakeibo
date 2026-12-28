@@ -1,7 +1,16 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, MEMBER, OWNER } from '../../scripts/made-up-books.ts'
-import { expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import {
+  expectGoodLayout,
+  openAccounts,
+  rowAction,
+  screenshot,
+  searchField,
+  signIn,
+  startApp,
+  type RunningApp,
+} from './running-app.ts'
 
 // Everything that needs the server, on five years of made-up data. The tests share it, so each one
 // works with records of its own.
@@ -42,6 +51,13 @@ async function open(page: Page, name: string) {
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
 
+/** The reports are chosen in the title. */
+async function openReport(page: Page, name: string) {
+  await page.getByRole('button', { name: /^Report: / }).click()
+  await page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
 test('all pages show their data, fit the screen and can be tapped', async ({ page }) => {
   for (const name of ['Budgets', 'Cash Flow', 'Transactions', 'Notes', 'Ledgers', 'Projects', 'Categories']) {
     await open(page, name)
@@ -63,7 +79,7 @@ test('each report shows its figures', async ({ page }) => {
     ['Cost ratios', 'Cost ratios'],
     ['3-month trend', 'Three-month trend'],
   ] as const) {
-    await page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: tab }).click()
+    await openReport(page, tab)
     await expect(page.getByRole('table', { name: table }).getByRole('cell').first()).toBeVisible()
     await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
     await expectGoodLayout(page)
@@ -71,14 +87,17 @@ test('each report shows its figures', async ({ page }) => {
   }
 
   // This year is never over, also in December.
-  await page.getByRole('link', { name: 'By month' }).click()
+  await openReport(page, 'By month')
   await expect(page.getByText('Year to date')).toBeVisible()
   await expect(page.getByText('Cash now')).toBeVisible()
 
   // The choice stays when moving to another report.
-  await page.getByLabel('Currency').selectOption('PHP')
-  await page.getByRole('link', { name: 'By month' }).click()
+  await page.getByRole('button', { name: 'Currency: CAD. Change' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'PHP' }).click()
+  await openReport(page, 'By month')
+  await page.getByRole('button', { name: 'Filter' }).click()
   await page.getByLabel('Year').selectOption(String(Number(today().slice(0, 4)) - 1))
+  await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText('Whole year')).toBeVisible()
   await expect(page.getByRole('table')).toContainText(/PHP\s[\d,]+\.\d\d/)
   await expect(page.getByRole('table')).not.toContainText('CAD')
@@ -114,14 +133,14 @@ test('a transaction can be added, changed and deleted, and the balance follows',
 
   const balance = async () => Number(/Balance (-?)PHP\s([\d,.]+)/.exec(await added.innerText())!.slice(1).join('').replaceAll(',', ''))
   const before = await balance()
-  await added.getByRole('button', { name: /Edit Kite string/ }).click()
+  await rowAction(page, added, /Edit Kite string/, 'Edit')
   await dialog.getByLabel('Amount in PHP').fill('2.50')
   await dialog.getByLabel('Direction').selectOption('Money in')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(added).toContainText(/\+PHP\s2\.50/)
   await expect.poll(balance).toBeCloseTo(before + 15, 2)
 
-  await added.getByRole('button', { name: /Edit Kite string/ }).click()
+  await rowAction(page, added, /Edit Kite string/, 'Edit')
   await dialog.getByRole('button', { name: 'Delete…' }).click()
   await expect(dialog).toContainText('cannot be undone')
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
@@ -148,12 +167,13 @@ test('an account, a category and a budget can be added, and used at once', async
   await screenshot(page, 'add-budget', { fullPage: false })
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toHaveCount(0)
-  await page.getByLabel('Search items').fill('kites')
+  await (await searchField(page, 'Search items')).fill('kites')
   await expect(row(page, 'Kites')).toContainText('Yearly')
   await expect(row(page, 'Kites')).toContainText(/CAD\s1,200\.00/)
   await expect(row(page, 'Kites')).toContainText('0%')
 
-  // A second one for the same is refused in words.
+  // A second one for the same is refused in words. The header has the field until the search ends.
+  await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Add budget' }).click()
   await dialog.getByLabel('Category').selectOption('Kites')
   await dialog.getByLabel('CAD for a month').fill('5')
@@ -162,12 +182,13 @@ test('an account, a category and a budget can be added, and used at once', async
   problems.length = 0 // The browser logs the refusal, a 409, by itself.
   await dialog.getByRole('button', { name: 'Cancel' }).click()
 
-  await row(page, 'Kites').getByRole('button', { name: /Edit budget/ }).click()
+  await (await searchField(page, 'Search items')).fill('kites')
+  await rowAction(page, row(page, 'Kites'), /Edit budget/, 'Edit budget')
   await dialog.getByRole('button', { name: 'Delete…' }).click()
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByText('No budgets match.')).toBeVisible()
 
-  await page.getByRole('link', { name: /Accounts and sharing/ }).first().click()
+  await openAccounts(page)
   await page.getByRole('button', { name: 'Add account' }).click()
   await dialog.getByLabel('Name').fill('Kite fund')
   await dialog.getByLabel(/Balance before/).fill('-75.25')
@@ -177,13 +198,22 @@ test('an account, a category and a budget can be added, and used at once', async
   await expectGoodLayout(page)
 })
 
-test('cash flow can hide what is zero', async ({ page }) => {
+test('cash flow can hide what is zero', async ({ page, isMobile }) => {
   await open(page, 'Cash Flow')
-  await page.getByRole('button', { name: 'Previous month' }).click()
+  // A phone has no arrows: the month is chosen in the title, where the newest comes first.
+  if (isMobile) {
+    await page.getByRole('button', { name: /^Month: / }).click()
+    await page.getByRole('dialog').getByRole('button').nth(1).click()
+  } else await page.getByRole('button', { name: 'Previous month' }).click()
   await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
-  await page.getByLabel('Search items').fill('in')
+  await (await searchField(page, 'Search items')).fill('in')
   await expect(row(page, 'Insurance')).toContainText(/CAD\s0\.00/)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Filter' }).click()
   await page.getByRole('checkbox', { name: 'Hide zero' }).check()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByText('Showing: Hide zero')).toBeVisible()
+  await (await searchField(page, 'Search items')).fill('in')
   await expect(row(page, 'Insurance')).toHaveCount(0)
   await expect(row(page, 'Dining out').first()).toBeVisible()
 })
@@ -212,7 +242,7 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   }
 
   await open(page, 'Cash Flow')
-  await page.getByLabel('Search items').fill('stall')
+  await (await searchField(page, 'Search items')).fill('stall')
   const firstCells = () =>
     page
       .locator('[data-index]')
@@ -227,8 +257,9 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   ])
 
   // As favourites they share a heading, which still has a sum for each.
-  await page.getByRole('button', { name: 'Favourite: Stall sales (PHP)' }).click()
-  await page.getByRole('button', { name: 'Favourite: Stall rent (PHP)' }).click()
+  await rowAction(page, row(page, 'Stall sales'), 'Favourite: Stall sales (PHP)', 'Add to favourites')
+  await expect.poll(async () => (await firstCells())[0]).toContain('Favourites')
+  await rowAction(page, row(page, 'Stall rent'), 'Favourite: Stall rent (PHP)', 'Add to favourites')
   await expect.poll(firstCells).toEqual([
     'FavouritesIncome +PHP 120.00Spending -PHP 70.00Reorder',
     'Stall sales',
@@ -241,7 +272,7 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   await screenshot(page, 'cash-flow-both-kinds', { fullPage: false })
 })
 
-test('favourites come first and can be put in order', async ({ page }) => {
+test('favourites come first and can be put in order', async ({ page, isMobile }) => {
   await open(page, 'Budgets')
   const names = () =>
     page.locator('[data-index]').evaluateAll((rows) =>
@@ -252,13 +283,19 @@ test('favourites come first and can be put in order', async ({ page }) => {
     expect.stringContaining('Dining out'),
     expect.stringContaining('Salary'),
   ])
-  await page.getByRole('button', { name: 'Reorder' }).click()
-  await page.getByRole('button', { name: 'Move Salary (CAD) up' }).click()
+  // A table has a mode to reorder in; a stacked row has the moves in its menu.
+  if (!isMobile) await page.getByRole('button', { name: 'Reorder' }).click()
+  await rowAction(page, row(page, 'Salary'), 'Move Salary (CAD) up', 'Move up')
   await expect.poll(async () => (await names())[2]).toContain('Salary')
   await screenshot(page, 'reorder', { fullPage: false })
-  await page.getByRole('button', { name: 'Done' }).click()
-  await page.getByRole('button', { name: 'Favourite: Dining out (CAD)' }).click()
-  await expect(page.getByRole('button', { name: 'Favourite: Dining out (CAD)' })).toHaveAttribute('aria-pressed', 'false')
+  if (!isMobile) await page.getByRole('button', { name: 'Done' }).click()
+  await rowAction(page, row(page, 'Dining out'), 'Favourite: Dining out (CAD)', 'Remove from favourites')
+  // Not a favourite any more: after the two that are left comes the first category.
+  await expect.poll(async () => (await names())[3]).not.toContain('Dining out')
+  if (!isMobile) {
+    const star = page.getByRole('button', { name: 'Favourite: Dining out (CAD)' })
+    await expect(star).toHaveAttribute('aria-pressed', 'false')
+  }
 
   // Kept on the server, so also after a reload.
   await page.reload()
@@ -266,15 +303,17 @@ test('favourites come first and can be put in order', async ({ page }) => {
     expect.stringContaining('Groceries'),
     expect.stringContaining('Salary'),
   ])
+  expect((await names())[3]).not.toContain('Dining out')
 })
 
 test('a ledger shows one currency, or one account of it', async ({ page }) => {
   await open(page, 'Ledgers')
-  await expect(page.getByLabel('Currency')).toHaveValue('PHP')
+  await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeVisible()
   const table = page.getByRole('table', { name: 'Ledger' })
   await expect(table).toContainText('PHP')
   await expect(table).not.toContainText('CAD')
-  await page.getByLabel('Account').selectOption('Pocket Wallet')
+  await page.getByRole('button', { name: 'Account: All PHP accounts. Change' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Pocket Wallet' }).click()
   await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
   await expect(page.locator('main dl')).toHaveCount(1)
   // The balance of the account is that of its newest transaction.
@@ -326,7 +365,7 @@ test('a member sees the shared account only, and may set a category and add a no
   await expect(table).toContainText('Pocket Wallet')
   await expect(table).not.toContainText('CAD')
   const first = table.getByRole('row').filter({ has: page.getByRole('button') }).first()
-  await first.getByRole('button', { name: /Set category of/ }).click()
+  await rowAction(page, first, /Set category of/, 'Set category')
   const dialog = page.getByRole('dialog', { name: 'Set category' })
   await expect(dialog.getByRole('textbox')).toHaveCount(0)
   await dialog.getByLabel('Category').selectOption('Gifts')
@@ -360,7 +399,7 @@ test('five years of transactions scroll to the end, and stay quick to scroll and
     }
     return times.sort((a, b) => a - b)
   })
-  const field = page.getByLabel('Search descriptions')
+  const field = await searchField(page, 'Search descriptions')
   const keys: number[] = []
   for (const letter of 'groceries') {
     const start = Date.now()

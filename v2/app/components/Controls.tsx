@@ -11,15 +11,6 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return <div className={styles.toolbar}>{children}</div>
 }
 
-export function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className={styles.field}>
-      {label}
-      <input className={styles.input} type="search" value={value} onChange={(event) => onChange(event.target.value)} />
-    </label>
-  )
-}
-
 export function SelectField({
   label,
   value,

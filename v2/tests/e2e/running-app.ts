@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { serve } from '@hono/node-server'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import type { AddressInfo } from 'node:net'
 import type { Pool } from 'pg'
 import { localSignIn } from '../../local/sign-in.ts'
@@ -54,6 +54,32 @@ export async function signIn(page: Page, origin: string, email: string) {
   await expect(page.getByRole('heading', { name: 'Budgets' })).toBeVisible()
 }
 
+/** A finger that stays on a row. */
+export const hold = (row: Locator) => row.click({ delay: 600 })
+
+/** What a row offers: a button in a table, and on a stacked row an entry in the menu that holding opens. */
+export async function rowAction(page: Page, row: Locator, button: string | RegExp, entry: string) {
+  if (!test.info().project.use.isMobile) return row.getByRole('button', { name: button }).click()
+  await hold(row)
+  await page.getByRole('dialog').getByRole('button', { name: entry, exact: true }).click()
+}
+
+/** The search field takes the place of the header once it is asked for. */
+export async function searchField(page: Page, label: string) {
+  const field = page.getByRole('searchbox', { name: label })
+  const button = page.getByRole('button', { name: 'Search', exact: true })
+  await expect(field.or(button)).toBeVisible()
+  if (await button.isVisible()) await button.click()
+  return field
+}
+
+/** A wide screen has the link at the top of every page, a phone has it behind "More". */
+export async function openAccounts(page: Page) {
+  if (test.info().project.use.isMobile) await page.getByRole('link', { name: 'More', exact: true }).click()
+  await page.getByRole('link', { name: /Accounts and sharing/ }).filter({ visible: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts and sharing' })).toBeVisible()
+}
+
 /** Another person on a device of the same kind. */
 export async function anotherPage(browser: Browser) {
   const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = test.info().project.use
@@ -72,6 +98,8 @@ export async function expectGoodLayout(page: Page) {
   const small = await page
     .locator('main, dialog')
     .locator('button, a, select, input:not([type=checkbox]), label:has(input[type=checkbox])')
+    // What is not shown on this screen, such as the month arrows on a phone, cannot be tapped.
+    .filter({ visible: true })
     .evaluateAll((elements) =>
       elements
         .filter((element) => element.getBoundingClientRect().height < 44)

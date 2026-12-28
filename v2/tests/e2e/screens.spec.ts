@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { rowAction, searchField } from './running-app.ts'
 
 test.beforeEach(({ page }) =>
   page.route('**/api/health', (route) => route.fulfill({ json: { server: 'ok', database: 'ok' } })),
@@ -17,6 +18,8 @@ async function expectTouchTargets(page: Page) {
     .locator('main')
     // A box is ticked by its whole label.
     .locator('button, input:not([type=checkbox]), label:has(input[type=checkbox]), select, a')
+    // What is not shown on this screen, such as the month arrows on a phone, cannot be tapped.
+    .filter({ visible: true })
     .evaluateAll((elements) =>
       elements
         .filter((element) => element.getBoundingClientRect().height < 44)
@@ -150,32 +153,57 @@ test('a long list keeps only the rows near the screen and loads further pages', 
 
 test('transactions can be searched and filtered', async ({ page }) => {
   await page.goto('/transactions')
-  await page.getByRole('button', { name: 'Account: All accounts' }).click()
-  await page.getByRole('checkbox', { name: 'Pocket Wallet (PHP)' }).check()
-  await screenshot(page, 'account-filter')
-  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
+  await screenshot(page, 'account-choice')
+  await page.getByRole('dialog').getByRole('button', { name: 'Pocket Wallet (PHP)' }).click()
+  await expect(page.getByRole('button', { name: 'Account: Pocket Wallet (PHP). Change' })).toBeVisible()
   const summary = page.locator('dl')
   await expect(summary).toHaveCount(1)
   await expect(summary).toContainText('PHP')
 
-  await page.getByLabel('Search descriptions').fill('jeepney')
+  const field = await searchField(page, 'Search descriptions')
+  await field.fill('jeepney')
   const cells = page.getByRole('table').getByRole('cell')
   await expect(cells.filter({ hasText: 'Wet market' })).toHaveCount(0)
   await expect(cells.filter({ hasText: 'Jeepney fare' }).first()).toBeVisible()
 
-  await page.getByLabel('Search descriptions').fill('nothing like this')
+  await field.fill('nothing like this')
   await expect(page.getByText('No transactions match.')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  await page.getByRole('button', { name: 'Filter' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Transit' }).click()
+  await screenshot(page, 'filter')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByText(/^Showing: .*Transit/)).toBeVisible()
+  await expect(cells.filter({ hasText: 'Wet market' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.getByText(/^Showing:/)).toHaveCount(0)
 })
 
-test('cash flow moves between months, not past this one', async ({ page }) => {
+test('cash flow moves between months, not past this one', async ({ page, isMobile }) => {
   await page.goto('/cash-flow')
   const next = page.getByRole('button', { name: 'Next month' })
   const month = page.locator('main [aria-live]')
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
   const current = await month.innerText()
-  await expect(next).toBeDisabled()
-  await page.getByRole('button', { name: 'Previous month' }).click()
-  await expect(month).not.toHaveText(current)
-  await next.click()
+  if (isMobile) {
+    // No arrows: the month is in the title, and the list of months starts with this one.
+    await expect(next).toBeHidden()
+    const choice = page.getByRole('button', { name: /^Month: / })
+    const months = page.getByRole('dialog').getByRole('button')
+    await choice.click()
+    await expect(months.first()).toHaveText(current)
+    await months.nth(1).click()
+    await expect(month).not.toHaveText(current)
+    await choice.click()
+    await months.first().click()
+  } else {
+    await expect(next).toBeDisabled()
+    await page.getByRole('button', { name: 'Previous month' }).click()
+    await expect(month).not.toHaveText(current)
+    await next.click()
+  }
   await expect(month).toHaveText(current)
 })
 
@@ -212,16 +240,234 @@ test('a note can be added and deleted', async ({ page }) => {
   await page.getByRole('link', { name: 'Notes' }).click()
   await expect(row).toBeVisible()
 
-  await row.getByRole('button', { name: /Delete note/ }).click()
+  const remove = () => rowAction(page, row, /Delete note/, 'Delete note…')
+  await remove()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   await expect(row).toBeVisible()
-  await row.getByRole('button', { name: /Delete note/ }).click()
+  await remove()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await row.getByRole('button', { name: /Delete note/ }).click()
+  await remove()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect(row).toHaveCount(0)
   await expect(count).toHaveText(before)
+})
+
+/** A finger resting on something, as a touch screen reports it. */
+async function touchAndHold(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const touch = await page.context().newCDPSession(page)
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await page.waitForTimeout(700)
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await touch.detach()
+}
+
+test('a stacked row opens its details on a tap and its actions on a hold or by keyboard', async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budgets')
+  const row = page.getByRole('row').filter({ hasText: 'Coffee' }).first()
+  const tap = row.getByRole('button', { name: 'Coffee', exact: true })
+  const menu = page.getByRole('dialog', { name: 'Actions for Coffee' })
+
+  // Edge to edge.
+  await expect(tap).toBeVisible()
+  const box = (await row.boundingBox())!
+  expect([Math.round(box.x), Math.round(box.width)]).toEqual([0, 390])
+
+  // What the table has as buttons in the row is in the menu here.
+  await expect(row.getByRole('button', { name: /^Favourite: / })).toHaveCount(0)
+
+  await expect(tap).toHaveAttribute('aria-expanded', 'false')
+  if (isMobile) await tap.tap()
+  else await tap.click()
+  await expect(tap).toHaveAttribute('aria-expanded', 'true')
+  await expect(row).toContainText('Built up until today')
+  await expect(page.getByRole('status')).toHaveText('Hold a row for its actions')
+  await screenshot(page, 'row-details')
+  // The row's own line closes it again; the details under it are for reading.
+  const line = { position: { x: 60, y: 20 } }
+  if (isMobile) await tap.tap(line)
+  else await tap.click(line)
+  await expect(tap).toHaveAttribute('aria-expanded', 'false')
+
+  if (isMobile) await touchAndHold(page, tap)
+  else await row.click({ delay: 600 })
+  await expect(menu).toBeVisible()
+  await screenshot(page, 'row-actions')
+  // Lifting the finger is not a tap as well.
+  await expect(tap).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(tap).toBeFocused()
+
+  await page.keyboard.press('Shift+Enter')
+  // The sample budgets cannot be edited; marking a favourite is what each of them offers.
+  await expect(menu.getByRole('button', { name: /(Add to|Remove from) favourites/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(tap).toBeFocused()
+
+  // Not seen, and not in the way of the tab key, but there for a screen reader.
+  await row.getByRole('button', { name: 'Actions for Coffee' }).dispatchEvent('click')
+  await expect(menu).toBeVisible()
+})
+
+test('a list is a table or stacked rows at every width, and never goes back and forth', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Sizes the window of a computer.')
+  await page.goto('/budgets')
+  const list = page.getByRole('table', { name: 'Budgets' })
+  await expect(list.getByRole('row').nth(1)).toBeVisible()
+  const listWidth = () => list.evaluate((element) => element.getBoundingClientRect().width)
+  // Narrow enough that the page fills the window: what the list does not get stays the same then.
+  await page.setViewportSize({ width: 1000, height: 800 })
+  const around = 1000 - (await listWidth())
+  const seen: [number, boolean, boolean, number][] = []
+  for (const width of [828, 829, 830, 831, 832, 833]) {
+    await page.setViewportSize({ width: width + around, height: 800 })
+    await expect.poll(listWidth).toBe(width)
+    // What the script and the style sheet each made of it, and how often that changed in half a second.
+    seen.push(
+      await list.evaluate(async (element) => {
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        let changes = 0
+        const observer = new MutationObserver((records) => (changes += records.length))
+        observer.observe(element, { attributes: true, attributeFilter: ['class'] })
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        observer.disconnect()
+        const hasRowButtons = element.querySelector('[data-row-button]') !== null
+        const hasColumns = getComputedStyle(element.querySelector('[role=rowgroup]')!).position === 'static'
+        return [element.getBoundingClientRect().width, !hasRowButtons, hasColumns, changes]
+      }),
+    )
+  }
+  expect(seen).toEqual([828, 829, 830, 831, 832, 833].map((width) => [width, width >= 830, width >= 830, 0]))
+})
+
+test('a search says its currency also once it is scrolled, and can change it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/budgets')
+  await (await searchField(page, 'Search items')).fill('e')
+  const currency = page.getByRole('button', { name: 'Currency: CAD. Change' })
+  await expect(currency).toBeVisible()
+  await expect(page.getByText(/^\d+ budgets? in CAD · \d+ in PHP/)).toBeVisible()
+  await screenshot(page, 'search')
+  await page.evaluate(() => window.scrollTo(0, 300))
+  await expect(currency).toBeInViewport()
+  await expectTouchTargets(page)
+  await expectNoSidewaysScroll(page)
+  await currency.click()
+  await page.getByRole('dialog', { name: 'Currency' }).getByRole('button', { name: 'PHP' }).click()
+  await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeVisible()
+  await expect(page.getByRole('searchbox')).toHaveValue('e')
+})
+
+/** How well the frame around the focused control can be seen: on what it stands on, and on a second ground. */
+function focusFrame(control: Locator, around: string) {
+  return control.evaluate((element, around) => {
+    const channels = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number)
+    const luminance = (color: string) => {
+      const [r, g, b] = channels(color).map((part) => {
+        const s = part / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const contrast = (one: string, other: string) => {
+      const [high, low] = [luminance(one), luminance(other)].sort((a, b) => b - a)
+      return (high! + 0.05) / (low! + 0.05)
+    }
+    const { outlineStyle, outlineWidth, outlineColor, backgroundColor } = getComputedStyle(element)
+    const ground = getComputedStyle(element.closest(around)!).backgroundColor
+    const own = channels(backgroundColor)[3] === 0 ? ground : backgroundColor
+    return {
+      drawn: element.matches(':focus-visible') && outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2,
+      contrast: Math.min(contrast(outlineColor, ground), contrast(outlineColor, own)),
+      color: outlineColor,
+    }
+  }, around)
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the keyboard focus can be seen in the currency sheet and in the header, ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/budgets')
+    const currency = page.getByRole('button', { name: 'Currency: CAD. Change' })
+    const sheet = page.getByRole('dialog', { name: 'Currency' })
+    const onField = colorScheme === 'light' ? 'rgb(246, 250, 236)' : 'rgb(237, 244, 224)'
+
+    /** Opens the sheet with the keyboard, looks at each entry, and leaves without choosing. */
+    async function checkSheet(ground: string) {
+      await currency.focus()
+      await page.keyboard.press('Enter')
+      await expect(sheet).toBeVisible()
+      const entries = sheet.getByRole('button')
+      expect(await entries.count()).toBeGreaterThan(1)
+      for (let i = 0; i < (await entries.count()); i++) {
+        const entry = entries.nth(i)
+        if (i) await page.keyboard.press('Tab')
+        await expect(entry).toBeFocused()
+        const frame = await focusFrame(entry, 'dialog')
+        expect(frame.drawn).toBe(true)
+        expect(frame.contrast).toBeGreaterThanOrEqual(3)
+      }
+      await page.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+      await expect(currency).toBeFocused()
+      // On the green ground the frame is the light one.
+      expect(await focusFrame(currency, ground)).toMatchObject({ drawn: true, color: onField })
+    }
+
+    await checkSheet('[data-hero]')
+    await page.getByRole('button', { name: 'Filter' }).focus()
+    const filter = await focusFrame(page.getByRole('button', { name: 'Filter' }), 'div')
+    expect(filter).toMatchObject({ drawn: true, color: onField })
+    expect(filter.contrast).toBeGreaterThanOrEqual(3)
+
+    await (await searchField(page, 'Search items')).fill('e')
+    await expect(page.getByText(/^\d+ budgets? in CAD · \d+ in PHP/)).toBeVisible()
+    await checkSheet('div')
+  })
+}
+
+test('a search in one account names its currency also once it is scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/transactions')
+  await page.getByRole('button', { name: /^Account: / }).click()
+  await page.getByRole('dialog').getByRole('button').nth(1).click()
+  await (await searchField(page, 'Search descriptions')).fill('e')
+  const currency = page.locator('[data-currency]')
+  await expect(currency).toHaveText(/^[A-Z]{3}$/)
+  await page.evaluate(() => window.scrollTo(0, 300))
+  await expect(currency).toBeInViewport()
+  await expectNoSidewaysScroll(page)
+  await screenshot(page, 'search-account')
+})
+
+test('the header stays and shrinks to one line with the figure', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budgets')
+  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  const heading = page.getByRole('heading', { level: 1, name: 'Budgets' })
+  const short = page.getByRole('button', { name: /^Budgets\s*CAD/ })
+  await expect(short).toHaveCount(0)
+
+  await page.evaluate(() => window.scrollTo(0, 700))
+  await expect(short).toBeVisible()
+  // The bar with the title and the buttons is all that is left, at the top.
+  const bar = (await page.getByRole('button', { name: 'Search', exact: true }).locator('..').boundingBox())!
+  expect([Math.round(bar.y), Math.round(bar.height)]).toEqual([0, 52])
+  await expect(heading).toBeAttached()
+  await expectNoSidewaysScroll(page)
+  await screenshot(page, 'scrolled')
+
+  await short.click()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(short).toHaveCount(0)
 })
 
 test('the screens work without a connection and keep no data on the device', async ({ page, context }) => {

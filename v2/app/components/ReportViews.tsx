@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { formatDay, formatMonth, formatShortMonth, monthsFrom, today } from '../data/dates.ts'
-import { formatMoney, formatPercent, signOf } from '../data/money.ts'
+import { absolute, formatMoney, formatPercent, signOf } from '../data/money.ts'
 import type {
   ForecastReport,
   MonthFigures,
@@ -16,12 +16,16 @@ import type {
 import { DataList, toEntries, type Column } from './DataList.tsx'
 import { kindAndCategory } from './headings.ts'
 import { MatrixTable, type MatrixColumn, type MatrixRow } from './MatrixTable.tsx'
-import { Summary } from './Page.tsx'
+import { Money } from './Money.tsx'
+import { Figure, Hero, type FigureData } from './Page.tsx'
 import styles from './PagedList.module.css'
 
 export interface ViewProps<Name extends ReportName> {
   report: Reports[Name] & ReportFrame
   currency: string
+  /** Those the person has accounts in. The figure of the report is what chooses among them. */
+  currencies: string[]
+  onCurrency: (currency: string) => void
 }
 
 type Line<Report extends { lines: unknown[] }> = Report['lines'][number]
@@ -35,6 +39,28 @@ const itemColumn = <T extends ReportLine>(): Column<T> => ({
 })
 const NOTHING = 'No transactions in this time.'
 
+/** The answer of a report, above its table. */
+function Answer({
+  figure,
+  currencies,
+  onCurrency,
+}: {
+  figure: FigureData
+  currencies: string[]
+  onCurrency: (currency: string) => void
+}) {
+  return (
+    <Hero>
+      <Figure figures={[figure]} currencies={currencies} onCurrency={onCurrency} />
+    </Hero>
+  )
+}
+
+/** An amount in a row: the report is in one currency, which its header says. */
+const once = (amount: string, currency: string, signed = false) => (
+  <Money once money={{ amount, currency }} signed={signed} />
+)
+
 function moneyIn(currency: string) {
   return {
     money: (amount: string) => formatMoney({ amount, currency }),
@@ -42,7 +68,7 @@ function moneyIn(currency: string) {
   }
 }
 
-export function MonthlyView({ report, currency }: ViewProps<'monthly'>) {
+export function MonthlyView({ report, currency, currencies, onCurrency }: ViewProps<'monthly'>) {
   const { signed, money } = moneyIn(currency)
   // In December every month has figures, but the year is not over.
   const isDone = report.year < Number(today().slice(0, 4))
@@ -103,24 +129,19 @@ export function MonthlyView({ report, currency }: ViewProps<'monthly'>) {
 
   return (
     <>
-      <Summary
-        cards={[
-          {
-            key: 'year',
-            figures: [
-              ['Income', signed(report.income.yearToDate)],
-              ['Spending', signed(report.spending.yearToDate)],
-              ['Net', signed(report.net.yearToDate)],
-            ],
-          },
-          {
-            key: 'cash',
-            figures: [
-              [`Cash before ${report.year}`, money(report.cash.before)],
-              [isDone ? `Cash after ${report.year}` : 'Cash now', money(report.cash.now)],
-            ],
-          },
-        ]}
+      <Answer
+        currencies={currencies}
+        onCurrency={onCurrency}
+        figure={{
+          money: { amount: absolute(report.net.yearToDate), currency },
+          words: signOf(report.net.yearToDate) < 0 ? 'more out than in' : 'kept',
+          lines: [
+            ['Income', signed(report.income.yearToDate)],
+            ['Spending', signed(report.spending.yearToDate)],
+            [`Cash before ${report.year}`, money(report.cash.before)],
+            [isDone ? `Cash after ${report.year}` : 'Cash now', money(report.cash.now)],
+          ],
+        }}
       />
       <p className={styles.count}>
         The average is over {report.averageOver} {report.averageOver === 1 ? 'month' : 'months'}
@@ -131,10 +152,10 @@ export function MonthlyView({ report, currency }: ViewProps<'monthly'>) {
   )
 }
 
-export function ForecastView({ report, currency }: ViewProps<'forecast'>) {
+export function ForecastView({ report, currency, currencies, onCurrency }: ViewProps<'forecast'>) {
   const { money } = moneyIn(currency)
   const columns = useMemo((): Column<Line<ForecastReport>>[] => {
-    const show = (amount: string) => formatMoney({ amount, currency })
+    const show = (amount: string) => once(amount, currency)
     return [
       itemColumn(),
       { header: 'So far', width: '140px', phone: 'hidden', end: true, cell: (line) => show(line.soFar) },
@@ -165,7 +186,7 @@ export function ForecastView({ report, currency }: ViewProps<'forecast'>) {
             <span className={styles.small}>
               Budget {show(budget)}
               <br />
-              {formatMoney({ amount: overBudget.replace('-', ''), currency })}{' '}
+              {show(overBudget.replace('-', ''))}{' '}
               {signOf(overBudget) > 0 ? 'above it' : 'below it'}
             </span>
           ),
@@ -176,27 +197,22 @@ export function ForecastView({ report, currency }: ViewProps<'forecast'>) {
 
   return (
     <>
-      <Summary
-        cards={[
-          {
-            key: 'year',
-            figures: [
-              ['Income', money(report.income.forecast)],
-              ['Spending', money(report.spending.forecast)],
-              ['Net', money(report.net.forecast)],
-            ],
-          },
-          {
-            key: 'cash',
-            figures: [
-              ['Cash now', money(report.cashNow)],
-              ...(report.transfersRest === undefined || signOf(report.transfersRest) === 0
-                ? []
-                : [['Transfers still expected', money(report.transfersRest)] as [string, string]]),
-              [`Cash at the end of ${report.year}`, money(report.cashAtYearEnd)],
-            ],
-          },
-        ]}
+      <Answer
+        currencies={currencies}
+        onCurrency={onCurrency}
+        figure={{
+          money: { amount: report.cashAtYearEnd, currency },
+          words: `at the end of ${report.year}`,
+          lines: [
+            ['Income', money(report.income.forecast)],
+            ['Spending', money(report.spending.forecast)],
+            ['Net', money(report.net.forecast)],
+            ['Cash now', money(report.cashNow)],
+            ...(report.transfersRest === undefined || signOf(report.transfersRest) === 0
+              ? []
+              : [['Transfers still expected', money(report.transfersRest)] as [string, string]]),
+          ],
+        }}
       />
       <p className={styles.count}>
         {report.basedOn
@@ -208,11 +224,11 @@ export function ForecastView({ report, currency }: ViewProps<'forecast'>) {
   )
 }
 
-export function YearsView({ report, currency }: ViewProps<'years'>) {
+export function YearsView({ report, currency, currencies, onCurrency }: ViewProps<'years'>) {
   const { money, signed } = moneyIn(currency)
   const { year } = report
   const columns = useMemo((): Column<Line<YearsReport>>[] => {
-    const show = (amount: string) => formatMoney({ amount, currency })
+    const show = (amount: string) => once(amount, currency)
     return [
       itemColumn(),
       { header: `All of ${year - 1}`, width: '145px', phone: 'hidden', end: true, cell: (line) => show(line.wholeBefore) },
@@ -232,7 +248,7 @@ export function YearsView({ report, currency }: ViewProps<'years'>) {
         end: true,
         cell: (line) => (
           <>
-            <span className={styles.amount}>{formatMoney({ amount: line.change, currency }, { signed: true })}</span>
+            <span className={styles.amount}>{once(line.change, currency, true)}</span>
             <span className={styles.small}>{formatPercent(line.changePercent, { signed: true })}</span>
           </>
         ),
@@ -241,7 +257,7 @@ export function YearsView({ report, currency }: ViewProps<'years'>) {
         <>
           <strong className={styles.amount}>{show(line.now)}</strong>
           <span className={styles.small}>
-            {formatMoney({ amount: line.change, currency }, { signed: true })}
+            {once(line.change, currency, true)}
             <br />
             {formatPercent(line.changePercent, { signed: true })}
           </span>
@@ -252,15 +268,22 @@ export function YearsView({ report, currency }: ViewProps<'years'>) {
   const entries = useMemo(() => toEntries(report.lines, { labelOf: kindAndCategory }), [report])
   return (
     <>
-      <Summary
-        cards={(['income', 'spending', 'net'] as const).map((key) => ({
-          key,
-          figures: [
-            [key === 'income' ? 'Income' : key === 'spending' ? 'Spending' : 'Net', money(report[key].now)],
-            [String(year - 1), money(report[key].before)],
-            ['Change', `${signed(report[key].change)} (${formatPercent(report[key].changePercent, { signed: true })})`],
-          ],
-        }))}
+      <Answer
+        currencies={currencies}
+        onCurrency={onCurrency}
+        figure={{
+          money: { amount: absolute(report.spending.change), currency },
+          words: `${signOf(report.spending.change) < 0 ? 'less' : 'more'} spent than in ${year - 1}`,
+          lines: (['income', 'spending', 'net'] as const).flatMap((key): [string, string][] => {
+            const name = key === 'income' ? 'Income' : key === 'spending' ? 'Spending' : 'Net'
+            const change = `${signed(report[key].change)} (${formatPercent(report[key].changePercent, { signed: true })})`
+            return [
+              [name, money(report[key].now)],
+              [`${name} in ${year - 1}`, money(report[key].before)],
+              [`${name}, change`, change],
+            ]
+          }),
+        }}
       />
       <p className={styles.count}>
         Jan 1 to {formatDay(report.until)}, compared with Jan 1 to {formatDay(report.untilBefore)}.
@@ -270,7 +293,7 @@ export function YearsView({ report, currency }: ViewProps<'years'>) {
   )
 }
 
-export function RatiosView({ report, currency }: ViewProps<'ratios'>) {
+export function RatiosView({ report, currency, currencies, onCurrency }: ViewProps<'ratios'>) {
   const { money } = moneyIn(currency)
   const columns = useMemo(
     (): Column<Line<RatiosReport>>[] => [
@@ -289,7 +312,7 @@ export function RatiosView({ report, currency }: ViewProps<'ratios'>) {
         width: '170px',
         phone: 'value',
         end: true,
-        cell: (line) => <strong className={styles.amount}>{formatMoney({ amount: line.amount, currency })}</strong>,
+        cell: (line) => <strong className={styles.amount}>{once(line.amount, currency)}</strong>,
       },
     ],
     [currency],
@@ -303,7 +326,7 @@ export function RatiosView({ report, currency }: ViewProps<'ratios'>) {
           return (
             share && (
               <span>
-                {formatMoney({ amount: share.amount, currency })} · {formatPercent(share.ofSpending)} of spending ·{' '}
+                {once(share.amount, currency)} · {formatPercent(share.ofSpending)} of spending ·{' '}
                 {formatPercent(share.ofIncome)} of income
               </span>
             )
@@ -314,24 +337,19 @@ export function RatiosView({ report, currency }: ViewProps<'ratios'>) {
   )
   return (
     <>
-      <Summary
-        cards={[
-          {
-            key: 'all',
-            figures: [
-              ['Income', money(report.income)],
-              ['Spending', money(report.spending.amount)],
-              ['Kept', money(report.saved.amount)],
-            ],
-          },
-          {
-            key: 'shares',
-            figures: [
-              ['Spent of income', formatPercent(report.spending.ofIncome)],
-              ['Kept of income', formatPercent(report.saved.ofIncome)],
-            ],
-          },
-        ]}
+      <Answer
+        currencies={currencies}
+        onCurrency={onCurrency}
+        figure={{
+          money: { amount: absolute(report.saved.amount), currency },
+          words: signOf(report.saved.amount) < 0 ? 'more out than in' : 'kept',
+          lines: [
+            ['Income', money(report.income)],
+            ['Spending', money(report.spending.amount)],
+            ['Spent of income', formatPercent(report.spending.ofIncome)],
+            ['Kept of income', formatPercent(report.saved.ofIncome)],
+          ],
+        }}
       />
       <p className={styles.count}>
         Jan 1 to {formatDay(report.until)}. The largest category is first.
@@ -343,10 +361,10 @@ export function RatiosView({ report, currency }: ViewProps<'ratios'>) {
 
 const DIRECTIONS = { up: '↑ Up', down: '↓ Down', steady: '→ Steady' }
 
-export function TrendView({ report, currency }: ViewProps<'trend'>) {
+export function TrendView({ report, currency, currencies, onCurrency }: ViewProps<'trend'>) {
   const { money } = moneyIn(currency)
   const columns = useMemo((): Column<Line<TrendReport>>[] => {
-    const show = (amount: string) => formatMoney({ amount, currency })
+    const show = (amount: string) => once(amount, currency)
     return [
       itemColumn(),
       ...report.months.map((month, i): Column<Line<TrendReport>> => ({
@@ -382,17 +400,20 @@ export function TrendView({ report, currency }: ViewProps<'trend'>) {
   const entries = useMemo(() => toEntries(report.lines, { labelOf: kindAndCategory }), [report])
   return (
     <>
-      <Summary
-        cards={(['income', 'spending', 'net'] as const).map((key) => ({
-          key,
-          figures: [
-            [
-              key === 'income' ? 'Income a month' : key === 'spending' ? 'Spending a month' : 'Net a month',
-              money(report[key].average),
-            ],
-            ['Trend', trendText(report[key])],
+      <Answer
+        currencies={currencies}
+        onCurrency={onCurrency}
+        figure={{
+          money: { amount: report.spending.average, currency },
+          words: 'spent a month',
+          lines: [
+            ['Spending, trend', trendText(report.spending)],
+            ['Income a month', money(report.income.average)],
+            ['Income, trend', trendText(report.income)],
+            ['Net a month', money(report.net.average)],
+            ['Net, trend', trendText(report.net)],
           ],
-        }))}
+        }}
       />
       <p className={styles.count}>
         The average of the last three complete months, compared with the three before them. Less than 5% is steady.

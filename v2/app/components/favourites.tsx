@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useFavourites, useSaveFavourites } from '../data/queries.ts'
 import type { Favourite, FavouriteList } from '../data/types.ts'
 import controls from './Controls.module.css'
-import { toEntries, type Entry } from './DataList.tsx'
+import { toEntries, type Entry, type RowAction } from './DataList.tsx'
 import styles from './favourites.module.css'
 
 interface Line {
@@ -139,7 +139,20 @@ export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, hea
       )
     }
 
-    return { entries, buttons, reordering: inOrder, error }
+    /** What `buttons` does, as entries of the menu of a stacked row. There is no mode to reorder there. */
+    function actions(line: T): RowAction[] {
+      const key = keyOf(line)
+      if (!key || !favourites) return []
+      const index = top.indexOf(line)
+      if (index < 0) return [{ label: 'Add to favourites', onSelect: () => mutate([...favourites, key]) }]
+      return [
+        { label: 'Remove from favourites', onSelect: () => mutate(favourites.filter((one) => !same(one, key))) },
+        ...(index > 0 ? [{ label: 'Move up', onSelect: () => move(line, -1) }] : []),
+        ...(index < top.length - 1 ? [{ label: 'Move down', onSelect: () => move(line, 1) }] : []),
+      ]
+    }
+
+    return { entries, buttons, actions, reordering: inOrder, error }
   }, [favourites, lines, reordering, mutate, error, currencyOf, headingOf, summaryOf])
 }
 

@@ -1,16 +1,19 @@
 .section {
-  margin-bottom: var(--space-8);
+  margin-bottom: var(--space-6);
 }
 
+/* A group starts with space and a band across the screen; its rows stay plain. */
 .heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 44px;
-  margin-bottom: var(--space-2);
+  min-height: 56px;
+  padding: var(--space-1) var(--space-4);
+  background-color: var(--color-band);
 }
+
 
 .heading h2 {
   font-family: var(--font-head);
@@ -28,11 +31,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-bottom: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (max-width: 768px) {
+  .section {
+    margin-inline: calc(-1 * var(--space-4));
+  }
 }
 
 /* The buttons go below the text where there is no room beside it. */
@@ -57,14 +63,15 @@
 }
 
 .group {
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .group .list .row {
-  margin-left: var(--space-4);
+  padding-left: var(--space-8);
 }
 
 .empty {
+  padding: var(--space-3) var(--space-4);
   color: var(--color-text-muted);
 }
 

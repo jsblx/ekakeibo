@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test'
-import { anotherPage, expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import {
+  anotherPage,
+  expectGoodLayout,
+  openAccounts,
+  screenshot,
+  signIn,
+  startApp,
+  type RunningApp,
+} from './running-app.ts'
 
 let app: RunningApp | undefined
 let origin: string
@@ -44,7 +52,7 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
     await page.evaluate(async () => [document.cookie, localStorage.length, (await indexedDB.databases()).length]),
   ).toEqual(['', 0, 0])
 
-  await page.getByRole('link', { name: /Accounts and sharing/ }).click()
+  await openAccounts(page)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
   await page.reload()
@@ -54,7 +62,7 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
 
 test('two people form a group and share one of two accounts', async ({ page, browser }) => {
   await signIn(page, origin, 'alex@example.com')
-  await page.getByRole('link', { name: /Accounts and sharing/ }).click()
+  await openAccounts(page)
   await expect(page.getByText('No accounts yet.')).toBeVisible()
 
   for (const [name, currency] of [
@@ -79,7 +87,7 @@ test('two people form a group and share one of two accounts', async ({ page, bro
 
   const other = await anotherPage(browser)
   await signIn(other, origin, 'sam@example.com')
-  await other.getByRole('link', { name: /Accounts and sharing/ }).click()
+  await openAccounts(other)
   await other.getByRole('button', { name: 'Accept Household' }).click()
   await expect(other.getByRole('group', { name: 'Household' })).toContainText('alex@example.com')
   // In the group, but nothing is shared yet.
@@ -104,20 +112,21 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await expect(other.getByText('Private savings')).toHaveCount(0)
   await expect(accounts.getByRole('button', { name: /Delete|Edit|Share/ })).toHaveCount(0)
   await other.getByRole('link', { name: 'Transactions' }).click()
-  await other.getByRole('button', { name: 'Account: All accounts' }).click()
-  await expect(other.getByRole('checkbox')).toHaveCount(1)
-  await expect(other.getByRole('checkbox', { name: 'Everyday chequing (CAD)' })).toBeVisible()
+  await other.getByRole('button', { name: 'Account: All accounts. Change' }).click()
+  // All of them together, and the one that is shared.
+  const choices = other.getByRole('dialog', { name: 'Which account?' }).getByRole('button')
+  await expect(choices).toHaveText(['All accounts', 'Everyday chequing (CAD)'])
   await other.context().close()
 })
 
 test('a session that ended elsewhere sends the person to sign in', async ({ page, browser }) => {
   await signIn(page, origin, 'alex@example.com')
-  await page.getByRole('link', { name: /Accounts and sharing/ }).click()
+  await openAccounts(page)
   await expect(page.getByText('No accounts yet.')).toBeVisible()
 
   const other = await anotherPage(browser)
   await signIn(other, origin, 'alex@example.com')
-  await other.getByRole('link', { name: /Accounts and sharing/ }).click()
+  await openAccounts(other)
   await other.getByRole('button', { name: 'Sign out on all devices' }).click()
   await expect(other.getByRole('link', { name: 'Sign in' })).toBeVisible()
   await other.context().close()

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import controls from '../components/Controls.module.css'
 import { DataList, toEntries, type Column } from '../components/DataList.tsx'
+import list from '../components/DataList.module.css'
+import { Icon } from '../components/Icon.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import styles from '../components/PagedList.module.css'
 import { ProjectDialog } from '../components/ProjectDialogs.tsx'
@@ -15,9 +16,14 @@ const COLUMNS: Column<Project>[] = [
     width: 'minmax(0, 1fr)',
     phone: 'title',
     cell: (project) => (
-      <Link className={styles.open} to={`/projects/${project.id}`}>
-        {project.name}
-      </Link>
+      <>
+        <Link className={list.rowLink} to={`/projects/${project.id}`}>
+          {project.name}
+        </Link>
+        <span className={list.arrow}>
+          <Icon name="next" />
+        </span>
+      </>
     ),
   },
   { header: 'Entries', width: '80px', phone: 'hidden', end: true, cell: (project) => project.entries },
@@ -50,11 +56,7 @@ export default function Projects() {
   const entries = useMemo(() => toEntries(data ?? []), [data])
   return (
     <>
-      <PageHeader title="Projects">
-        <button type="button" className={controls.button} onClick={() => setAdding(true)}>
-          Add project
-        </button>
-      </PageHeader>
+      <PageHeader title="Projects" add={{ label: 'Add project', onClick: () => setAdding(true) }} />
       {data ? (
         <>
           <p className={styles.count}>

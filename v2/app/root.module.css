@@ -2,19 +2,19 @@
 .content {
   max-width: 1040px;
   margin: 0 auto;
-  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-4) calc(88px + env(safe-area-inset-bottom));
+  /* On a phone the header of a page is at the very top. */
+  padding: env(safe-area-inset-top) var(--space-4) calc(88px + env(safe-area-inset-bottom));
 }
 
 .sample {
-  margin-bottom: var(--space-3);
+  padding: var(--space-2) 0;
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
 
+/* On a phone it is behind "More", and the header starts at the top. */
 .person {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--space-2);
+  display: none;
 }
 
 .person a {
@@ -29,6 +29,12 @@
 }
 
 @media (min-width: 769px) {
+  .person {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: var(--space-2);
+  }
+
   .shell {
     display: flex;
     min-height: 100dvh;

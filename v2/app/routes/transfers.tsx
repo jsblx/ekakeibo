@@ -1,7 +1,6 @@
-import { useMemo } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useMemo } from 'react'
 import controls from '../components/Controls.module.css'
-import { DataList, toEntries, type Column } from '../components/DataList.tsx'
+import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import styles from '../components/ImportReview.module.css'
 import { LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import list from '../components/PagedList.module.css'
@@ -18,11 +17,24 @@ const sideText = (side: TransferSide) => (
   </span>
 )
 
+const nameOf = ({ out, in: into }: TransferSuggestion) =>
+  `${formatMoney(into.money)} from ${out.accountName} to ${into.accountName}, ${formatDay(out.date)}`
+
 export default function Transfers() {
   const { data, isError, refetch } = useTransferSuggestions()
   const save = useChange()
   const { mutate, isPending } = save
   const entries = useMemo(() => toEntries(data ?? []), [data])
+  const dismiss = useCallback(
+    ({ out, in: into }: TransferSuggestion) =>
+      mutate({ method: 'POST', path: 'transfer-suggestions/dismiss', body: { outId: out.id, inId: into.id } }),
+    [mutate],
+  )
+  const pair = useCallback(
+    ({ out, in: into }: TransferSuggestion) =>
+      mutate({ method: 'PUT', path: `transactions/${out.id}/transfer`, body: { transactionId: into.id } }),
+    [mutate],
+  )
   const columns = useMemo(
     (): Column<TransferSuggestion>[] => [
       {
@@ -58,10 +70,10 @@ export default function Transfers() {
         header: 'Actions',
         hideHeader: true,
         width: '230px',
-        phone: 'wide',
+        phone: 'action',
         end: true,
-        cell: ({ out, in: into }) => {
-          const name = `${formatMoney(into.money)} from ${out.accountName} to ${into.accountName}, ${formatDay(out.date)}`
+        cell: (suggestion) => {
+          const name = nameOf(suggestion)
           return (
             <div className={buttons.row}>
               <button
@@ -69,9 +81,7 @@ export default function Transfers() {
                 className={controls.quietButton}
                 aria-label={`Not a transfer: ${name}`}
                 disabled={isPending}
-                onClick={() =>
-                  mutate({ method: 'POST', path: 'transfer-suggestions/dismiss', body: { outId: out.id, inId: into.id } })
-                }
+                onClick={() => dismiss(suggestion)}
               >
                 Not a transfer
               </button>
@@ -80,9 +90,7 @@ export default function Transfers() {
                 className={controls.button}
                 aria-label={`Pair: ${name}`}
                 disabled={isPending}
-                onClick={() =>
-                  mutate({ method: 'PUT', path: `transactions/${out.id}/transfer`, body: { transactionId: into.id } })
-                }
+                onClick={() => pair(suggestion)}
               >
                 Pair
               </button>
@@ -91,23 +99,39 @@ export default function Transfers() {
         },
       },
     ],
-    [mutate, isPending],
+    [dismiss, pair, isPending],
   )
+
+  const rowOf = (suggestion: TransferSuggestion): RowDetails => ({
+    name: nameOf(suggestion),
+    facts: [
+      ['Out', `${formatDay(suggestion.out.date)} · ${suggestion.out.description}`],
+      ['In', `${formatDay(suggestion.in.date)} · ${suggestion.in.description}`],
+    ],
+    actions: [
+      { label: 'Pair as transfer', disabled: isPending, onSelect: () => pair(suggestion) },
+      { label: 'Not a transfer', disabled: isPending, onSelect: () => dismiss(suggestion) },
+    ],
+  })
 
   return (
     <>
-      <Link className={list.open} to="/transactions">
-        Transactions
-      </Link>
-      <PageHeader title="Transfers" />
+      <PageHeader title="Transfers" back={{ to: '/transactions', label: 'Back to Transactions' }} />
       <p className={styles.text}>
+        <span className={list.phoneOnly}>Hold a pair to answer: a transfer, or not. </span>
         Money moved between your own accounts is neither spending nor income. Listed here are pairs in one currency with
         the same amount, at most three days apart. Between two currencies, or further apart, open one of the transactions
         and choose “Pair as transfer”.
       </p>
       <Problem error={save.error} />
       {data ? (
-        <DataList label="Suggested transfers" columns={columns} entries={entries} emptyText="Nothing to suggest." />
+        <DataList
+          label="Suggested transfers"
+          columns={columns}
+          entries={entries}
+          rowOf={rowOf}
+          emptyText="Nothing to suggest."
+        />
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />
       )}
