@@ -18,6 +18,16 @@
   padding-bottom: 0;
 }
 
+/*
+ * On a phone the categories start right under the figure. Only where nothing else stands between
+ * them, such as the line that says which filter is on.
+ */
+@media (max-width: 768px) {
+  .figure + p + .list {
+    margin-top: calc(-1 * var(--space-3));
+  }
+}
+
 /* Only with room for them beside the title. */
 .arrows {
   display: none;
