@@ -60,7 +60,7 @@ async function openReport(page: Page, name: string) {
 }
 
 test('all pages show their data, fit the screen and can be tapped', async ({ page }) => {
-  for (const name of ['Budgets', 'Cash Flow', 'Transactions', 'Notes', 'Ledgers', 'Projects', 'Categories']) {
+  for (const name of ['Budgets', 'Cash Flow', 'Transactions', 'Projects', 'Categories']) {
     await open(page, name)
     await expect(page.getByRole('table').getByRole('cell').first()).toBeVisible()
     await expectGoodLayout(page)
@@ -418,20 +418,72 @@ test('favourites come first and can be put in order', async ({ page, isMobile })
   expect((await names())[3]).not.toContain('Dining out')
 })
 
-test('a ledger shows one currency, or one account of it', async ({ page }) => {
-  await open(page, 'Ledgers')
-  await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeVisible()
-  const table = page.getByRole('table', { name: 'Ledger' })
-  await expect(table).toContainText('PHP')
+/** Shows one account on Transactions, or what is in none. */
+async function chooseAccount(page: Page, name: RegExp) {
+  await page.getByRole('button', { name: /^Account: .* Change$/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
+test('Transactions has what Ledgers had: one account, with its balance after each line', async ({ page }) => {
+  await open(page, 'Transactions')
+  await chooseAccount(page, /^Peso Savings/)
+  const table = page.getByRole('table', { name: 'Transactions' })
   await expect(table).not.toContainText('CAD')
-  await page.getByRole('button', { name: 'Account: All PHP accounts. Change' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Pocket Wallet' }).click()
-  await expect(page.locator('[aria-busy=true]')).toHaveCount(0)
-  await expect(page.locator('main dl')).toHaveCount(1)
   // The balance of the account is that of its newest transaction.
-  const balance = /Balance\s+(-?PHP\s[\d,.]+)/
-  const summary = balance.exec(await page.locator('main dl').innerText())![1]
-  await expect(table.locator('[data-index="1"]')).toContainText(summary!)
+  const balance = /(-?PHP\s[\d,.]+)/.exec(await page.locator('main dl').innerText())![1]
+  await expect(table.locator('[data-index="1"]')).toContainText(`Balance ${balance}`)
+})
+
+test('an entry in no account is added, changed, given an account and deleted', async ({ page }) => {
+  await open(page, 'Transactions')
+  await chooseAccount(page, /^Not in an account/)
+  await expect(page.getByText('Lent, owed or paid ahead. In no balance.')).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'not-in-an-account', { fullPage: false })
+
+  const dialog = page.getByRole('dialog')
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: 'Add transaction' }).click()
+    await expect(dialog.getByLabel('Account')).toHaveValue('none:CAD')
+    await dialog.getByLabel('Amount in CAD').fill('31.25')
+    await dialog.getByLabel('What for').fill(name)
+    await expectGoodLayout(page)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await add('Umbrella for a friend')
+  await add('Tickets paid ahead')
+  const umbrella = row(page, 'Umbrella for a friend')
+  await expect(umbrella).toContainText(/-CAD\s31\.25/)
+
+  await rowAction(page, umbrella, /^Edit/, 'Edit')
+  await dialog.getByLabel('Note').fill('Back in June')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(umbrella).toContainText('with a note')
+
+  // The money is there: it becomes a payment, with its note.
+  await rowAction(page, umbrella, /^Edit/, 'Edit')
+  await dialog.getByLabel('Account').selectOption({ label: 'Rainy Day Savings (CAD)' })
+  await expect(dialog.getByText(/this becomes a payment/)).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'entry-gets-an-account', { fullPage: false })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(umbrella).toHaveCount(0)
+
+  await rowAction(page, row(page, 'Tickets paid ahead'), /^Edit/, 'Edit')
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(row(page, 'Tickets paid ahead')).toHaveCount(0)
+
+  await chooseAccount(page, /^Rainy Day Savings/)
+  await expect(umbrella).toContainText('with a note')
+  // Away again, for the tests that follow.
+  await rowAction(page, umbrella, /^Edit/, 'Edit')
+  await dialog.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(umbrella).toHaveCount(0)
 })
 
 test('a project converts what is paid in the other currency', async ({ page, isMobile }) => {
@@ -658,74 +710,88 @@ test('a member sees the shared account only, and may set a category and add a no
   await expect(dialog).toHaveCount(0)
   await expect(first).toContainText('Gifts')
 
-  await open(page, 'Notes')
-  await page.getByRole('button', { name: 'Add note' }).click()
-  await page.getByRole('dialog').getByLabel('Description').fill('Whose is this?')
-  await page.getByRole('dialog').getByLabel(/On an account/).selectOption({ label: 'Pocket Wallet (PHP)' })
-  await page.getByRole('dialog').getByLabel('Amount').fill('20')
-  await page.getByRole('dialog').getByRole('button', { name: 'Save note' }).click()
-  await expect(row(page, 'Whose is this?')).toContainText('Pocket Wallet')
+  // The note that they wrote on the account before notes were on payments.
+  const old = row(page, 'Was this for the whole family?')
+  await expect(old).toContainText('note only')
+  await old.scrollIntoViewIfNeeded()
+  await screenshot(page, 'old-note', { fullPage: false })
+  await rowAction(page, old, /^Delete note/, 'Delete note…')
+  const question = page.getByRole('dialog', { name: 'Delete note?' })
+  await expect(question).toContainText(/-PHP\s450\.00/)
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await expect(old).toBeVisible()
 })
 
-/** How many days have a transaction, asked page by page. */
-async function daysOnServer(page: Page) {
+/** How many days have a transaction or an old note, asked page by page, and how many such notes there are. */
+async function daysOnServer(page: Page, origin: string) {
   const days = new Set<string>()
+  let notes = 0
   let cursor: string | null = null
   do {
-    const answer = await page.request.get(`${app.origin}/api/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
-    const found = (await answer.json()) as { days: { date: string }[]; nextCursor: string | null }
-    for (const { date } of found.days) days.add(date)
+    const answer = await page.request.get(`${origin}/api/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
+    const found = (await answer.json()) as { days: { date: string }[]; notes: { date: string }[]; nextCursor: string | null }
+    for (const { date } of [...found.days, ...found.notes]) days.add(date)
+    notes += found.notes.length
     cursor = found.nextCursor
   } while (cursor)
-  return days.size
+  return { days: days.size, notes }
 }
 
 test('five years of transactions scroll to the end, and stay quick to scroll and type in', async ({ page }) => {
-  await open(page, 'Transactions')
-  const total = Number((await page.getByText(/^[\d,]+ transactions$/).innerText()).replace(/\D/g, ''))
-  expect(total).toBeGreaterThan(5000)
-  const days = await daysOnServer(page)
+  // It asks for every page twice. With the requests of the other tests in the same minute, that can be more
+  // than the server allows one address, so it has a server of its own.
+  const own = await startApp((owner) => addMadeUpBooks(owner, { today: today() }))
+  try {
+    await signIn(page, own.origin, OWNER)
+    await open(page, 'Transactions')
+    const total = Number((await page.getByText(/^[\d,]+ transactions$/).innerText()).replace(/\D/g, ''))
+    expect(total).toBeGreaterThan(5000)
+    const { days, notes } = await daysOnServer(page, own.origin)
+    expect(notes).toBe(1)
 
-  // The time between two frames while the page moves on by most of a screen again and again.
-  const frames = await page.evaluate(async () => {
-    const times: number[] = []
-    let last = performance.now()
-    for (let i = 0; i < 240; i++) {
-      window.scrollBy(0, 400)
-      await new Promise(requestAnimationFrame)
-      const now = performance.now()
-      times.push(now - last)
-      last = now
+    // The time between two frames while the page moves on by most of a screen again and again.
+    const frames = await page.evaluate(async () => {
+      const times: number[] = []
+      let last = performance.now()
+      for (let i = 0; i < 240; i++) {
+        window.scrollBy(0, 400)
+        await new Promise(requestAnimationFrame)
+        const now = performance.now()
+        times.push(now - last)
+        last = now
+      }
+      return times.sort((a, b) => a - b)
+    })
+    const field = await searchField(page, 'Search descriptions')
+    const keys: number[] = []
+    for (const letter of 'groceries') {
+      const start = Date.now()
+      await field.press(letter)
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      keys.push(Date.now() - start)
     }
-    return times.sort((a, b) => a - b)
-  })
-  const field = await searchField(page, 'Search descriptions')
-  const keys: number[] = []
-  for (const letter of 'groceries') {
-    const start = Date.now()
-    await field.press(letter)
-    await page.evaluate(() => new Promise(requestAnimationFrame))
-    keys.push(Date.now() - start)
-  }
-  const measured = `half of the frames under ${frames[120]!.toFixed(0)} ms, 95% under ${frames[228]!.toFixed(0)} ms; slowest key ${Math.max(...keys)} ms`
-  test.info().annotations.push({ type: 'speed', description: measured })
-  console.log(`${test.info().project.name}: ${measured}`)
-  // Far from smooth, so that a busy computer does not fail this but a list that is not virtualized does.
-  expect(frames[120]).toBeLessThan(50)
-  expect(Math.max(...keys)).toBeLessThan(500)
+    const measured = `half of the frames under ${frames[120]!.toFixed(0)} ms, 95% under ${frames[228]!.toFixed(0)} ms; slowest key ${Math.max(...keys)} ms`
+    test.info().annotations.push({ type: 'speed', description: measured })
+    console.log(`${test.info().project.name}: ${measured}`)
+    // Far from smooth, so that a busy computer does not fail this but a list that is not virtualized does.
+    expect(frames[120]).toBeLessThan(50)
+    expect(Math.max(...keys)).toBeLessThan(500)
 
-  await field.fill('')
-  await expect(page.getByText(`${total.toLocaleString('en-CA')} transactions`)).toBeVisible()
-  const last = page.locator('[data-index]').last()
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-        return Number(await last.getAttribute('data-index'))
-      },
-      { timeout: 60_000, intervals: [50] },
-    )
-    // All of them and a heading for each day that has one, counted from 0.
-    .toBe(total + days - 1)
-  expect(await page.getByRole('row').count()).toBeLessThan(60)
+    await field.fill('')
+    await expect(page.getByText(`${total.toLocaleString('en-CA')} transactions`)).toBeVisible()
+    const last = page.locator('[data-index]').last()
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+          return Number(await last.getAttribute('data-index'))
+        },
+        { timeout: 60_000, intervals: [50] },
+      )
+      // All of them, the old note, and a heading for each day that has one, counted from 0.
+      .toBe(total + notes + days - 1)
+    expect(await page.getByRole('row').count()).toBeLessThan(60)
+  } finally {
+    await own.stop()
+  }
 })

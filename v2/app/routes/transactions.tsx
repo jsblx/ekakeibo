@@ -1,44 +1,33 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { AccountHeader, mainCurrency, type AccountView } from '../components/AccountHeader.tsx'
+import { AccountHeader, inOrder, mainCurrency, type AccountView } from '../components/AccountHeader.tsx'
 import { PaymentDrawer, type TransactionStart } from '../components/PaymentDrawer.tsx'
 import { useSearch } from '../components/Controls.tsx'
 import { DataList, toEntries } from '../components/DataList.tsx'
+import { DaySum } from '../components/DaySum.tsx'
 import { useCategoryChoices } from '../components/filters.ts'
 import { Icon } from '../components/Icon.tsx'
-import { Money } from '../components/Money.tsx'
+import { looseAccount, NOT_IN_ACCOUNT, NOT_IN_ACCOUNT_LABEL } from '../components/looseAccount.ts'
+import { LooseList } from '../components/LooseList.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { countText, useNextPage } from '../components/PagedList.tsx'
 import listStyles from '../components/PagedList.module.css'
+import { ConfirmDialog } from '../components/SharingDialogs.tsx'
 import { ChoiceList, Chips } from '../components/Sheet.tsx'
 import { Suggested } from '../components/Suggested.tsx'
-import { lineClass, lineColumns, lineDetails, toLines, type Line } from '../components/transactionLines.tsx'
-import { formatDayHeading, formatMonth, today } from '../data/dates.ts'
-import { CURRENCIES, formatMoney, type Money as Value } from '../data/money.ts'
-import { useAccountSummary, useAccounts, useSavesBooks, useTransactions } from '../data/queries.ts'
+import { dateOf, lineClass, lineColumns, lineDetails, toLines, type Line } from '../components/transactionLines.tsx'
+import { formatDay, formatDayHeading, formatMonth, today } from '../data/dates.ts'
+import { CURRENCIES, formatMoney } from '../data/money.ts'
+import { useAccountSummary, useAccounts, useLooseEntries, useSavesBooks, useTransactions } from '../data/queries.ts'
 import { MOST_SUGGESTED_PAIRS } from '../data/transfer-types.ts'
 import { useTransferSuggestions } from '../data/transfers.ts'
-import type { Transaction } from '../data/types.ts'
+import type { LooseEntry, Note, Transaction } from '../data/types.ts'
 import styles from './transactions.module.css'
 
 /** The month in the address, if it is one. */
 const monthAsked = (text: string | null) => (text && /^\d{4}-(0[1-9]|1[0-2])$/.test(text) ? text : undefined)
 
 const NOUN: [string, string] = ['transaction', 'transactions']
-
-/** The sum of a day, for each currency apart. */
-function DaySum({ totals, once }: { totals: Value[]; once: boolean }) {
-  return (
-    <span>
-      {totals.map((total, i) => (
-        <span key={total.currency}>
-          {i > 0 && ' · '}
-          <Money once={once} signed money={total} />
-        </span>
-      ))}
-    </span>
-  )
-}
 
 /** Says that pairs wait for an answer, and leads to them. */
 function Pairs({ count }: { count: number }) {
@@ -56,7 +45,7 @@ function Pairs({ count }: { count: number }) {
 
 export default function Transactions() {
   const { text, setText, search } = useSearch()
-  // Empty is all accounts.
+  // Empty is all accounts, and NOT_IN_ACCOUNT is what is in none.
   const [accountId, setAccountId] = useState('')
   // Another page can lead here with what to show: the categories, like "See transactions" in Categories,
   // and also a currency and a month, for the payments behind a figure of Cash Flow.
@@ -65,32 +54,45 @@ export default function Transactions() {
   const currency = CURRENCIES.find((known) => known === asked.get('currency'))
   const month = monthAsked(asked.get('month'))
   const [view, setView] = useState<AccountView>('flow')
-  const [open, setOpen] = useState<{ transaction?: Transaction; start: TransactionStart } | null>(null)
+  const [open, setOpen] = useState<{ transaction?: Transaction; entry?: LooseEntry; start: TransactionStart } | null>(null)
+  const [deleting, setDeleting] = useState<Note | null>(null)
   const savesBooks = useSavesBooks()
   const { data: accounts = [] } = useAccounts()
   const categories = useCategoryChoices({ withNone: true })
-  const accountIds = useMemo(() => (accountId ? [accountId] : []), [accountId])
-  const query = useTransactions({ search, accountIds, categoryIds, currency, month })
+  const isLoose = accountId === NOT_IN_ACCOUNT
+  const accountIds = useMemo(() => (accountId && !isLoose ? [accountId] : []), [accountId, isLoose])
+  const query = useTransactions({ search, accountIds, categoryIds, currency, month }, { enabled: !isLoose })
+  const looseQuery = useLooseEntries({ search, categoryIds, currency, month }, { enabled: isLoose })
+  // All that is in no account, for the header and the choice, whatever the list is filtered by.
+  const allLoose = useLooseEntries({})
+  const loose = allLoose.data?.pages[0]
   const { onEndReached, failed } = useNextPage(query)
   // The header is of now, also while the list is of another month.
   const thisMonth = today().slice(0, 7)
-  const summary = useAccountSummary({ accountId: accountId || undefined, month: thisMonth })
+  const summary = useAccountSummary({ accountId: accountIds[0], month: thisMonth })
   // Not the figures of the account that was shown before.
   const current = summary.isPlaceholderData ? undefined : summary.data
   const pairs = useTransferSuggestions({ enabled: savesBooks }).data
   const first = query.data?.pages[0]
 
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data])
+  const notes = useMemo(() => query.data?.pages.flatMap((page) => page.notes) ?? [], [query.data])
   // With one account, its amounts leave the code to the header. Not while the rows are still others.
-  const once = accountId !== '' && items.every((t) => t.accountId === accountId)
+  const once = accountId !== '' && [...items, ...notes].every((one) => one.accountId === accountId)
   const account = accounts.find(({ id }) => id === accountId)
   const suggested = useMemo(() => new Set(pairs?.flatMap((pair) => [pair.out.id, pair.in.id])), [pairs])
   const openWith = useCallback(
     (transaction: Transaction, start: TransactionStart) => setOpen({ transaction, start }),
     [setOpen],
   )
+  const openEntry = useCallback((entry: LooseEntry, start: TransactionStart) => setOpen({ entry, start }), [setOpen])
   const options = useMemo(
-    () => ({ once, suggested, onOpen: savesBooks ? openWith : undefined }),
+    () => ({
+      once,
+      suggested,
+      onOpen: savesBooks ? openWith : undefined,
+      onDeleteNote: savesBooks ? setDeleting : undefined,
+    }),
     [once, suggested, savesBooks, openWith],
   )
   const columns = useMemo(() => lineColumns(options), [options])
@@ -103,14 +105,14 @@ export default function Transactions() {
     const days = new Map(
       query.data?.pages.flatMap((page) => page.days).map((day) => [headingOf(day.date), day.totals]),
     )
-    return toEntries<Line>(toLines(items), {
-      labelOf: (line) => headingOf(line.t.date),
+    return toEntries<Line>(toLines(items, notes), {
+      labelOf: (line) => headingOf(dateOf(line)),
       summaryOf: (label) => {
         const totals = filtered ? undefined : days.get(label)
         return totals && <DaySum totals={totals} once={once} />
       },
     })
-  }, [items, query.data, filtered, once])
+  }, [items, notes, query.data, filtered, once])
 
   function changeAddress(name: 'category' | 'currency', value?: string) {
     if ((asked.get(name) ?? undefined) === value) return
@@ -130,17 +132,26 @@ export default function Transactions() {
   }
 
   const balances = new Map(summary.data?.balances.map((one) => [one.accountId, one.balance]))
-  const currencies = [...new Set(accounts.map((one) => one.currency))].sort()
+  const looseTotals = loose && inOrder(loose.totals)
+  const currencies = [...new Set((isLoose ? (looseTotals ?? []) : accounts).map((one) => one.currency))].sort()
   const main = current && mainCurrency(current)
+  const short = isLoose
+    ? looseTotals?.[0] && formatMoney(looseTotals[0], { signed: true })
+    : main && formatMoney({ amount: main.balance, currency: main.currency })
+  // What the header is made of could not be loaded.
+  const headerFailed = isLoose ? allLoose.isError : summary.isError
+  // How many old notes there are, of which none is in a sum.
+  const noteCount = first?.noteCount ?? 0
+  const alsoNotes = noteCount > 0 && ` Also ${countText(noteCount, ['old note', 'old notes'])}, in no sum.`
 
   return (
     <>
       <PageHeader
         title="Transactions"
-        short={main && formatMoney({ amount: main.balance, currency: main.currency })}
+        short={short}
         choice={{
           label: 'Account',
-          value: account?.name ?? 'All accounts',
+          value: isLoose ? NOT_IN_ACCOUNT_LABEL : (account?.name ?? 'All accounts'),
           title: 'Which account?',
           about: 'With the balance now. Currencies are never added up.',
           options: (close) => (
@@ -155,6 +166,12 @@ export default function Transactions() {
                     detail: balance ? formatMoney({ amount: balance, currency: one.currency }) : one.currency,
                   }
                 }),
+                {
+                  id: NOT_IN_ACCOUNT,
+                  label: NOT_IN_ACCOUNT_LABEL,
+                  about: 'Lent, owed or paid ahead',
+                  detail: loose && countText(loose.total, ['entry', 'entries']),
+                },
               ]}
               selected={accountId}
               onChoose={(id) => {
@@ -184,7 +201,7 @@ export default function Transactions() {
           children: (
             <>
               <Chips label="Category" allLabel="All categories" options={categories} selected={categoryIds} onChange={setCategoryIds} />
-              {!accountId && currencies.length > 1 && (
+              {(!accountId || isLoose) && currencies.length > 1 && (
                 // One at a time: the last one that is tapped.
                 <Chips
                   label="Currency"
@@ -199,8 +216,9 @@ export default function Transactions() {
         }}
         add={savesBooks ? { label: 'Add transaction', onClick: () => setOpen({ start: 'edit' }) } : undefined}
       >
-        {!text && accounts.length > 0 && !summary.isError && (
+        {!text && (accounts.length > 0 || isLoose) && !headerFailed && (
           <AccountHeader
+            loose={loose?.totals}
             summary={current}
             month={thisMonth}
             accounts={accounts}
@@ -211,10 +229,12 @@ export default function Transactions() {
           />
         )}
       </PageHeader>
-      {!text && summary.isError && <LoadState failed onRetry={() => void summary.refetch()} />}
+      {!text && headerFailed && <LoadState failed onRetry={() => void (isLoose ? allLoose : summary).refetch()} />}
       {!text && !accountId && pairs && pairs.length > 0 && <Pairs count={pairs.length} />}
-      {savesBooks && <Suggested />}
-      {first ? (
+      {savesBooks && !isLoose && <Suggested />}
+      {isLoose ? (
+        <LooseList query={looseQuery} filtered={filtered} onOpen={savesBooks ? openEntry : undefined} />
+      ) : first ? (
         <div className={accountId && !once ? listStyles.stale : undefined}>
           {/* The header is of the whole account, so what a search or a filter finds is summed here. */}
           {(text || filtered) && (
@@ -222,6 +242,7 @@ export default function Transactions() {
               <span>{countText(first.payments, NOUN)}</span>
               {first.totals.length > 0 &&
                 `: ${first.totals.map((total) => formatMoney(total, { signed: true })).join(' · ')}`}
+              {alsoNotes && `.${alsoNotes}`}
             </p>
           )}
           <DataList
@@ -234,7 +255,12 @@ export default function Transactions() {
             onEndReached={onEndReached}
           />
           {failed}
-          {!text && !filtered && first.payments > 0 && <p className={listStyles.count}>{countText(first.payments, NOUN)}</p>}
+          {!text && !filtered && (first.payments > 0 || noteCount > 0) && (
+            <p className={listStyles.count}>
+              <span>{countText(first.payments, NOUN)}</span>
+              {alsoNotes && `.${alsoNotes}`}
+            </p>
+          )}
         </div>
       ) : (
         <LoadState failed={query.isError} onRetry={() => void query.refetch()} />
@@ -242,9 +268,19 @@ export default function Transactions() {
       {open && (
         <PaymentDrawer
           transaction={open.transaction}
+          entry={open.entry}
           start={open.start}
-          accountId={accountId || undefined}
+          accountId={isLoose ? looseAccount(currency ?? looseTotals?.[0]?.currency ?? CURRENCIES[0]!) : accountId || undefined}
           onClose={() => setOpen(null)}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete note?"
+          text={`${deleting.description}, ${formatDay(deleting.date)}, ${formatMoney(deleting.money, { signed: true })}. This cannot be undone.`}
+          action="Delete"
+          change={{ method: 'DELETE', path: `notes/${deleting.id}` }}
+          onClose={() => setDeleting(null)}
         />
       )}
     </>

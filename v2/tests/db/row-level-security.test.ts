@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { createDatabase, UnsafeDatabaseRole } from '../../server/database.ts'
-import { createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
+import { addOldNote, createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
 //
@@ -42,9 +42,9 @@ beforeAll(async () => {
   const record = { categoryId: category, date: '2030-06-10', description: 'Corner grocery', amount: '-12.50' }
   for (const accountId of [sharedAccount, privateAccount]) {
     await owner.make('POST', 'transactions', { ...record, accountId })
-    await owner.make('POST', 'notes', { ...record, accountId, currency: 'CAD' })
+    await addOldNote(t.owner, { ...record, accountId, currency: 'CAD' })
   }
-  await owner.make('POST', 'notes', { ...record, currency: 'CAD' })
+  await owner.make('POST', 'loose-entries', { ...record, currency: 'CAD' })
   // One more entry and a split payment, with a note on the payment and one on a part.
   await owner.make('POST', 'loose-entries', { ...record, currency: 'CAD', note: 'Until Friday' })
   await owner.make('POST', 'transactions', {

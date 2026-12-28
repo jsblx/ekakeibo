@@ -2,17 +2,18 @@ import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type Re
 import { Link } from 'react-router'
 import { ApiError, isChangedElsewhere } from '../data/api.ts'
 import { formatDay } from '../data/dates.ts'
-import { formatMoney, signOf, type Currency } from '../data/money.ts'
+import { CURRENCIES, formatMoney, signOf, type Currency } from '../data/money.ts'
 import { useAccounts, useCategories } from '../data/queries.ts'
 import { useChange } from '../data/sharing.ts'
 import { MOST_PARTS } from '../data/transfer-types.ts'
-import { useSharedPayment, useSplit } from '../data/transfers.ts'
-import { MOST_NOTE, MOST_PART_NOTE, type SharedPayment, type Transaction } from '../data/types.ts'
+import { useLooseEntry, useSharedPayment, useSplit } from '../data/transfers.ts'
+import { MOST_NOTE, MOST_PART_NOTE, type LooseEntry, type SharedPayment, type Transaction } from '../data/types.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
 import { CategoryField, CategoryOptions } from './Fields.tsx'
 import { Icon } from './Icon.tsx'
+import { looseAccount, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import form from './NoteDialogs.module.css'
 import { LoadState } from './Page.tsx'
 import { PairDialog } from './PairDialog.tsx'
@@ -25,6 +26,7 @@ import {
   memberStart,
   newPayment,
   partsState,
+  savedEntry,
   savedSplit,
   startDraft,
   toRequest,
@@ -43,7 +45,7 @@ import { Sheet } from './Sheet.tsx'
 export type TransactionStart = 'edit' | 'split' | 'pair' | 'delete'
 
 /**
- * The one drawer that adds, edits and splits a payment. On somebody else's account, it only sets the
+ * The one drawer that adds, edits and splits a payment, and an entry that is in no account. On somebody else's account, it only sets the
  * category and the notes.
  *
  * A saved payment of one's own is read from the server before anything can be done with it, and kept as
@@ -52,13 +54,16 @@ export type TransactionStart = 'edit' | 'split' | 'pair' | 'delete'
  */
 export function PaymentDrawer({
   transaction: given,
+  entry: givenEntry,
   accountId = '',
   currency,
   start = 'edit',
   onClose,
 }: {
   transaction?: Transaction
-  /** For a new payment: the account that the page shows. */
+  /** Instead of a transaction: an entry that is in no account. */
+  entry?: LooseEntry
+  /** For a new payment: the account that the page shows, or `looseAccount()`. */
   accountId?: string
   /** For a new payment: the only currency it can be in, so only accounts in it are offered. */
   currency?: Currency
@@ -66,9 +71,11 @@ export function PaymentDrawer({
   onClose: () => void
 }) {
   const [transaction] = useState(given)
+  const [entry] = useState(givenEntry)
   const [blank] = useState(() => newPayment(accountId, currency))
   const [pairing, setPairing] = useState(start === 'pair')
 
+  if (entry) return <EntryDrawer entry={entry} start={start} onClose={onClose} />
   if (!transaction) return <OwnPayment saved={blank} onClose={onClose} />
   if (!transaction.isMine) return <MemberDrawer transaction={transaction} onClose={onClose} />
   if (pairing) return <PairDialog transaction={transaction} onClose={onClose} />
@@ -123,14 +130,55 @@ function ReadPayment({
   )
 }
 
+/**
+ * An entry that is in no account. It opens with what the list shows, whose version a save names;
+ * "Open newest version" reads it anew.
+ */
+function EntryDrawer({ entry, start, onClose }: { entry: LooseEntry; start: TransactionStart; onClose: () => void }) {
+  // 0 as long as it is what the list showed.
+  const [opening, setOpening] = useState(0)
+  const [saved] = useState(() => savedEntry(entry))
+  const props = { onNewest: () => setOpening(nextOpening()), onClose }
+  if (opening) return <ReadEntry key={opening} entry={entry} opening={opening} {...props} />
+  if (start === 'delete') return <ConfirmDialog {...deletion(saved)} action="Delete" {...props} />
+  return <OwnPayment saved={saved} {...props} />
+}
+
+function ReadEntry({
+  entry,
+  opening,
+  ...props
+}: {
+  entry: LooseEntry
+  opening: number
+  onNewest: () => void
+  onClose: () => void
+}) {
+  const { data, error, refetch } = useLooseEntry(entry.id, opening)
+  const [saved, setSaved] = useState<Saved | null>(null)
+  if (!saved && data) setSaved(savedEntry(data))
+  if (saved) return <OwnPayment saved={saved} {...props} />
+  return (
+    <Reading
+      title={`Edit ${entry.description}`}
+      what="entry"
+      error={error}
+      onRetry={() => void refetch()}
+      onClose={props.onClose}
+    />
+  )
+}
+
 /** What stands in the drawer until the payment is read. */
 function Reading({
   title,
+  what = 'payment',
   error,
   onRetry,
   onClose,
 }: {
   title: string
+  what?: 'payment' | 'entry'
   error: Error | null
   onRetry: () => void
   onClose: () => void
@@ -150,7 +198,7 @@ function Reading({
     >
       {gone ? (
         <p className={styles.gone} role="alert">
-          This payment is no longer there.
+          This {what} is no longer there.
         </p>
       ) : (
         <LoadState failed={error !== null} onRetry={onRetry} />
@@ -160,13 +208,13 @@ function Reading({
 }
 
 /** What deleting takes away, as it is saved and not as it may have been typed over. */
-function deletion({ id, version, description, date, amount, direction, currency, parts, isTransfer }: Saved) {
+function deletion({ id, version, description, date, amount, direction, currency, parts, isTransfer, isLoose }: Saved) {
   const money = formatMoney({ amount: withSign(amount, direction), currency: currency! }, { signed: true })
   const endsTransfer = isTransfer || parts?.some((part) => part.isTransfer)
   return {
-    title: 'Delete transaction?',
+    title: isLoose ? 'Delete entry?' : 'Delete transaction?',
     text: `${description}, ${formatDay(date)}, ${money}${parts ? ', with all its parts' : ''}. ${endsTransfer ? 'The other side of the transfer stays, and counts as spending or income again. ' : ''}This cannot be undone.`,
-    change: { method: 'DELETE' as const, path: `transactions/${id}`, body: { version } },
+    change: { method: 'DELETE' as const, path: `${isLoose ? 'loose-entries' : 'transactions'}/${id}`, body: { version } },
   }
 }
 
@@ -391,7 +439,7 @@ function OwnPayment({
 
   const title = saved.id ? `Edit ${saved.description}` : 'Add transaction'
 
-  if (accounts.data && !mine.length) {
+  if (accounts.data && !mine.length && !draft.isLoose) {
     return (
       <Dialog title={title} onClose={onClose}>
         <div className={form.form}>
@@ -412,6 +460,8 @@ function OwnPayment({
   }
 
   const other = saved.other
+  // The same figure in another currency is other money, so an entry goes into an account of its own.
+  const offered = saved.isLoose ? mine.filter((account) => account.currency === saved.currency) : mine
 
   return (
     <Sheet
@@ -560,14 +610,16 @@ function OwnPayment({
               >
                 <CategoryOptions none="Choose" />
               </select>
-              <button
-                type="button"
-                className={styles.link}
-                aria-label="Split into parts"
-                onClick={() => act({ type: 'split' }, '[data-part="0"]')}
-              >
-                Split
-              </button>
+              {!draft.isLoose && (
+                <button
+                  type="button"
+                  className={styles.link}
+                  aria-label="Split into parts"
+                  onClick={() => act({ type: 'split' }, '[data-part="0"]')}
+                >
+                  Split
+                </button>
+              )}
             </div>
           )}
           <label className={styles.row}>
@@ -577,13 +629,35 @@ function OwnPayment({
               onChange={(event) => edit({ accountId: event.target.value })}
             >
               {!draft.hasAccount && <option value="">Choose</option>}
-              {mine.map(({ id, name, currency: of }) => (
+              {offered.map(({ id, name, currency: of }) => (
                 <option key={id} value={id}>
                   {name} ({of})
                 </option>
               ))}
+              {/* Home asks for one currency and adds to what is in its accounts, so an entry in none is added on Transactions. */}
+              {(!saved.id || saved.isLoose) && !only && (
+                // Only a payment has parts.
+                <optgroup label={NOT_IN_ACCOUNT_LABEL} disabled={parts !== null}>
+                  {CURRENCIES.map((of) => (
+                    <option key={of} value={looseAccount(of)}>
+                      {NOT_IN_ACCOUNT_LABEL}, {of}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
+          {draft.isLoose ? (
+            <p className={styles.text}>
+              Lent, owed or paid ahead. Only you see it, and it is in no balance and no budget.
+              {saved.isLoose &&
+                ` Once the money is there, choose the account.${offered.length < mine.length ? ` Only those in ${saved.currency} are offered.` : ''}`}
+            </p>
+          ) : (
+            saved.isLoose && (
+              <p className={styles.text}>When you save, this becomes a payment on this account and counts from then on.</p>
+            )
+          )}
           <label className={styles.row}>
             <span className={styles.label}>Date</span>
             <input
@@ -626,7 +700,7 @@ function OwnPayment({
                 </button>
               )}
               {/* Nothing to move in an amount of zero. */}
-              {!saved.parts && !saved.isTransfer && signOf(saved.amount) !== 0 && (
+              {!saved.parts && !saved.isTransfer && !saved.isLoose && signOf(saved.amount) !== 0 && (
                 <button
                   type="button"
                   className={controls.quietButton}
@@ -646,7 +720,7 @@ function OwnPayment({
               </button>
             </div>
           )}
-          {saved.id && !saved.parts && changed && signOf(saved.amount) !== 0 && (
+          {saved.id && !saved.isLoose && !saved.parts && changed && signOf(saved.amount) !== 0 && (
             <p className={styles.text}>
               Save or cancel your changes to use “{saved.isTransfer ? 'End transfer' : 'Pair as transfer…'}”.
             </p>

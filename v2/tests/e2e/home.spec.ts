@@ -26,8 +26,11 @@ async function figure(page: Page) {
   return (await large.innerText()).replaceAll(/\s+/g, ' ').trim()
 }
 
-const openPage = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+async function openPage(page: Page, name: string) {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+  // Until then, the page before is still there, and a figure read now would be its figure.
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+}
 
 /** The figures of Home that stop at the end of this month. */
 async function thisMonth(page: Page) {
@@ -87,11 +90,11 @@ test('the rent of 1 January is in the balance, but not in what was kept in Decem
   await screenshot(page, 'home-january')
 })
 
-test('with the server, the six entries of the bar fit a narrow phone', async ({ page, isMobile }) => {
+test('with the server, the five entries of the bar fit a narrow phone', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'The bar at the bottom is only on a phone.')
   const bar = page.getByRole('navigation', { name: 'Main' })
   const links = bar.locator('a').filter({ visible: true })
-  await expect(links).toHaveText(['Home', 'Budgets', 'Cash Flow', 'Transactions', 'Notes', 'More'])
+  await expect(links).toHaveText(['Home', 'Budgets', 'Cash Flow', 'Transactions', 'More'])
   await expect(bar.locator('[aria-current="page"]')).toHaveText('Home')
 
   for (const width of [320, 360]) {

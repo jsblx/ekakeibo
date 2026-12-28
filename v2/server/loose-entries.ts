@@ -7,13 +7,16 @@ import {
   readBody,
   readNote,
   readSearch,
+  readVersion,
   requireAmount,
   requireCurrency,
   requireDate,
   requireDescription,
   requireId,
+  requireMonth,
   requireUuid,
 } from './input.ts'
+import type { Query } from './database.ts'
 import { addPayment, currencyOfOwn, requireOwnCategories } from './payments.ts'
 import { notFound, Refusal } from './request.ts'
 
@@ -21,6 +24,33 @@ import { notFound, Refusal } from './request.ts'
  * Money that is not in an account: lent, owed or paid ahead. Nobody but its owner sees it, and no
  * balance, budget or report counts it, because none reads this table.
  */
+
+/**
+ * Names the state of the entry `e`: any change to it makes another one. It is made from the data, so
+ * nothing that changes an entry can forget to change it.
+ */
+const VERSION = `md5(jsonb_build_array(e.category_id, e.date, e.description, e.amount::text, e.currency, e.note)::text)`
+
+/** An entry with its category, from `page`, which is one or more rows of the table and their version. */
+const SELECT = `
+  select page.id, page.seq::text, page.date::text, page.description, page.category_id as "categoryId",
+    c.item, page.amount::text, page.currency, page.note, page.version
+  from page left join ekakeibo.categories c on c.id = page.category_id
+  order by page.date desc, page.seq desc`
+
+type EntryRow = Omit<LooseEntry, 'money'> & { seq: string; amount: string; currency: string }
+const toEntry = ({ amount, currency, ...row }: EntryRow) => ({ ...row, money: { amount, currency } })
+
+/** Holds the entry until the end, if it is still as the person read `version`. Otherwise nothing may be written. */
+async function lockEntry(query: Query, me: string, id: string, version: unknown) {
+  const { rows } = await query<{ version: string }>(
+    `select ${VERSION} as version from ekakeibo.loose_entries e where e.id = $2 and e.owner_id = $1 for update`,
+    [me, id],
+  )
+  if (!rows[0]) throw notFound()
+  if (typeof version !== 'string' || !version) throw new Refusal(400, 'version_missing')
+  if (version !== rows[0].version) throw new Refusal(409, 'changed')
+}
 
 function readEntry(body: Record<string, unknown>) {
   const currency = requireCurrency(body.currency)
@@ -35,12 +65,14 @@ function readEntry(body: Record<string, unknown>) {
   }
 }
 
-export function addLooseEntryRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
+export function addLooseEntryRoutes(app: Hono, { asPerson }: PersonRoutes) {
   app.get('/api/loose-entries', async (c) => {
     const search = readSearch(c)
     const categories = readCategoryFilter(c)
     const asked = c.req.query('currency')
     const currency = asked === undefined ? null : requireCurrency(asked)
+    const inMonth = c.req.query('month')
+    const month = inMonth === undefined ? null : `${requireMonth(inMonth)}-01`
     const cursor = readCursor(c)
     const page = await asPerson(c, async ({ personId, query }): Promise<LooseEntryPage> => {
       const matching = `
@@ -49,33 +81,47 @@ export function addLooseEntryRoutes(app: Hono, { asPerson, changeOne }: PersonRo
           and ($2 = '' or position(lower($2) in lower(concat_ws(E'\\n', e.description, e.note))) > 0)
           and ((cardinality($3::uuid[]) = 0 and not $4::boolean)
             or e.category_id = any ($3::uuid[]) or ($4::boolean and e.category_id is null))
-          and ($5::text is null or e.currency = $5::text)`
-      const filter = [personId, search, categories.ids, categories.none, currency]
+          and ($5::text is null or e.currency = $5::text)
+          and ($6::date is null or (e.date >= $6::date and e.date < $6::date + interval '1 month'))`
+      const filter = [personId, search, categories.ids, categories.none, currency, month]
       const { rows: sums } = await query<{ currency: string; amount: string; count: number }>(
         `select e.currency, sum(e.amount)::text as amount, count(*)::int as count
          ${matching} group by e.currency order by e.currency`,
         filter,
       )
-      const { rows } = await query<Omit<LooseEntry, 'money'> & { seq: string; amount: string; currency: string }>(
+      const { rows } = await query<EntryRow>(
         `with page as materialized (
-           select e.* ${matching} and ($6::date is null or (e.date, e.seq) < ($6::date, $7::bigint))
+           select e.*, ${VERSION} as version ${matching}
+             and ($7::date is null or (e.date, e.seq) < ($7::date, $8::bigint))
            order by e.date desc, e.seq desc limit ${PAGE_SIZE + 1}
-         )
-         select page.id, page.seq::text, page.date::text, page.description, page.category_id as "categoryId",
-           c.item, page.amount::text, page.currency, page.note
-         from page left join ekakeibo.categories c on c.id = page.category_id
-         order by page.date desc, page.seq desc`,
+         ) ${SELECT}`,
         [...filter, cursor.date, cursor.seq],
       )
       return {
         ...toPage<LooseEntry>(
-          rows.map(({ amount, currency: of, ...row }) => ({ ...row, money: { amount, currency: of } })),
+          rows.map(toEntry),
           sums.reduce((count, sum) => count + sum.count, 0),
         ),
         totals: sums.map((sum) => ({ amount: sum.amount, currency: sum.currency })),
       }
     })
     return c.json(page)
+  })
+
+  /** One of them as it is now, to change it. */
+  app.get('/api/loose-entries/:entry', async (c) => {
+    const id = requireId(c, 'entry')
+    const entry = await asPerson(c, async ({ personId, query }) => {
+      const { rows } = await query<EntryRow>(
+        `with page as (
+           select e.*, ${VERSION} as version from ekakeibo.loose_entries e where e.id = $2 and e.owner_id = $1
+         ) ${SELECT}`,
+        [personId, id],
+      )
+      if (!rows[0]) throw notFound()
+      return { ...toEntry(rows[0]), seq: undefined } satisfies LooseEntry & { seq: undefined }
+    })
+    return c.json(entry)
   })
 
   app.post('/api/loose-entries', async (c) => {
@@ -94,10 +140,12 @@ export function addLooseEntryRoutes(app: Hono, { asPerson, changeOne }: PersonRo
 
   app.patch('/api/loose-entries/:entry', async (c) => {
     const id = requireId(c, 'entry')
-    const entry = readEntry(await readBody(c))
+    const body = await readBody(c)
+    const entry = readEntry(body)
     await asPerson(c, async ({ personId, query }) => {
+      await lockEntry(query, personId, id, body.version)
       await requireOwnCategories(query, personId, [entry.category])
-      const { rowCount } = await query(
+      await query(
         `update ekakeibo.loose_entries
          set category_id = $3, date = $4, description = $5, amount = $6, currency = $7,
            note = case when $8::boolean then $9 else note end
@@ -114,14 +162,18 @@ export function addLooseEntryRoutes(app: Hono, { asPerson, changeOne }: PersonRo
           entry.note ?? null,
         ],
       )
-      if (!rowCount) throw notFound()
     })
     return c.body(null, 204)
   })
 
-  app.delete('/api/loose-entries/:entry', (c) => {
+  app.delete('/api/loose-entries/:entry', async (c) => {
     const id = requireId(c, 'entry')
-    return changeOne(c, 'delete from ekakeibo.loose_entries where id = $2 and owner_id = $1', (me) => [me, id])
+    const version = await readVersion(c)
+    await asPerson(c, async ({ personId, query }) => {
+      await lockEntry(query, personId, id, version)
+      await query('delete from ekakeibo.loose_entries where id = $2 and owner_id = $1', [personId, id])
+    })
+    return c.body(null, 204)
   })
 
   // The money is there: the entry becomes a payment on an account, and counts from then on. What is
@@ -131,15 +183,15 @@ export function addLooseEntryRoutes(app: Hono, { asPerson, changeOne }: PersonRo
     const body = await readBody(c)
     const account = requireUuid(body.accountId)
     const payment = await asPerson(c, async ({ personId, query }) => {
-      // Deleted first, so that of two moves at the same moment only one finds it. If anything below
-      // is refused, this is undone too.
+      // Of two moves at the same moment only one finds it. If anything below is refused, the
+      // deletion is undone too.
+      await lockEntry(query, personId, id, body.version)
       const { rows } = await query<{ currency: string } & Record<string, unknown>>(
         `delete from ekakeibo.loose_entries where id = $2 and owner_id = $1
          returning date::text, description, amount::text, currency, category_id as "categoryId", note`,
         [personId, id],
       )
-      if (!rows[0]) throw notFound()
-      const { currency, ...entry } = rows[0]
+      const { currency, ...entry } = rows[0]!
       // The same figure in another currency is other money.
       if ((await currencyOfOwn(query, personId, account)) !== currency) throw new Refusal(400, 'invalid_currency')
       return addPayment(query, personId, { ...entry, ...body })

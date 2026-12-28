@@ -1,6 +1,7 @@
 import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
-import { isDate, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
-import { addAmounts, CURRENCIES, decimalsOf, fromMinorUnits, isAmount, negate, signOf, totalsByCurrency } from '../money.ts'
+import { monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
+import { addAmounts, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
+import { cursorAfterNote, firstPage } from '../note-places.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES } from './records.ts'
@@ -58,8 +59,8 @@ function withBalances(newestFirst: Omit<Transaction, 'balance'>[]): Transaction[
 export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const records = makeRecords(today)
   const transactions = withBalances(records.transactions.sort(newestFirst))
-  let notes = records.notes.sort(newestFirst)
-  let noteNumber = notes.length
+  const { notes } = records
+  const looseEntries = records.looseEntries.sort(newestFirst)
   const currencyOf = new Map(ACCOUNTS.map((account) => [account.id, account.currency]))
   // The name of the item is also its id here.
   const categories = [
@@ -84,7 +85,6 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
   }
 
   return {
-    savesNotes: true,
     savesBooks: false,
 
     listAccounts: () => Promise.resolve(ACCOUNTS),
@@ -205,7 +205,30 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
           )
         return { currency: total.currency, in: sumOf(1), out: sumOf(-1) }
       })
-      const page = pageOf(found, cursor)
+      const foundNotes = notes.filter(
+        (note) =>
+          matches(note.description, search) &&
+          (!accountIds?.length || accountIds.includes(note.accountId)) &&
+          chosen(categoryIds, note.item) &&
+          (!currency || note.money.currency === currency) &&
+          (!month || note.date.startsWith(month)),
+      )
+      const [date = '', ...place] = cursor?.split('|') ?? []
+      const id = place.at(-1) ?? ''
+      const afterNote = place.length > 1
+      const { rows, notes: shownNotes, last } = firstPage(
+        found.filter((t) => !cursor || (afterNote ? t.date < date : newestFirst(t, { date, id }) > 0)),
+        foundNotes.filter((note) => !cursor || (afterNote ? newestFirst(note, { date, id }) > 0 : note.date <= date)),
+        PAGE_SIZE,
+      )
+      const page = {
+        items: rows,
+        notes: shownNotes,
+        total: found.length,
+        noteCount: foundNotes.length,
+        nextCursor:
+          last && ('row' in last ? `${last.row.date}|${last.row.id}` : cursorAfterNote(last.note.date, last.note.id)),
+      }
       // Nothing here is split or a transfer, so a day is the sum of what is on the chosen accounts.
       const days = [...new Set(page.items.map((t) => t.date))].map((date) => ({
         date,
@@ -258,37 +281,15 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
       })
     },
 
-    listNotes({ search, cursor }) {
-      return Promise.resolve(
-        pageOf(
-          notes.filter((note) => matches(note.description, search)),
-          cursor,
-        ),
+    listLooseEntries({ search, categoryIds, currency, month, cursor }) {
+      const found = looseEntries.filter(
+        (entry) =>
+          (matches(entry.description, search) || matches(entry.note ?? '', search)) &&
+          chosen(categoryIds, entry.categoryId) &&
+          (!currency || entry.money.currency === currency) &&
+          (!month || entry.date.startsWith(month)),
       )
-    },
-
-    // Checked here as a server has to check it, whatever the form allowed.
-    addNote({ date, description, categoryId, money: { amount, currency } }) {
-      const text = description.trim()
-      const problem =
-        (!isDate(date) && 'Choose a date.') ||
-        (!text && 'Write a description.') ||
-        (text.length > 200 && 'Use at most 200 characters for the description.') ||
-        (categoryId !== null && !categories.some((known) => known.id === categoryId) && 'Choose a category.') ||
-        (!CURRENCIES.includes(currency) && 'Choose a currency.') ||
-        ((!isAmount(amount) || (amount.split('.')[1]?.length ?? 0) > decimalsOf(currency)) &&
-          'Write the amount as a number, like 12.50.')
-      if (problem) return Promise.reject(new Error(problem))
-      const id = `n${String(noteNumber++).padStart(6, '0')}`
-      const about = { item: categoryId, accountName: null, authorName: null, canDelete: true }
-      notes = [...notes, { id, date, description: text, money: { amount, currency }, ...about }].sort(newestFirst)
-      return Promise.resolve({ id })
-    },
-
-    deleteNote(id) {
-      if (!notes.some((note) => note.id === id)) return Promise.reject(new Error('This note no longer exists.'))
-      notes = notes.filter((note) => note.id !== id)
-      return Promise.resolve()
+      return Promise.resolve({ ...pageOf(found, cursor), totals: totalsByCurrency(found.map((entry) => entry.money)) })
     },
 
     listFavourites: (list) => Promise.resolve(favourites.get(list) ?? []),

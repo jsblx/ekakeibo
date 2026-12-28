@@ -12,7 +12,8 @@ import {
 } from '../data/money.ts'
 import type { Currency } from '../data/money.ts'
 import type { Split } from '../data/transfer-types.ts'
-import { MOST_NOTE, type Account, type Category, type SharedPayment } from '../data/types.ts'
+import { MOST_NOTE, type Account, type Category, type LooseEntry, type SharedPayment } from '../data/types.ts'
+import { looseAccount, looseCurrency } from './looseAccount.ts'
 
 /**
  * What the drawer of a payment knows and decides, without React. The payment as it was saved is read
@@ -28,6 +29,7 @@ type Direction = 'in' | 'out'
 interface Fields {
   date: string
   description: string
+  /** Or `looseAccount()` for money that is in none. */
   accountId: string
   categoryId: string
   amount: string
@@ -57,6 +59,8 @@ export interface Saved extends Fields {
   parts: SavedPart[] | null
   /** Whether it is a side of a transfer itself. In a split payment, the parts say so. */
   isTransfer: boolean
+  /** Whether it is saved as an entry that is in no account. Giving it one makes it a payment. */
+  isLoose: boolean
 }
 
 export interface DraftPart {
@@ -82,6 +86,8 @@ export interface Draft extends Fields {
 export interface FilledDraft extends Draft {
   direction: Direction
   currency: Currency
+  /** Whether it is to be in no account. */
+  isLoose: boolean
   /** False until the accounts are there, and for a saved payment whose account is not among them. */
   hasAccount: boolean
 }
@@ -103,6 +109,24 @@ export const newPayment = (accountId: string, currency?: Currency): Saved => ({
   note: '',
   parts: null,
   isTransfer: false,
+  isLoose: false,
+})
+
+/** An entry that is in no account. */
+export const savedEntry = ({ id, version, date, description, categoryId, money, note }: LooseEntry): Saved => ({
+  id,
+  version,
+  date,
+  description,
+  accountId: looseAccount(money.currency),
+  categoryId: categoryId ?? '',
+  amount: absolute(money.amount),
+  direction: directionOf(money.amount),
+  currency: money.currency,
+  note: note ?? '',
+  parts: null,
+  isTransfer: false,
+  isLoose: true,
 })
 
 /** A payment as the server read it. `id` is the part that was opened; with one part, it is not split. */
@@ -128,12 +152,15 @@ export function savedSplit(id: string, split: Split): Saved {
     other: split.other,
     parts: only ? null : parts,
     isTransfer: only?.isTransfer ?? false,
+    isLoose: false,
   }
 }
 
 /** The fields as they are when the drawer opens. With `split`, already cut into two parts. */
 export function startDraft(saved: Saved, { split = false } = {}): Draft {
-  const { id, date, description, accountId, categoryId, amount, direction, note } = saved
+  const { date, description, accountId, categoryId, amount, direction, note } = saved
+  // An entry in no account is no payment yet, so no part of a split can be the same record.
+  const id = saved.isLoose ? undefined : saved.id
   const parts = saved.parts?.map((part, key) => ({
     key,
     id: part.id,
@@ -152,15 +179,19 @@ export function startDraft(saved: Saved, { split = false } = {}): Draft {
  * category does.
  */
 export function fillIn(saved: Saved, draft: Draft, mine: Account[], categories: Category[]): FilledDraft {
-  const account = mine.find(({ id }) => id === draft.accountId) ?? (saved.id ? undefined : mine[0])
+  const loose = looseCurrency(draft.accountId)
+  const account = loose
+    ? undefined
+    : (mine.find(({ id }) => id === draft.accountId) ?? (saved.id ? undefined : mine[0]))
   const first = draft.parts ? draft.parts.find((part) => part.categoryId)?.categoryId : draft.categoryId
   const kind = categories.find(({ id }) => id === first)?.kind
   return {
     ...draft,
     accountId: account?.id ?? draft.accountId,
-    currency: account?.currency ?? saved.currency ?? CURRENCIES[0]!,
+    currency: loose ?? account?.currency ?? saved.currency ?? CURRENCIES[0]!,
     direction: draft.direction ?? (kind === 'income' ? 'in' : 'out'),
-    hasAccount: account !== undefined,
+    isLoose: loose !== undefined,
+    hasAccount: account !== undefined || loose !== undefined,
   }
 }
 
@@ -350,7 +381,9 @@ export interface PaymentRequest {
   body: {
     /** Left out for a new payment. */
     version?: string
-    accountId: string
+    accountId?: string
+    /** Only without an account, which has one. */
+    currency?: string
     date: string
     description: string
     amount: string
@@ -399,6 +432,17 @@ export function toRequest(saved: Saved, draft: FilledDraft): PaymentRequest | Wr
         isJoined
         ? null
         : undefined,
+  }
+  if (draft.isLoose) {
+    const { date, description, amount, categoryId } = body
+    const entry = { date, description, amount, currency, categoryId, note: body.note }
+    return saved.id
+      ? { method: 'PATCH', path: `loose-entries/${saved.id}`, body: { ...entry, version: saved.version } }
+      : { method: 'POST', path: 'loose-entries', body: { ...entry, note: note || undefined } }
+  }
+  // It becomes a payment. The note that it has comes along if nothing is said about it.
+  if (saved.isLoose) {
+    return { method: 'POST', path: `loose-entries/${saved.id}/move`, body: { ...body, version: saved.version } }
   }
   return saved.id
     ? { method: 'PATCH', path: `transactions/${saved.id}`, body: { ...body, version: saved.version } }

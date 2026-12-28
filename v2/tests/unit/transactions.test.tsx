@@ -4,8 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
+import { totalsByCurrency } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
-import type { AccountSummary, DataSource, Transaction, TransactionFilter } from '../../app/data/types.ts'
+import type { AccountSummary, DataSource, LooseEntry, LooseEntryFilter, Note, Transaction, TransactionFilter } from '../../app/data/types.ts'
 import Transactions from '../../app/routes/transactions.tsx'
 
 // jsdom has no layout, so every row is given a height and the list is narrow, as on a phone.
@@ -70,13 +71,42 @@ const summaryOf = (accountId?: string): AccountSummary => {
   }
 }
 
+const NOTE: Note = {
+  id: 'old',
+  date: '2030-06-17',
+  description: 'Was this for us?',
+  item: 'Food',
+  money: { amount: '-3.00', currency: 'CAD' },
+  accountId: 'daily',
+  accountName: 'Daily',
+  authorName: 'Sam',
+  canDelete: true,
+}
+
+const entry = (values: Partial<LooseEntry> & { id: string }): LooseEntry => ({
+  date: '2030-06-16',
+  description: 'Lent for the bus',
+  categoryId: 'food',
+  item: 'Food',
+  money: { amount: '-12.00', currency: 'CAD' },
+  note: null,
+  version: 'v1',
+  ...values,
+})
+const ENTRIES = [
+  entry({ id: 'bus', note: 'Back on Monday' }),
+  entry({ id: 'run', description: 'Shared market run', money: { amount: '-850.00', currency: 'PHP' }, categoryId: null, item: null }),
+  entry({ id: 'refund', date: '2030-05-02', description: 'Refund to come', money: { amount: '38.00', currency: 'CAD' } }),
+]
+
 /** What was last asked for, to see that a filter reached the data. */
 let asked: TransactionFilter = {}
+let askedLoose: LooseEntryFilter = {}
 
-function show(at = '/') {
+function show(at = '/', { notes = [], savesBooks = false, entries = ENTRIES, accounts = ACCOUNTS }: { notes?: Note[]; savesBooks?: boolean; entries?: LooseEntry[]; accounts?: typeof ACCOUNTS } = {}) {
   const source = {
-    savesBooks: false,
-    listAccounts: () => Promise.resolve(ACCOUNTS),
+    savesBooks,
+    listAccounts: () => Promise.resolve(accounts),
     listCategories: () =>
       Promise.resolve([
         { id: 'food', item: 'Food', category: 'Living', ownerId: 'me', isMine: true, code: 'Outflow:Living', kind: 'spending' },
@@ -91,6 +121,8 @@ function show(at = '/') {
       )
       return Promise.resolve({
         items,
+        notes: notes.filter((note) => !accountIds?.length || accountIds.includes(note.accountId)),
+        noteCount: notes.length,
         nextCursor: null,
         total: items.length,
         payments: new Set(items.map((item) => item.splitId ?? item.id)).size,
@@ -101,6 +133,12 @@ function show(at = '/') {
           { date: '2030-06-16', totals: [{ amount: '-415.00', currency: 'PHP' }] },
         ],
       })
+    },
+    listLooseEntries: (filter: LooseEntryFilter) => {
+      askedLoose = filter
+      const items = entries.filter((one) => !filter.currency || one.money.currency === filter.currency)
+      const totals = totalsByCurrency(items.map(({ money }) => money))
+      return Promise.resolve({ items, nextCursor: null, total: items.length, totals })
     },
     getAccountSummary: ({ accountId }: { accountId?: string }) => Promise.resolve(summaryOf(accountId)),
   } as Partial<DataSource> as DataSource
@@ -176,12 +214,17 @@ test('all accounts have a line for each currency, and one account its balance, i
 
   fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
   const choices = within(screen.getByRole('dialog', { name: 'Which account?' })).getAllByRole('button')
-  expect(choices.map((button) => plain(button.textContent))).toEqual(['All accounts', 'Daily CAD 2,443.00', 'Island PHP 950.00'])
+  expect(choices.map((button) => plain(button.textContent))).toEqual([
+    'All accounts',
+    'Daily CAD 2,443.00',
+    'Island PHP 950.00',
+    'Not in an account Lent, owed or paid ahead 3 entries',
+  ])
   fireEvent.click(choices[2]!)
 
   await waitFor(() => expect(figure()).toBe('nowPHP 950.00'))
   expect(plain(screen.getByText('Out Jun').parentElement!.textContent)).toBe('Out Jun PHP 415.00')
-  expect(screen.getByRole('img', { name: 'Island, 3 of 3' })).toBeTruthy()
+  expect(screen.getByRole('img', { name: 'Island, 3 of 4' })).toBeTruthy()
   // With one account, the rows have the balance after them.
   await waitFor(() => expect(texts(screen.getByRole('table', { name: 'Transactions' }))[2]).toContain('Balance PHP 987.50'))
 })
@@ -204,17 +247,19 @@ test('month by month shows the change in each month, chosen by name or by a tap 
 test('a swipe on the header goes to the next account, and round', async () => {
   show()
   await list()
-  await screen.findByRole('img', { name: 'All accounts, 1 of 3' })
+  await screen.findByRole('img', { name: 'All accounts, 1 of 4' })
   const swipe = (from: number, to: number) => {
     const hero = document.querySelector('[data-hero]')!
     fireEvent.touchStart(hero, { touches: [{ clientX: from, clientY: 0 }] })
     fireEvent.touchEnd(hero, { changedTouches: [{ clientX: to, clientY: 0 }] })
   }
   swipe(200, 80)
-  expect(await screen.findByRole('img', { name: 'Daily, 2 of 3' })).toBeTruthy()
+  expect(await screen.findByRole('img', { name: 'Daily, 2 of 4' })).toBeTruthy()
   swipe(80, 200)
   swipe(80, 200)
-  expect(await screen.findByRole('img', { name: 'Island, 3 of 3' })).toBeTruthy()
+  expect(await screen.findByRole('img', { name: 'Not in an account, 4 of 4' })).toBeTruthy()
+  swipe(80, 200)
+  expect(await screen.findByRole('img', { name: 'Island, 3 of 4' })).toBeTruthy()
 })
 
 test('a category filter says how many it finds and what they add up to, without a search', async () => {
@@ -264,4 +309,94 @@ test('the currency chosen in the filter reaches the list, keeps the month, and g
   fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Island/ }))
   await waitFor(() => expect(asked).toMatchObject({ accountIds: ['island'], currency: undefined, month: '2030-05' }))
+})
+
+async function chooseLoose() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: .* Change$/ }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Not in an account/ }))
+  return screen.findByRole('table', { name: 'Not in an account' })
+}
+
+test('"Not in an account" shows what is lent, owed or paid ahead, each currency by itself', async () => {
+  show()
+  await list()
+  const table = await chooseLoose()
+  expect(screen.queryByRole('table', { name: 'Transactions' })).toBeNull()
+  const rows = texts(table)
+  expect(rows[1]).toBe('Sun, Jun 16-CAD 12.00 · -PHP 850.00')
+  expect(rows[2]).toContain('Lent for the busFood, with a note')
+  expect(rows[3]).toContain('Shared market runNo category')
+  expect(rows[4]).toContain('+CAD 38.00')
+  expect(rows[5]).toContain('Refund to come')
+
+  const figures = [...document.querySelectorAll('[data-hero] dl')].map((one) => plain(one.textContent))
+  expect(figures).toEqual(['in no account+CAD 26.00', 'in no account-PHP 850.00'])
+  expect(screen.getByText('Lent, owed or paid ahead. In no balance.')).toBeTruthy()
+  // There are no months of it to switch to.
+  expect(screen.queryByRole('button', { name: 'Month by month' })).toBeNull()
+  expect(screen.getByText('3 entries')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Lent for the bus' }))
+  for (const text of ['none yet, so in no balance', 'only you', 'Back on Monday']) expect(screen.getByText(text)).toBeTruthy()
+})
+
+test('the filters and the month reach what is in no account too, and its header stays whole', async () => {
+  show('/?category=food&month=2030-06')
+  await list()
+  await chooseLoose()
+  expect(askedLoose).toMatchObject({ categoryIds: ['food'], month: '2030-06', search: '' })
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
+  await waitFor(() => expect(askedLoose).toMatchObject({ currency: 'PHP', month: '2030-06' }))
+  await waitFor(() => expect(screen.getByText(/^1 entry/).textContent).toContain('850.00'))
+  expect(figure()).toBe('in no account+CAD 26.00')
+})
+
+test('without accounts and entries, "Not in an account" can still be opened', async () => {
+  show('/', { accounts: [], entries: [], savesBooks: true })
+  await screen.findByRole('table', { name: 'Transactions' }).catch(() => null)
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: .* Change$/ }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Not in an account/ }))
+  expect(await screen.findByText('No entries yet.')).toBeTruthy()
+  expect(screen.getByText('Nothing is lent, owed or paid ahead.')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }))
+  expect((await screen.findByLabelText<HTMLSelectElement>('Account')).value).toBe('none:CAD')
+})
+
+test('an old note stands on its day after the payments, marked, and in no sum', async () => {
+  show('/', { notes: [NOTE] })
+  const rows = texts(await list())
+  // After the four rows of that day, and the sum of the day is as without it.
+  expect(rows[1]).toBe('Mon, Jun 17-CAD 112.50')
+  expect(rows[6]).toContain('Was this for us?Food, note only')
+  expect(rows[7]).toContain('Sun, Jun 16')
+  expect(screen.getByText(/Also 1 old note, in no sum\.$/).textContent).toBe('3 transactions. Also 1 old note, in no sum.')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Was this for us?' }))
+  for (const text of ['Sam', 'no balance and no budget', 'everybody on Daily']) expect(screen.getByText(text)).toBeTruthy()
+})
+
+test('with one account, an old note says that it is not in the balance', async () => {
+  show('/', { notes: [NOTE] })
+  await list()
+  fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Daily/ }))
+  await waitFor(() => {
+    const note = texts(screen.getByRole('table', { name: 'Transactions' })).find((text) => text!.includes('Was this for us?'))
+    expect(note).toContain('Not in the balance')
+  })
+})
+
+test('an old note can only be deleted, and only by who may', () => {
+  const onDeleteNote = vi.fn()
+  const actions = (canDelete: boolean, may = true) => {
+    const line = toLines([], [{ ...NOTE, canDelete }])[0]!
+    return lineDetails(line, { once: false, suggested: new Set(), onDeleteNote: may ? onDeleteNote : undefined }).actions!
+  }
+  expect(actions(true).map(({ label }) => label)).toEqual(['Delete note…'])
+  actions(true)[0]!.onSelect()
+  expect(onDeleteNote).toHaveBeenCalledWith(NOTE)
+  expect(actions(false)).toEqual([])
+  expect(actions(true, false)).toEqual([])
 })

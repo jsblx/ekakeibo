@@ -38,14 +38,13 @@ test('a new person signs in to an empty app, and out again', async ({ page }) =>
     ['Budgets', 'No budgets yet.'],
     ['Cash Flow', 'Nothing this month.'],
     ['Transactions', 'No transactions yet.'],
-    ['Notes', 'No notes yet.'],
   ] as const) {
     await page.getByRole('link', { name, exact: true }).click()
     await expect(page.getByText(text)).toBeVisible()
     await expectGoodLayout(page)
   }
   await expect(page.getByText('sample data')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add transaction' })).toBeVisible()
   await screenshot(page, 'empty')
 
   // Neither the session nor anything else can be read by scripts or stays on the device.
@@ -114,9 +113,13 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await expect(accounts.getByRole('button', { name: /Delete|Edit|Share/ })).toHaveCount(0)
   await other.getByRole('link', { name: 'Transactions' }).click()
   await other.getByRole('button', { name: 'Account: All accounts. Change' }).click()
-  // All of them together, and the one that is shared.
+  // All of them together, the one that is shared, and what is in none, of which others see nothing.
   const choices = other.getByRole('dialog', { name: 'Which account?' }).getByRole('button')
-  await expect(choices).toHaveText(['All accounts', /^Everyday chequing CAD\s-?[\d,]+\.\d\d$/])
+  await expect(choices).toHaveText([
+    'All accounts',
+    /^Everyday chequing CAD\s-?[\d,]+\.\d\d$/,
+    /^Not in an account Lent, owed or paid ahead 0 entries$/,
+  ])
   await other.context().close()
 })
 

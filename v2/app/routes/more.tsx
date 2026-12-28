@@ -31,7 +31,6 @@ export default function More() {
   // Each word is left out until its figure is known.
   const words: Record<string, string | undefined> = {
     '/reports': 'How the year is going',
-    '/ledgers': 'Each account with its balance',
     '/projects': projects && count(projects.length, 'project', 'projects'),
     '/categories':
       categories && count(categories.filter(({ isMine }) => isMine).length, 'item', 'items'),

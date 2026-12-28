@@ -5,7 +5,6 @@ const PAGES = [
   ['Budgets', '/budgets'],
   ['Cash Flow', '/cash-flow'],
   ['Transactions', '/transactions'],
-  ['Notes', '/notes'],
 ] as const
 
 // The tests run with or without a database; here the shell itself is what counts.
@@ -34,7 +33,7 @@ test('every page opens from the navigation and fits the screen', async ({ page }
     await testInfo.attach(`${testInfo.project.name} ${name}`, { path: file, contentType: 'image/png' })
   }
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Notes' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
   expect(problems).toEqual([])
 })
 
@@ -107,6 +106,15 @@ test('the font comes with the app, and the colours follow the setting of the dev
 test('an unknown address says so', async ({ page }) => {
   await page.goto('/nowhere')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
-  await page.getByRole('link', { name: 'Notes' }).click()
-  await expect(page.getByRole('heading', { name: 'Notes' })).toBeVisible()
+  await page.getByRole('link', { name: 'Transactions' }).click()
+  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
+})
+
+test('Notes and Ledgers are gone from the navigation, and their addresses lead to Transactions', async ({ page }) => {
+  for (const address of ['/notes', '/ledgers']) {
+    await page.goto(address)
+    await expect(page).toHaveURL('/transactions')
+    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
+  }
+  await expect(page.getByRole('link', { name: /^(Notes|Ledgers)$/ })).toHaveCount(0)
 })

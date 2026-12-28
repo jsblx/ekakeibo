@@ -4,8 +4,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SessionInfo } from '../../app/data/sharing-types.ts'
 import App from '../../app/root.tsx'
-import Notes from '../../app/routes/notes.tsx'
 import Sharing from '../../app/routes/sharing.tsx'
+import Transactions from '../../app/routes/transactions.tsx'
 
 // Every request about the session waits here until the test answers it or lets it fail.
 let sessionRequests: { answer: (session: SessionInfo) => void; fail: () => void }[]
@@ -39,7 +39,7 @@ async function settle(change: () => void) {
 
 async function open(url: string) {
   const children = [
-    { path: 'notes', element: <Notes /> },
+    { path: 'transactions', element: <Transactions /> },
     { path: 'sharing', element: <Sharing /> },
   ]
   const router = createMemoryRouter([{ path: '/', element: <App />, children }], { initialEntries: [url] })
@@ -48,7 +48,7 @@ async function open(url: string) {
 }
 
 test('shows only the empty frame until the first answer', async () => {
-  await open('/notes')
+  await open('/transactions')
   expect(sessionRequests).toHaveLength(1)
   expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
   expect(screen.queryByRole('heading')).toBeNull()
@@ -58,19 +58,19 @@ test('shows only the empty frame until the first answer', async () => {
 })
 
 test('the page stays in place while the server is asked again and cannot be reached', async () => {
-  await open('/notes')
+  await open('/transactions')
   await settle(() => sessionRequests[0]!.fail())
   // The field takes the place of the header once search is asked for.
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-  const heading = screen.getByRole('heading', { name: 'Notes' })
+  const heading = screen.getByRole('heading', { name: 'Transactions' })
   const notice = screen.getByRole('status')
-  const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search notes' })
+  const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search descriptions' })
   fireEvent.change(search, { target: { value: 'rice' } })
   search.focus()
   await pass(5_000)
   const expectInPlace = () => {
     // The very same elements: new ones would have lost what was typed, the focus and what was dismissed.
-    expect(screen.queryByRole('heading', { name: 'Notes' })).toBe(heading)
+    expect(screen.queryByRole('heading', { name: 'Transactions' })).toBe(heading)
     expect(screen.queryByRole('status')).toBe(notice)
     expect(notice.textContent).toContain('offline')
     expect(screen.queryByRole('searchbox')).toBe(search)

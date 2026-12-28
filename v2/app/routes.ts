@@ -6,8 +6,9 @@ export default [
   route('cash-flow', 'routes/cash-flow.tsx'),
   route('transactions', 'routes/transactions.tsx'),
   route('transfers', 'routes/transfers.tsx'),
-  route('notes', 'routes/notes.tsx'),
-  route('ledgers', 'routes/ledgers.tsx'),
+  // Both are part of Transactions now.
+  route('notes', 'routes/moved.tsx', { id: 'notes' }),
+  route('ledgers', 'routes/moved.tsx', { id: 'ledgers' }),
   route('reports/:report?', 'routes/reports.tsx'),
   route('projects', 'routes/projects.tsx'),
   route('projects/:project', 'routes/project.tsx'),

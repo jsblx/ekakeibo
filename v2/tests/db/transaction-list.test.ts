@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { AccountSummary, TransactionPage } from '../../app/data/types.ts'
-import { createTestApp, type TestApp, type Visitor } from './test-app.ts'
+import { addOldNote, createTestApp, type TestApp, type Visitor } from './test-app.ts'
 
 // The list of transactions and the figures over it. Who may see them is in access.test.ts.
 
@@ -93,6 +93,109 @@ describe('split payments in the list', () => {
     const second = await list(`?cursor=${encodeURIComponent(first.nextCursor!)}`)
     expect(second.items.map((item) => item.description)).toEqual(['Older'])
     expect(second.nextCursor).toBeNull()
+  })
+})
+
+describe('old notes on an account', () => {
+  const note = (more: Partial<Parameters<typeof addOldNote>[1]> = {}) =>
+    addOldNote(t.owner, {
+      accountId: chequing,
+      categoryId: food,
+      date: '2030-06-10',
+      description: 'Ask about this',
+      amount: '-3.00',
+      currency: 'CAD',
+      ...more,
+    })
+  /** Every page to the end, each as what it has of both. */
+  async function allPages(query = '') {
+    const pages: TransactionPage[] = []
+    let cursor: string | null = null
+    do {
+      const page: TransactionPage = await list(`?${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+      pages.push(page)
+      cursor = page.nextCursor
+    } while (cursor)
+    return pages
+  }
+
+  test('come with the transactions, and count in no sum, balance or number', async () => {
+    await add(chequing, '-5.00', { categoryId: food })
+    const before = [await list(), await summary()]
+    const id = await note()
+    const page = await list()
+    expect(page.notes).toEqual([
+      {
+        id,
+        date: '2030-06-10',
+        description: 'Ask about this',
+        item: 'Food',
+        money: { amount: '-3.00', currency: 'CAD' },
+        accountId: chequing,
+        accountName: 'Chequing',
+        authorName: null,
+        canDelete: true,
+      },
+    ])
+    expect([{ ...page, notes: [], noteCount: 0 }, await summary()]).toEqual(before)
+  })
+
+  test('follow the search and every filter of the list', async () => {
+    await note()
+    await note({ accountId: peso, currency: 'PHP', categoryId: null, date: '2030-05-31', description: 'Whose is it?' })
+    const found = async (query: string) => {
+      const { notes, noteCount } = await list(query)
+      expect(noteCount).toBe(notes.length)
+      return notes.map(({ description }) => description)
+    }
+    expect(await found('')).toEqual(['Ask about this', 'Whose is it?'])
+    expect(await found('?search=WHOSE')).toEqual(['Whose is it?'])
+    expect(await found(`?account=${chequing}`)).toEqual(['Ask about this'])
+    expect(await found(`?account=${savings}`)).toEqual([])
+    expect(await found('?currency=PHP')).toEqual(['Whose is it?'])
+    expect(await found('?month=2030-05')).toEqual(['Whose is it?'])
+    expect(await found(`?category=${food}`)).toEqual(['Ask about this'])
+    expect(await found('?category=none')).toEqual(['Whose is it?'])
+  })
+
+  test('are each on exactly one page, wherever a page ends', async () => {
+    // Days with several of both, days with one kind alone, and more notes in a row than a page holds.
+    await t.owner.query(
+      `insert into ekakeibo.transactions (owner_id, account_id, date, description, amount)
+       select $1, $2, date '2030-01-01' + n / 7, 'Row ' || n, -1 from generate_series(1, 230) n where n / 7 % 5 <> 0`,
+      [me.id, chequing],
+    )
+    await t.owner.query(
+      `insert into ekakeibo.notes (author_id, owner_id, account_id, date, description, amount, currency)
+       select $1, $1, $2, d, 'Note ' || n, -1, 'CAD' from (
+         select n, date '2030-01-01' + n / 5 as d from generate_series(1, 170) n where n / 5 % 3 <> 0
+         union all select n, date '2029-06-01' from generate_series(1000, 1219) n
+       ) x`,
+      [me.id, chequing],
+    )
+    const pages = await allPages()
+    const items = pages.flatMap((page) => page.items)
+    const notes = pages.flatMap((page) => page.notes)
+    expect(new Set(items.map(({ id }) => id)).size).toBe(items.length)
+    expect(new Set(notes.map(({ id }) => id)).size).toBe(notes.length)
+    expect([items.length, notes.length]).toEqual([pages[0]!.total, pages[0]!.noteCount])
+    expect(notes.length).toBeGreaterThan(320)
+    for (const page of pages) expect(page.items.length + page.notes.length).toBeLessThanOrEqual(100)
+    // No page has anything newer than the page before had last.
+    const days = pages.map((page) => [...page.items, ...page.notes].map(({ date }) => date).sort())
+    for (let i = 1; i < days.length; i++) expect(days[i]!.at(-1)! <= days[i - 1]![0]!).toBe(true)
+    // Within a day, notes come after its transactions.
+    for (const [i, page] of pages.entries()) {
+      for (const { date } of page.notes) {
+        expect(pages.slice(i + 1).some((later) => later.items.some((item) => item.date === date))).toBe(false)
+      }
+    }
+  })
+
+  test('a cursor that is none is refused', async () => {
+    for (const cursor of ['2030-02-30|note|1', '2030-02-01|note|x', '2030-02-01|other|1']) {
+      expect((await me.request('GET', `transactions?cursor=${encodeURIComponent(cursor)}`)).status, cursor).toBe(400)
+    }
   })
 })
 

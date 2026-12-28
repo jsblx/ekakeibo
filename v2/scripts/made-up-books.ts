@@ -175,7 +175,7 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     )
   }
 
-  const { transactions, notes } = makeRecords(today, MONTHS)
+  const { transactions, looseEntries, notes } = makeRecords(today, MONTHS)
   // In the order of the days, so that the order within a day looks like it was typed in.
   transactions.sort((a, b) => a.date.localeCompare(b.date))
   await client.query(
@@ -191,23 +191,33 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
       transactions.map((t) => t.money.amount),
     ],
   )
-  notes.sort((a, b) => a.date.localeCompare(b.date))
+  looseEntries.sort((a, b) => a.date.localeCompare(b.date))
   await client.query(
-    `insert into ekakeibo.loose_entries (owner_id, category_id, date, description, amount, currency)
-     select $1, r.* from unnest($2::uuid[], $3::date[], $4::text[], $5::numeric[], $6::text[]) as r`,
+    `insert into ekakeibo.loose_entries (owner_id, category_id, date, description, amount, currency, note)
+     select $1, r.* from unnest($2::uuid[], $3::date[], $4::text[], $5::numeric[], $6::text[], $7::text[]) as r`,
     [
       owner,
+      looseEntries.map((entry) => categories.get(entry.item!)),
+      looseEntries.map((entry) => entry.date),
+      looseEntries.map((entry) => entry.description),
+      looseEntries.map((entry) => entry.money.amount),
+      looseEntries.map((entry) => entry.money.currency),
+      looseEntries.map((entry) => entry.note),
+    ],
+  )
+  await client.query(
+    `insert into ekakeibo.notes (owner_id, author_id, account_id, category_id, date, description, amount, currency)
+     select $1, $2, r.* from unnest($3::uuid[], $4::uuid[], $5::date[], $6::text[], $7::numeric[], $8::text[]) as r`,
+    [
+      owner,
+      member,
+      notes.map((note) => accounts.get(note.accountId)),
       notes.map((note) => categories.get(note.item!)),
       notes.map((note) => note.date),
       notes.map((note) => note.description),
       notes.map((note) => note.money.amount),
       notes.map((note) => note.money.currency),
     ],
-  )
-  await client.query(
-    `insert into ekakeibo.notes (owner_id, author_id, account_id, category_id, date, description, amount, currency)
-     values ($1, $2, $3, $4, $5, 'Was this for the whole family?', -450.00, 'PHP')`,
-    [owner, member, accounts.get('wallet'), categories.get('Dining out'), today],
   )
 
   const { rows: projects } = await client.query<{ id: string }>(
@@ -245,5 +255,5 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
       entries.map((entry) => entry.rate),
     ],
   )
-  return { transactions: transactions.length, notes: notes.length + 1, entries: entries.length }
+  return { transactions: transactions.length, notes: looseEntries.length + notes.length, entries: entries.length }
 }

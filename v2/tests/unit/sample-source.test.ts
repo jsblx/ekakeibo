@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { addAmounts, negate, subtract, totalsByCurrency } from '../../app/data/money.ts'
 import { createSampleSource, PAGE_SIZE } from '../../app/data/sample/source.ts'
-import type { DataSource, NewNote, Transaction, TransactionFilter } from '../../app/data/types.ts'
+import type { DataSource, Transaction, TransactionFilter } from '../../app/data/types.ts'
 
 // A fixed day, so that the made-up data is the same in every run.
 const TODAY = '2030-06-15'
@@ -23,7 +23,8 @@ describe('transactions', () => {
   test('come in pages, newest first, each exactly once, none in the future', async () => {
     const data = source()
     const first = await data.listTransactions({})
-    expect(first.items).toHaveLength(PAGE_SIZE)
+    // An old note takes the place of one.
+    expect(first.items.length + first.notes.length).toBe(PAGE_SIZE)
     const all = await allTransactions(data)
     expect(all).toHaveLength(first.total)
     expect(new Set(all.map((t) => t.id)).size).toBe(all.length)
@@ -148,58 +149,42 @@ describe('cash flow month by month', () => {
   })
 })
 
-describe('notes', () => {
-  const note: NewNote = {
-    date: TODAY,
-    description: '  Lunch to pay back  ',
-    categoryId: 'Dining out',
-    accountId: null,
-    money: { amount: '-12.50', currency: 'PHP' },
-  }
-
-  test('can be added and deleted', async () => {
+describe('what is in no account, and old notes', () => {
+  test('entries come in pages, each once, with a sum for each currency', async () => {
     const data = source()
-    const before = (await data.listNotes({})).total
-    const added = await data.addNote(note)
-    const page = await data.listNotes({ search: 'pay back' })
-    expect(page.items).toEqual([
-      {
-        id: added.id,
-        date: TODAY,
-        description: 'Lunch to pay back',
-        item: 'Dining out',
-        money: note.money,
-        accountName: null,
-        authorName: null,
-        canDelete: true,
-      },
-    ])
-
-    await data.deleteNote(added.id)
-    expect((await data.listNotes({})).total).toBe(before)
-    await expect(data.deleteNote(added.id)).rejects.toThrow('no longer exists')
+    const first = await data.listLooseEntries({})
+    const second = await data.listLooseEntries({ cursor: first.nextCursor! })
+    const all = [...first.items, ...second.items]
+    expect(second.nextCursor).toBeNull()
+    expect(new Set(all.map(({ id }) => id)).size).toBe(first.total)
+    expect(first.totals).toEqual(totalsByCurrency(all.map(({ money }) => money)))
   })
 
-  test('do not skip one when a note of the first page is deleted before the second is asked for', async () => {
+  test('entries can be searched, also by their note, and filtered', async () => {
     const data = source()
-    const first = await data.listNotes({})
-    const expected = (await data.listNotes({ cursor: first.nextCursor! })).items
-    await data.deleteNote(first.items[0]!.id)
-    expect((await data.listNotes({ cursor: first.nextCursor! })).items).toEqual(expected)
+    const all = await data.listLooseEntries({})
+    const noted = await data.listLooseEntries({ search: 'end of the month' })
+    expect(noted.total).toBeGreaterThan(0)
+    expect(noted.items.every(({ note }) => note !== null)).toBe(true)
+    const pesos = await data.listLooseEntries({ currency: 'PHP', month: '2030-06' })
+    expect(pesos.total).toBeLessThan(all.total)
+    expect(pesos.items.every(({ money, date }) => money.currency === 'PHP' && date.startsWith('2030-06'))).toBe(true)
   })
 
-  test.each<[string, Partial<NewNote>]>([
-    ['a date that does not exist', { date: '2030-02-30' }],
-    ['an empty description', { description: '   ' }],
-    ['an unknown category', { categoryId: 'Yachts' }],
-    ['an unknown currency', { money: { amount: '1.00', currency: 'XXX' } }],
-    ['too many decimals', { money: { amount: '1.005', currency: 'CAD' } }],
-    ['an amount that is no number', { money: { amount: 'ten', currency: 'CAD' } }],
-  ])('refuse %s', async (_name, change) => {
+  test('an old note is among the transactions of its account once, and in no sum of them', async () => {
     const data = source()
-    const before = (await data.listNotes({})).total
-    await expect(data.addNote({ ...note, ...change })).rejects.toThrow()
-    expect((await data.listNotes({})).total).toBe(before)
+    const search = 'whole family'
+    const page = await data.listTransactions({ search })
+    expect(page).toMatchObject({ items: [], total: 0, totals: [], noteCount: 1, notes: [{ accountId: 'wallet', date: TODAY }] })
+    expect((await data.listTransactions({ search, accountIds: ['chequing'] })).notes).toEqual([])
+    let cursor: string | undefined
+    let seen = 0
+    do {
+      const next = await data.listTransactions({ cursor })
+      seen += next.notes.length
+      cursor = next.nextCursor ?? undefined
+    } while (cursor)
+    expect(seen).toBe(1)
   })
 })
 

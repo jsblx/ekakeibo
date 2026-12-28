@@ -1,19 +1,33 @@
 import type { MouseEvent } from 'react'
 import { formatShortMonth } from '../data/dates.ts'
-import { absolute, CURRENCIES, formatMoney, larger, percentOf, signOf, subtract, type Currency } from '../data/money.ts'
+import {
+  absolute,
+  CURRENCIES,
+  formatMoney,
+  larger,
+  percentOf,
+  signOf,
+  subtract,
+  type Currency,
+  type Money as Value,
+} from '../data/money.ts'
 import type { Account, AccountSummary, CurrencySummary } from '../data/types.ts'
 import styles from './AccountHeader.module.css'
+import { NOT_IN_ACCOUNT, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import { Money } from './Money.tsx'
 import { Figure, Hero, HeroNote } from './Page.tsx'
 
 /** What the graph under the balance shows. */
 export type AccountView = 'flow' | 'months'
 
-/** The one that stands large: CAD if there is such an account, else the first. */
-export function mainCurrency({ currencies }: AccountSummary): CurrencySummary | undefined {
+/** In the order in which currencies stand large: CAD if it is there. */
+export function inOrder<T extends { currency: Currency }>(values: T[]): T[] {
   const rank = (currency: Currency) => (CURRENCIES.indexOf(currency) + 1 || CURRENCIES.length + 1)
-  return [...currencies].sort((a, b) => rank(a.currency) - rank(b.currency))[0]
+  return [...values].sort((a, b) => rank(a.currency) - rank(b.currency))
 }
+
+/** The one that stands large. */
+export const mainCurrency = ({ currencies }: AccountSummary): CurrencySummary | undefined => inOrder(currencies)[0]
 
 const monthName = (year: string, index: number) => formatShortMonth(`${year}-${String(index + 1).padStart(2, '0')}`)
 
@@ -174,13 +188,30 @@ function OneAccount({ line, view, month }: { line: CurrencySummary; view: Accoun
   )
 }
 
+/** What is in no account: a sum for each currency, and in no balance. */
+function NoAccount({ totals }: { totals: Value[] | undefined }) {
+  if (!totals) return <HeroNote>Loading…</HeroNote>
+  return (
+    <>
+      {totals.length > 0 && (
+        <Figure figures={inOrder(totals).map((money) => ({ money, signed: true, words: 'in no account' }))} />
+      )}
+      <HeroNote>
+        {totals.length > 0 ? 'Lent, owed or paid ahead. In no balance.' : 'Nothing is lent, owed or paid ahead.'}
+      </HeroNote>
+    </>
+  )
+}
+
 interface Props {
+  /** The sums of what is in no account. Undefined while they are on their way. */
+  loose: Value[] | undefined
   /** Undefined while it is on its way. */
   summary: AccountSummary | undefined
   /** "YYYY-MM". */
   month: string
   accounts: Account[]
-  /** Empty is all accounts. */
+  /** Empty is all accounts, and NOT_IN_ACCOUNT is what is in none. */
   accountId: string
   onAccount: (accountId: string) => void
   view: AccountView
@@ -191,14 +222,19 @@ interface Props {
  * The balance of the chosen account or of all of them, with a graph. A swipe goes to the next
  * account, a tap switches the graph; the account in the title and the two names do the same.
  */
-export function AccountHeader({ summary, month, accounts, accountId, onAccount, view, onView }: Props) {
-  const ids = ['', ...accounts.map(({ id }) => id)]
+export function AccountHeader({ loose, summary, month, accounts, accountId, onAccount, view, onView }: Props) {
+  const ids = ['', ...accounts.map(({ id }) => id), NOT_IN_ACCOUNT]
+  const isLoose = accountId === NOT_IN_ACCOUNT
   const at = Math.max(ids.indexOf(accountId), 0)
   const turn = (by: -1 | 1) => onAccount(ids[(at + by + ids.length) % ids.length]!)
   const main = summary && mainCurrency(summary)
-  const name = accounts.find(({ id }) => id === accountId)?.name ?? 'All accounts'
+  const name = isLoose
+    ? NOT_IN_ACCOUNT_LABEL
+    : (accounts.find(({ id }) => id === accountId)?.name ?? 'All accounts')
 
   function tap(event: MouseEvent) {
+    // There are no months of what is in no account.
+    if (isLoose) return
     // A button does what it says. A sheet opened from here stands elsewhere in the document.
     const target = event.target as Element
     if (!event.currentTarget.contains(target) || target.closest('a, button')) return
@@ -208,7 +244,9 @@ export function AccountHeader({ summary, month, accounts, accountId, onAccount, 
   return (
     <Hero onSwipe={turn}>
       <div className={styles.header} onClick={tap}>
-        {!summary ? (
+        {isLoose ? (
+          <NoAccount totals={loose} />
+        ) : !summary ? (
           <div className={styles.view}>
             <HeroNote>Loading…</HeroNote>
           </div>
@@ -234,25 +272,25 @@ export function AccountHeader({ summary, month, accounts, accountId, onAccount, 
           </>
         )}
         <div className={styles.switch}>
-          <div role="group" aria-label="Graph">
-            {(
-              [
-                ['flow', 'In and out'],
-                ['months', 'Month by month'],
-              ] as const
-            ).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {ids.length > 1 && (
-            <span className={styles.dots} role="img" aria-label={`${name}, ${at + 1} of ${ids.length}`}>
-              {ids.map((id) => (
-                <i key={id} className={id === accountId ? styles.on : undefined} />
+          {!isLoose && (
+            <div role="group" aria-label="Graph">
+              {(
+                [
+                  ['flow', 'In and out'],
+                  ['months', 'Month by month'],
+                ] as const
+              ).map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
+                  {label}
+                </button>
               ))}
-            </span>
+            </div>
           )}
+          <span className={styles.dots} role="img" aria-label={`${name}, ${at + 1} of ${ids.length}`}>
+            {ids.map((id) => (
+              <i key={id} className={id === accountId ? styles.on : undefined} />
+            ))}
+          </span>
         </div>
       </div>
     </Hero>

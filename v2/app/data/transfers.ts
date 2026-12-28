@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from './api.ts'
 import { withQuery } from './server-source.ts'
 import type { Split, TransferSide, TransferSuggestion } from './transfer-types.ts'
-import type { SharedPayment } from './types.ts'
+import type { LooseEntry, SharedPayment } from './types.ts'
 
 /** The hooks for transfers and splits. Changes are saved with useChange in sharing.ts. */
 
@@ -41,6 +41,15 @@ export function useSplit(transaction: string, opening: number) {
     ...fresh,
     queryKey: ['split', transaction, opening],
     queryFn: ({ signal }) => api<Split>('GET', `transactions/${transaction}/split`, undefined, signal),
+  })
+}
+
+/** An entry that is in no account. */
+export function useLooseEntry(entry: string, opening: number) {
+  return useQuery({
+    ...fresh,
+    queryKey: ['loose-entry', entry, opening],
+    queryFn: ({ signal }) => api<LooseEntry>('GET', `loose-entries/${entry}`, undefined, signal),
   })
 }
 
