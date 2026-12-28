@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { remainingWords } from '../components/budgetState.ts'
 import { EditIcon } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
 import type { Column, RowDetails } from '../components/DataList.tsx'
 import { EmptyPage } from '../components/EmptyPage.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { Money } from '../components/Money.tsx'
+import page from '../components/Page.module.css'
 import { Figure, headerButton, Hero, LoadState, PageHeader, type FigureData } from '../components/Page.tsx'
 import { PagedList } from '../components/PagedList.tsx'
 import styles from '../components/PagedList.module.css'
 import { EntryDialog, ProjectDialog } from '../components/ProjectDialogs.tsx'
 import { useProjectEntries, useProjects } from '../data/books.ts'
 import { formatDay, formatMonth } from '../data/dates.ts'
-import { absolute, formatMoney, formatPercent, percentText, signOf, splitMoney, subtract } from '../data/money.ts'
+import { absolute, formatMoney, formatPercent, percentText, splitMoney, subtract } from '../data/money.ts'
 import type { ProjectEntry, Project as ProjectRecord } from '../data/project-types.ts'
+import own from './project.module.css'
 
 export default function Project() {
   const { project: id = '' } = useParams()
@@ -69,9 +73,13 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         phone: 'value',
         cell: (entry) => (
           <>
-            {paid(entry.inMain, currency, !entry.isOther)}
-            <br />
-            {paid(entry.inOther, otherCurrency, entry.isOther)}
+            <span className={styles.amount}>
+              <Money quiet mark={entry.isOther ? '≈ ' : undefined} money={{ amount: entry.inMain, currency }} />
+            </span>
+            <span className={own.second}>
+              {entry.isOther ? '' : '≈ '}
+              {formatMoney({ amount: entry.inOther, currency: otherCurrency })}
+            </span>
           </>
         ),
       },
@@ -97,29 +105,39 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
   // What is left is the reason to open a project. Without a budget, what it has cost.
   const figure: FigureData = {
     money: { amount: left === null ? project.total : absolute(left), currency },
-    words: left === null ? 'spent' : signOf(left) < 0 ? 'over' : 'left',
-    lines: [
-      [`Cost in ${currency}`, money(project.total)],
-      [`Cost in ${otherCurrency}`, other(project.totalOther)],
-      [`Paid in ${currency}`, money(project.paid)],
-      [`Paid in ${otherCurrency}`, other(project.paidOther)],
-      ...(budget === null
-        ? []
-        : ([
-            ['Budget', money(budget)],
-            ['Used', formatPercent(percentText(project.total, budget))],
-          ] satisfies [string, string][])),
-    ],
+    words: left === null ? 'spent' : remainingWords('spending', left),
   }
+  // A wide screen keeps every figure. A phone says less, in the lines under the large one.
+  const lines: [label: string, value: string][] = [
+    [`Cost in ${currency}`, money(project.total)],
+    [`Cost in ${otherCurrency}`, other(project.totalOther)],
+    [`Paid in ${currency}`, money(project.paid)],
+    [`Paid in ${otherCurrency}`, other(project.paidOther)],
+    ...(budget === null
+      ? []
+      : ([
+          ['Budget', money(budget)],
+          ['Used', formatPercent(percentText(project.total, budget))],
+        ] satisfies [string, string][])),
+  ]
+
+  const [sign, , number] = splitMoney({ amount: project.totalOther, currency: otherCurrency })
 
   const rowOf = (entry: ProjectEntry): RowDetails => ({
     name: entry.description,
-    about: formatDay(entry.date),
+    // The day and the amount tell two alike entries apart.
+    about: (
+      <>
+        {formatDay(entry.date)},{' '}
+        <Money quiet mark={entry.isOther ? '≈ ' : undefined} money={{ amount: entry.inMain, currency }} />
+      </>
+    ),
     facts: [
-      ['Date', formatDay(entry.date)],
       ['Paid in', entry.isOther ? otherCurrency : currency],
-      ['Rate', `1 ${currency} = ${entry.rate} ${otherCurrency}`],
-      ['Rate of', formatDay(entry.rateDate)],
+      [entry.rateDate === entry.date ? 'Rate that day' : 'Rate', `1 ${currency} = ${entry.rate} ${otherCurrency}`],
+      ...(entry.rateDate === entry.date
+        ? []
+        : ([['Rate of', formatDay(entry.rateDate)]] satisfies [string, string][])),
     ],
     actions: [
       { label: 'Edit entry', onSelect: () => setOpen({ entry }) },
@@ -142,8 +160,30 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
       />
       <Hero>
         <Figure figures={[figure]} />
+        <div className={own.phone}>
+          {budget !== null && (
+            <p className={own.used}>
+              <Money once money={{ amount: project.total, currency }} /> of{' '}
+              <Money once money={{ amount: budget, currency }} /> used
+            </p>
+          )}
+          <p className={own.all}>
+            <span>All of it in {otherCurrency}</span>{' '}
+            {/* The words before it name the currency. */}
+            {sign}
+            {number}
+          </p>
+        </div>
+        <dl className={own.wide}>
+          {lines.map(([label, value]) => (
+            <div key={label} className={page.line}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
       </Hero>
-      <p className={styles.count}>
+      <p className={`${styles.count} ${styles.wideOnly}`}>
         ≈ is converted at the rate and day that the entry shows. The cost adds up all entries that way.
       </p>
       {query.data ? (

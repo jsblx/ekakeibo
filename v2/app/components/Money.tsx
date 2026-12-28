@@ -9,15 +9,22 @@ interface Props {
   signed?: boolean
   /** The page shows this currency only, and names it in its header. Screen readers still get the code. */
   once?: boolean
+  /** The currency code is small and muted beside the number. */
+  quiet?: boolean
+  /** Only with `quiet`: what stands between the code and the number, such as "≈ ". */
+  mark?: string
 }
 
-export function Money({ money, signed, once }: Props) {
-  if (!once) return <>{formatMoney(money, { signed })}</>
+export function Money({ money, signed, once, quiet, mark }: Props) {
+  if (!once && !quiet) return <>{formatMoney(money, { signed })}</>
   const [sign, code, number] = splitMoney(money, { signed })
   return (
     <>
-      {sign}
-      <span className={styles.unseen}>{code}</span>
+      {!mark && sign}
+      <span className={once ? styles.unseen : styles.quiet}>{code}</span>
+      {mark}
+      {/* After a mark the sign stays with its number. */}
+      {mark && sign}
       {number}
     </>
   )

@@ -1,0 +1,45 @@
+/* The amount that stands under the one in the main currency. */
+.second {
+  display: block;
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 500;
+  font-stretch: 100%;
+  white-space: nowrap;
+}
+
+/* The two lines under the large figure, on a phone. */
+.used {
+  margin-top: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-body);
+}
+
+.all {
+  margin-top: var(--space-3);
+  font-family: var(--font-figure);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+}
+
+.all span {
+  color: var(--color-on-field-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 600;
+  font-stretch: 100%;
+}
+
+@media (max-width: 768px) {
+  .wide {
+    display: none;
+  }
+}
+
+@media (min-width: 769px) {
+  .phone {
+    display: none;
+  }
+}
