@@ -1,6 +1,6 @@
 .filled {
-  fill: var(--color-olive);
-  stroke: var(--color-olive);
+  fill: var(--color-accent);
+  stroke: var(--color-accent);
 }
 
 .heading {

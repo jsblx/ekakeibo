@@ -13,8 +13,10 @@
 }
 
 .heading h2 {
-  font-family: var(--font-display);
-  font-size: 20px;
+  font-family: var(--font-head);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
 }
 
 .list {
@@ -28,7 +30,7 @@
   gap: var(--space-2);
   margin-bottom: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
@@ -42,13 +44,16 @@
 
 .balance {
   display: block;
-  font-size: 14px;
+  font-family: var(--font-figure);
+  font-size: var(--text-amount);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
 }
 
 .detail {
   display: block;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .group {

@@ -8,14 +8,16 @@
 }
 
 .title {
-  font-family: var(--font-display);
-  font-size: 28px;
+  font-family: var(--font-head);
+  font-size: var(--text-title);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
   line-height: 1.2;
 }
 
 .card {
   padding: var(--space-6) var(--space-4);
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text-muted);
@@ -27,21 +29,22 @@
 }
 
 .summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
 }
 
 .figures {
+  flex: 1 1 220px;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  font-size: 14px;
+  font-size: var(--text-label);
 }
 
 .figure {
@@ -49,12 +52,23 @@
 }
 
 .figures dt {
+  align-self: center;
   color: var(--color-text-muted);
 }
 
 .figures dd {
   text-align: right;
-  font-weight: 600;
+  font-family: var(--font-figure);
+  font-size: var(--text-amount);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+}
+
+/* With room to spare, a card is as wide as its longest figure needs, and no figure is broken. */
+@media (min-width: 769px) {
+  .figures dd {
+    white-space: nowrap;
+  }
 }
 
 .problem {

@@ -62,6 +62,14 @@ test('opens offline, and no API answer is kept', async ({ page, context }) => {
     return urls
   })
   expect(kept).toContain('/index.html')
+  // The font too, so that the app looks the same without a connection.
+  expect(
+    kept
+      .filter((url) => url.endsWith('.woff2'))
+      // Without the hash that the build adds to a name.
+      .map((url) => /archivo-(.+)-wdth-normal/.exec(url)?.[1])
+      .sort(),
+  ).toEqual(['extra', 'latin', 'latin-ext'])
   expect(kept.filter((url) => url.startsWith('/api'))).toEqual([])
 
   await context.setOffline(true)

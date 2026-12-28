@@ -22,7 +22,9 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#F7F4F0" />
+        {/* The two values of --color-bg in styles/tokens.css. */}
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9fbf5" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12170d" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" type="image/png" href="/icons/icon-192.png" />
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />

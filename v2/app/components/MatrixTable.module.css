@@ -3,10 +3,10 @@
   max-height: 78dvh;
   overflow: auto;
   overscroll-behavior-x: contain;
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 
 .head {
@@ -15,7 +15,7 @@
   z-index: 2;
   width: max-content;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -44,8 +44,8 @@
   justify-content: center;
   min-width: 0;
   padding: 0 var(--space-3);
-  background-color: var(--color-surface);
-  border-bottom: 1px solid color-mix(in srgb, var(--color-tan) 45%, transparent);
+  background-color: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .name {
@@ -65,33 +65,34 @@
 
 .detail {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 400;
 }
 
 .cell {
   text-align: right;
   white-space: nowrap;
+  font-stretch: var(--stretch-figure);
 }
 
 .sum,
 .head .name,
 .head .cell {
-  background-color: color-mix(in srgb, var(--color-nude) 18%, var(--color-surface));
+  background-color: var(--color-tint);
 }
 
 .heading .name {
   width: var(--name);
-  background-color: color-mix(in srgb, var(--color-nude) 35%, var(--color-surface));
+  background-color: var(--color-band);
 }
 
 .heading {
-  background-color: color-mix(in srgb, var(--color-nude) 35%, var(--color-surface));
+  background-color: var(--color-band);
 }
 
 .total .cell,
 .total .name {
-  background-color: color-mix(in srgb, var(--color-sage) 16%, var(--color-surface));
+  background-color: var(--color-fill);
   font-weight: 700;
 }
 

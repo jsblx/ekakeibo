@@ -1,15 +1,14 @@
 .table {
   container-type: inline-size;
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  font-size: 14px;
+  font-size: var(--text-label);
 }
 
 .empty {
   padding: var(--space-8) var(--space-4);
-  background-color: var(--color-surface);
+  background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text-muted);
@@ -37,7 +36,7 @@
   top: 0;
   left: 0;
   width: 100%;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-tan) 45%, transparent);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .row {
@@ -46,7 +45,7 @@
   align-content: center;
   align-items: center;
   column-gap: var(--space-3);
-  min-height: 52px;
+  min-height: 54px;
   padding: var(--space-2) var(--space-4);
   overflow-wrap: anywhere;
 }
@@ -54,13 +53,14 @@
 .title {
   grid-column: 1;
   order: -1;
-  font-weight: 600;
+  font-size: var(--text-name);
+  font-weight: 500;
 }
 
 .detail {
   grid-column: 1;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .wide {
@@ -71,6 +71,11 @@
   grid-column: 2;
   grid-row: 1 / span 3;
   text-align: right;
+  font-family: var(--font-figure);
+  font-size: var(--text-amount);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  line-height: 1.2;
 }
 
 .action {
@@ -89,13 +94,14 @@
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3) var(--space-4) var(--space-2);
-  background-color: color-mix(in srgb, var(--color-nude) 25%, var(--color-surface));
+  background-color: var(--color-band);
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--text-label);
 }
 
 .groupLabel {
   color: var(--color-text);
+  font-size: var(--text-group);
   font-weight: 700;
 }
 
@@ -109,10 +115,22 @@
 
 .stickyLabel {
   padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-4) var(--space-2);
-  background-color: color-mix(in srgb, var(--color-nude) 25%, var(--color-surface));
+  background-color: var(--color-band);
   border-bottom: 1px solid var(--color-border);
-  font-size: 13px;
+  font-size: var(--text-label);
   font-weight: 700;
+}
+
+/* On the narrowest phones, the lines under the name go below the amount, over the whole row. */
+@container (max-width: 300px) {
+  .value,
+  .action {
+    grid-row: 1;
+  }
+
+  .detail {
+    grid-column: 1 / -1;
+  }
 }
 
 /*
@@ -141,7 +159,7 @@
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--color-border);
     color: var(--color-text-muted);
-    font-size: 12px;
+    font-size: var(--text-small);
     font-weight: 600;
   }
 
@@ -156,6 +174,11 @@
     grid-row: auto;
     order: 0;
     text-align: left;
+  }
+
+  /* In the columns of a table, the other cells are of one size. */
+  .detail {
+    font-size: var(--text-label);
   }
 
   .end {

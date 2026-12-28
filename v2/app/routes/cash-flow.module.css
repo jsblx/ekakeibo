@@ -6,7 +6,10 @@
 
 .month {
   min-width: 140px;
-  font-weight: 600;
+  font-family: var(--font-head);
+  font-size: var(--text-title);
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
   text-align: center;
 }
 
