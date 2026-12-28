@@ -121,6 +121,7 @@ type Answers = Partial<
     | 'listCashFlowMonths'
     | 'listBudgets'
     | 'listFavourites'
+    | 'saveFavourites'
   >
 >
 
@@ -151,7 +152,7 @@ function show({
     savesBooks,
     listAccounts: () => Promise.resolve(accounts),
     listCategories: () => Promise.resolve([]),
-    // A favourite, which only Budgets marks.
+    // A favourite among the budgets.
     listFavourites: () => Promise.resolve([{ categoryId: 'Over', currency: 'CAD' }]),
     getAccountSummary: () => Promise.resolve(summary),
     // The month itself comes with the others: Home takes only the first month from here.
@@ -172,7 +173,7 @@ function show({
     </QueryClientProvider>
   )
   const { rerender } = render(page())
-  return { again: () => rerender(page()) }
+  return { again: () => rerender(page()), client }
 }
 
 const text = (element: Element) => element.textContent.replaceAll('\u00a0', ' ')
@@ -187,8 +188,26 @@ const figure = () => text(hero().querySelector('dd')!)
 const bars = () => screen.findByRole('img', { name: /^Kept in each month of / })
 const barsSay = async () => (await bars()).getAttribute('aria-label')!.replaceAll('\u00a0', ' ')
 const others = () => text(screen.getByRole('list', { name: 'In other currencies' }))
-/** The budgets that are named, in their order: name, words, amount and where each leads. */
-const budgetsNamed = () => rowsOf('Budgets low or over')
+/** The rows of the budgets that are named, in their order. */
+const budgetRows = () => [...group('Budgets low or over').querySelectorAll<HTMLElement>('[role="row"][data-index]')]
+/** What a stacked row shows: name, words and amount. The other cells are those of a table. */
+const rowText = (row: Element) => [0, 3, 4].map((cell) => text(row.querySelectorAll('[role="cell"]')[cell]!)).join('')
+/** The budgets that are named, once they are there. */
+const budgetsNamed = async () => {
+  await waitFor(() => {
+    expect(group('Budgets low or over').textContent).not.toContain('Loading…')
+    expect(budgetRows().length).toBeGreaterThan(0)
+  })
+  return budgetRows().map(rowText)
+}
+/** The row of one budget, and what lies over it to tap. */
+const budgetRow = (item: string) =>
+  waitFor(() => {
+    const found = budgetRows().find((row) => text(row).startsWith(item))
+    expect(found).toBeDefined()
+    return found!
+  })
+const tapOn = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-row-button]')!
 /** Waits until the budgets have come, named or not. */
 const budgetsAreThere = () => waitFor(() => expect(text(group('Budgets low or over'))).not.toContain('Loading…'))
 /** The colours of their amounts. */
@@ -229,12 +248,12 @@ test('leads with what is in the accounts, then the month and the budgets low or 
     ]),
   )
   // The three with the smallest share left: not the used up, the yearly or the income ones.
-  // No star beside the favourite, and nothing below the name of what is over: the amount says it.
+  // The favourite has its star, and nothing below the name of what is over: the amount says it.
   await waitFor(async () =>
     expect(await budgetsNamed()).toEqual([
-      'Far overCAD 100.00 over > /budgets?currency=CAD',
-      'OverCAD 10.00 over > /budgets?currency=CAD',
-      'LowerRunning lowCAD 5.00 left > /budgets?currency=CAD',
+      'Far overCAD 100.00 over',
+      'Over favouriteCAD 10.00 over',
+      'LowerRunning lowCAD 5.00 left',
     ]),
   )
   expect(tones()).toEqual(['over', 'over', 'low'])
@@ -293,7 +312,7 @@ test.each([
       'Left in the budgetsAll PHP budgets togetherPHP PHP 10.00 > /budgets?currency=PHP',
     ]),
   )
-  expect(await budgetsNamed()).toEqual(['FareRunning lowPHP 10.00 left > /budgets?currency=PHP'])
+  expect(await budgetsNamed()).toEqual(['FareRunning lowPHP 10.00 left'])
 
   // And back, round the end.
   if (how === 'swipe') swipe(-120)
@@ -309,8 +328,8 @@ test('spending without any budget is furthest over, and with none low or over it
   show({ lines: [line('Far over', '200.00'), line('Unplanned', '5.00', '0.00'), line('Nothing at all', '0.00', '0.00')] })
   await waitFor(async () =>
     expect(await budgetsNamed()).toEqual([
-      'UnplannedCAD 5.00 over > /budgets?currency=CAD',
-      'Far overCAD 100.00 over > /budgets?currency=CAD',
+      'UnplannedCAD 5.00 over',
+      'Far overCAD 100.00 over',
     ]),
   )
   cleanup()
@@ -321,40 +340,140 @@ test('spending without any budget is furthest over, and with none low or over it
   expect(within(none).queryByRole('link')).toBeNull()
 })
 
+/** Holds a row until its menu is there, and lets go. */
+async function holdRow(row: HTMLElement) {
+  fireEvent.pointerDown(tapOn(row), { clientX: 100, clientY: 100, button: 0 })
+  await act(() => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 100)))
+  fireEvent.pointerUp(tapOn(row), { clientX: 100, clientY: 100 })
+  fireEvent.click(tapOn(row), { detail: 1 })
+  return screen.getByRole('dialog')
+}
+const entriesOf = (menu: HTMLElement) => within(menu).getAllByRole('button').map((button) => text(button))
+
+test('a tap on a budget shows its details there, as on Budgets', async () => {
+  show()
+  const row = await budgetRow('Lower')
+  expect(tapOn(row).getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(tapOn(row))
+  expect(tapOn(row).getAttribute('aria-expanded')).toBe('true')
+  for (const fact of ['SpentCAD 95.00 of CAD 100.00', 'Left5.0% (low is under 25%)', 'Counts forDecember']) {
+    expect(text(row)).toContain(fact)
+  }
+  expect(screen.getByTestId('where').textContent).toBe('/')
+  fireEvent.click(tapOn(row))
+  expect(text(row)).not.toContain('Counts for')
+})
+
+test.each([
+  ['with the server', true, ['Remove from favourites', 'See transactions', 'Edit budget', 'Delete budget…']],
+  ['with sample data', false, ['Remove from favourites', 'See transactions']],
+])('%s, holding a budget offers its actions, and none moves a favourite', async (_, savesBooks, entries) => {
+  // Two favourites among those named, which on Budgets could change places.
+  const favourites = [
+    { categoryId: 'Over', currency: 'CAD' },
+    { categoryId: 'Lower', currency: 'CAD' },
+  ]
+  show({ savesBooks, answers: { listFavourites: () => Promise.resolve(favourites) } })
+  await waitFor(async () => expect((await budgetsNamed())[1]).toContain('favourite'))
+  expect(entriesOf(await holdRow(await budgetRow('Over')))).toEqual(entries)
+})
+
+test('the menu of a budget leads to its transactions', async () => {
+  show()
+  const menu = await holdRow(await budgetRow('Far over'))
+  expect(entriesOf(menu)[0]).toBe('Add to favourites')
+  fireEvent.click(within(menu).getByRole('button', { name: 'See transactions' }))
+  expect(screen.getByTestId('where').textContent).toBe('/transactions?category=Far+over&currency=CAD')
+})
+
+test.each([
+  ['Edit budget', 'Budget for Far over'],
+  ['Delete budget…', 'Delete budget?'],
+])('the menu of a budget has "%s", which opens its dialog', async (entry, title) => {
+  show({ savesBooks: true })
+  const menu = await holdRow(await budgetRow('Far over'))
+  fireEvent.click(within(menu).getByRole('button', { name: entry }))
+  expect(text(screen.getByRole('dialog'))).toContain(title)
+})
+
+test('the dialog of a budget stays while the budget stops being low, and does not come back later', async () => {
+  let lines = [line('Food', '95.00')]
+  const { client } = show({ savesBooks: true, answers: { listBudgets: () => Promise.resolve({ lines, totals: [] }) } })
+  fireEvent.click(within(await holdRow(await budgetRow('Food'))).getByRole('button', { name: 'Edit budget' }))
+
+  // As after a change made elsewhere.
+  lines = [line('Food', '1.00')]
+  await act(() => client.invalidateQueries())
+  await waitFor(() => expect(text(group('Budgets low or over'))).toContain('None in CAD'))
+  expect(text(screen.getByRole('dialog'))).toContain('Budget for Food')
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('a budget becomes a favourite from its menu, and shows its star', async () => {
+  const saved: unknown[] = []
+  let favourites: { categoryId: string; currency: string }[] = []
+  show({
+    answers: {
+      listFavourites: () => Promise.resolve(favourites),
+      saveFavourites: (list, next) => {
+        saved.push([list, next])
+        favourites = next
+        return Promise.resolve()
+      },
+    },
+  })
+  await waitFor(async () => expect(await budgetsNamed()).toHaveLength(3))
+  expect(text(group('Budgets low or over'))).not.toContain('favourite')
+  const menu = await holdRow(await budgetRow('Lower'))
+  fireEvent.click(within(menu).getByRole('button', { name: 'Add to favourites' }))
+  // Where it was: Home keeps its order.
+  await waitFor(async () =>
+    expect(await budgetsNamed()).toEqual([
+      'Far overCAD 100.00 over',
+      'OverCAD 10.00 over',
+      'Lower favouriteRunning lowCAD 5.00 left',
+    ]),
+  )
+  expect(saved).toEqual([['budgets', [{ categoryId: 'Lower', currency: 'CAD' }]]])
+})
+
+test.each([
+  ['with the server', true, ['Favourite', 'See transactions', 'Edit budget', 'Delete budget']],
+  ['with sample data', false, ['Favourite', 'See transactions']],
+])('%s, a wide screen has buttons for the same in each row', async (_, savesBooks, names) => {
+  // Wide enough for a table.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1000, top: 0, bottom: 0 } as DOMRect)
+  show({ savesBooks })
+  const row = await budgetRow('Over')
+  await waitFor(() =>
+    expect(within(row).getAllByRole('button').map(nameOf)).toEqual(names.map((name) => `${name}: Over (CAD)`)),
+  )
+  expect(within(row).getByRole('button', { name: 'Favourite: Over (CAD)' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(within(row).getByRole('button', { name: 'See transactions: Over (CAD)' }))
+  expect(screen.getByTestId('where').textContent).toBe('/transactions?category=Over&currency=CAD')
+})
+
 /** What a button is called. */
 const nameOf = (button: Element) => button.getAttribute('aria-label') ?? text(button)
 
 test.each([
   ['with the server', true],
   ['with sample data', false],
-])(
-  '%s, Home has no button to edit, delete or favourite, and holding a budget opens no menu',
-  async (_, savesBooks) => {
-    show({ savesBooks, lines: [...LINES, line('Fare', '90.00', '100.00', { currency: 'PHP' })] })
-    await budgetsNamed()
-    for (const name of ['CAD', 'PHP']) {
-      expect(await barsSay()).toContain(`in ${name}: `)
-      const budget = within(group('Budgets low or over')).getAllByRole('link')[0]!
-      fireEvent.pointerDown(budget, { clientX: 100, clientY: 100, button: 0 })
-      await act(() => new Promise((resolve) => setTimeout(resolve, HOLD_MS + 100)))
-      // The menu that a phone or a mouse has for a link is left to it.
-      expect(fireEvent.contextMenu(budget)).toBe(true)
-      fireEvent.pointerUp(budget, { clientX: 100, clientY: 100 })
-      fireEvent.keyDown(budget, { key: 'Enter', shiftKey: true })
-      expect(screen.queryByRole('dialog')).toBeNull()
-      // Adding, where the books are saved, and choosing the currency are all there is to press. Every
-      // link leads to a page.
-      expect(screen.getAllByRole('button').map(nameOf)).toEqual([
-        ...(savesBooks ? ['Add transaction'] : []),
-        `Currency: ${name}. Change`,
-      ])
-      expect(screen.queryByRole('link', { name: /add|edit|delete|favourite/i })).toBeNull()
-      swipe(-120)
-    }
-  },
-)
+])('%s, outside its budgets Home has nothing to press but adding and the currency', async (_, savesBooks) => {
+  show({ savesBooks, lines: [...LINES, line('Fare', '90.00', '100.00', { currency: 'PHP' })] })
+  await budgetsNamed()
+  for (const name of ['CAD', 'PHP']) {
+    expect(await barsSay()).toContain(`in ${name}: `)
+    const outside = screen.getAllByRole('button').filter((button) => !group('Budgets low or over').contains(button))
+    // Adding, where the books are saved. Every link leads to a page.
+    expect(outside.map(nameOf)).toEqual([...(savesBooks ? ['Add transaction'] : []), `Currency: ${name}. Change`])
+    expect(screen.queryByRole('link', { name: /add|edit|delete|favourite/i })).toBeNull()
+    swipe(-120)
+  }
+})
 
-test('opening Home and changing its currency asks only for accounts, budgets and cash flow, and changes nothing', async () => {
+test('opening Home and changing its currency asks only for accounts, budgets, favourites and cash flow, and changes nothing', async () => {
   // The server's own source, so that every request that leaves the page is seen.
   const requests: string[] = []
   vi.stubGlobal('fetch', (url: string, request?: RequestInit) => {
@@ -366,6 +485,7 @@ test('opening Home and changing its currency asks only for accounts, budgets and
       '/api/cash-flow': { lines: [], totals: [], firstMonth: '2029-05' },
       '/api/cash-flow/months': MONTHS,
       '/api/budgets': { lines: LINES, totals: [] },
+      '/api/favourites/budgets': [],
     }
     return Promise.resolve(path in answers ? Response.json(answers[path]) : Response.json({}, { status: 404 }))
   })
@@ -386,6 +506,7 @@ test('opening Home and changing its currency asks only for accounts, budgets and
     'GET /api/budgets',
     'GET /api/cash-flow',
     'GET /api/cash-flow/months',
+    'GET /api/favourites/budgets',
   ])
 })
 
@@ -510,7 +631,7 @@ test('the month and the budgets low or over each say what failed, and try again'
 
   budgets.fails = false
   fireEvent.click(within(low).getByRole('button', { name: 'Try again' }))
-  await within(low).findAllByRole('link')
+  await budgetsNamed()
   await within(month).findByRole('link', { name: /the budgets/ })
   months.fails = false
   fireEvent.click(within(month).getByRole('button', { name: 'Try again' }))
@@ -557,7 +678,7 @@ test('when a month begins, the figures of the one before are not shown as those 
   // The budgets of January have not come: those of December do not stand in for them.
   expect(text(group('January so far'))).not.toMatch(/the budgets/)
   expect(text(group('Budgets low or over'))).toContain('Loading…')
-  expect(within(group('Budgets low or over')).queryByRole('link')).toBeNull()
+  expect(budgetRows()).toEqual([])
 
   answerBudgets([line('Food', '1.00')])
   await waitFor(() => expect(text(group('January so far'))).toContain('Left in the budgets'))
@@ -624,7 +745,7 @@ test('after a transaction is added on Transactions, Home shows the new figures',
     expect((await rowsOf('December so far')).join()).toMatch(/-CAD 75\.00 > .*CAD 80\.00 over/),
   )
   await waitFor(async () =>
-    expect(await budgetsNamed()).toEqual(['FoodCAD 80.00 over > /budgets?currency=CAD']),
+    expect(await budgetsNamed()).toEqual(['FoodCAD 80.00 over']),
   )
 })
 
@@ -651,7 +772,7 @@ test('after a budget is edited on Budgets, Home shows the new figures', async ()
   } as unknown as DataSource
   const router = pages(source)
   await waitFor(async () =>
-    expect(await budgetsNamed()).toEqual(['FoodRunning lowCAD 5.00 left > /budgets?currency=CAD']),
+    expect(await budgetsNamed()).toEqual(['FoodRunning lowCAD 5.00 left']),
   )
   expect((await rowsOf('December so far'))[1]).toContain('CAD 5.00 >')
 
@@ -664,7 +785,7 @@ test('after a budget is edited on Budgets, Home shows the new figures', async ()
   expect(sent).toEqual([expect.stringMatching(/^PATCH \S*budgets\/Food$/)])
 
   await act(() => router.navigate('/'))
-  await waitFor(async () => expect(await budgetsNamed()).toEqual(['FoodCAD 45.00 over > /budgets?currency=CAD']))
+  await waitFor(async () => expect(await budgetsNamed()).toEqual(['FoodCAD 45.00 over']))
   expect((await rowsOf('December so far'))[1]).toContain('CAD 45.00 over >')
 })
 
@@ -900,7 +1021,7 @@ test.each([
   ['3 January', new Date(2031, 0, 3, 12), 'CAD', 'Over', 'over'],
   ['3 January', new Date(2031, 0, 3, 12), 'PHP', 'Fare', 'left'],
 ])(
-  'on %s, tapping the %3$s budget %4$s opens Budgets in that currency, where it has the same amount',
+  'on %s, the %3$s budget %4$s has the same amount on Home and on Budgets',
   async (_, day, currency, item, words) => {
     vi.setSystemTime(day)
     const lines = [
@@ -919,7 +1040,12 @@ test.each([
       listBudgets: () => Promise.resolve({ lines, totals: [] }),
       listBudgetMonths: () => Promise.resolve([]),
     } as unknown as DataSource
-    const shown = await follow(source, currency, new RegExp(`^${item}(Running low)?${currency}`))
+    const router = pages(source)
+    fireEvent.click(await screen.findByRole('button', { name: /^Currency: / }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: currency }))
+    const onHome = await budgetRow(item)
+    const shown = amountsIn(rowText(onHome)).at(-1)!
+    await act(() => router.navigate(`/budgets?currency=${currency}`))
 
     await screen.findByRole('heading', { level: 1, name: 'Budgets' })
     await screen.findByRole('button', { name: `Currency: ${currency}. Change` })

@@ -1,68 +1,3 @@
-.amount,
-.of {
-  display: block;
-  white-space: nowrap;
-}
-
-/* The second line under an amount. */
-.of {
-  color: var(--color-text-muted);
-  font-family: var(--font-body);
-  font-size: var(--text-small);
-  font-weight: 400;
-  font-stretch: 100%;
-}
-
-.progress {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.track {
-  flex: 1;
-  min-width: 48px;
-  height: 8px;
-  overflow: hidden;
-  background-color: var(--color-fill);
-  border-radius: var(--radius-full);
-}
-
-.fill {
-  display: block;
-  height: 100%;
-}
-
-.good {
-  background-color: var(--color-accent);
-}
-
-.warning {
-  background-color: var(--color-low);
-}
-
-.bad {
-  background-color: var(--color-over);
-}
-
-/* Used exactly, like paid rent. */
-.done {
-  background-color: var(--color-text-muted);
-}
-
-.percent {
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-  white-space: nowrap;
-}
-
-/* Stacked rows: "accrued" goes onto its own line where the column beside the amount is narrow. */
-@container (max-width: 829px) {
-  .of {
-    white-space: normal;
-  }
-}
-
 .period {
   color: var(--color-text-muted);
   font-size: var(--text-small);
@@ -82,15 +17,4 @@
   .expected {
     display: none;
   }
-}
-
-.usage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--space-3);
-}
-
-.usage .progress {
-  flex: 1 1 170px;
 }

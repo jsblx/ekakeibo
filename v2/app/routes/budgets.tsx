@@ -1,112 +1,38 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
-import { BudgetDialog } from '../components/BookDialogs.tsx'
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { BudgetGraph, type BudgetView } from '../components/BudgetGraph.tsx'
-import { amountTone, progress, remainingWords } from '../components/budgetState.ts'
+import {
+  BUDGET_COLUMN,
+  LEFT_COLUMN,
+  STATE_COLUMN,
+  USAGE_COLUMN,
+  USED_COLUMN,
+  useBudgetActions,
+} from '../components/budgetRows.tsx'
+import { remainingWords } from '../components/budgetState.ts'
 import { foundText, useCurrencyChoice } from '../components/currency.ts'
 import { EditIcon, useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import { DataList, type Column, type RowDetails } from '../components/DataList.tsx'
+import { DataList, type Column } from '../components/DataList.tsx'
 import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
-import { LeftAmount } from '../components/LeftAmount.tsx'
 import { Money } from '../components/Money.tsx'
 import { Figure, Hero, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import listStyles from '../components/PagedList.module.css'
 import { Chips } from '../components/Sheet.tsx'
-import { addMonths, daysBetween, formatMonthName, monthEnd, monthsFrom, today } from '../data/dates.ts'
+import { addMonths, formatMonthName, monthsFrom, today } from '../data/dates.ts'
 import {
   absolute,
   CURRENCIES,
-  decimalsOf,
-  formatMoney,
-  negate,
-  percentDownText,
-  shareDown,
-  signOf,
   splitMoney,
   subtract,
 } from '../data/money.ts'
-import { useBudgetMonths, useBudgets, useSavesBooks } from '../data/queries.ts'
+import { useBudgetMonths, useBudgets } from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
 import type { BudgetLine, BudgetTotal } from '../data/types.ts'
 import styles from './budgets.module.css'
 
-const remainingText = (kind: BudgetLine['kind'], remaining: string, currency: string) =>
-  `${formatMoney({ amount: absolute(remaining), currency })} ${remainingWords(kind, remaining)}`
-
 /** The columns after the name. */
-const COLUMNS: Column<BudgetLine>[] = [
-  {
-    header: 'Budget',
-    width: '150px',
-    phone: 'hidden',
-    cell: (line) => (
-      <>
-        <span className={styles.amount}>
-          <Money once money={{ amount: line.budget, currency: line.currency }} />
-        </span>
-        <span className={styles.of}>
-          accrued <Money once money={{ amount: line.accrued, currency: line.currency }} />
-        </span>
-      </>
-    ),
-  },
-  {
-    header: 'Used of budget to date',
-    width: '160px',
-    phone: 'hidden',
-    end: true,
-    cell: (line) => (
-      <>
-        <strong className={styles.amount}>
-          <Money once money={{ amount: line.used, currency: line.currency }} />
-        </strong>
-        <span className={styles.of}>
-          of <Money once money={{ amount: line.budgetToDate, currency: line.currency }} />
-        </span>
-      </>
-    ),
-  },
-  {
-    header: 'Usage and remaining',
-    width: '210px',
-    phone: 'hidden',
-    cell: (line) => {
-      const { percent, tone, state } = progress(line)
-      return (
-        <div className={styles.usage}>
-          <span className={styles.progress}>
-            <span className={styles.track} aria-hidden="true">
-              <span className={`${styles.fill} ${styles[tone]}`} style={{ width: `${Math.min(Math.max(percent, 0), 100)}%` }} />
-            </span>
-            <span className={styles.percent}>
-              {percent}%{state && ` · ${state}`}
-            </span>
-          </span>
-          <span className={styles.percent}>
-            <Money once money={{ amount: absolute(line.remaining), currency: line.currency }} />{' '}
-            {remainingWords(line.kind, line.remaining)}
-          </span>
-        </div>
-      )
-    },
-  },
-  {
-    header: 'State',
-    width: '0',
-    phone: 'detail',
-    stackedOnly: true,
-    // Over, used up and above plan are already said by the amount.
-    cell: (line) => (amountTone(line) === 'low' ? 'Running low' : ''),
-  },
-  {
-    header: 'Left',
-    width: '0',
-    phone: 'value',
-    stackedOnly: true,
-    cell: (line) => <LeftAmount once line={line} />,
-  },
-]
+const COLUMNS = [BUDGET_COLUMN, USED_COLUMN, USAGE_COLUMN, STATE_COLUMN, LEFT_COLUMN]
 
 /** In a heading of the table. The currency is in the header, so the code is not repeated. */
 const totalText = ({ currency, used, budgetToDate }: BudgetTotal) => (
@@ -130,39 +56,6 @@ const summaryOf = (lines: BudgetLine[]) => (
   </>
 )
 
-const ordinal = (day: number) =>
-  `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`
-
-/** What a tap on a stacked row says: the exact share that is left, what was spent and a sum per day. */
-function factsOf(line: BudgetLine, day: string): [string, ReactNode][] {
-  const { kind, period, currency, used, budgetToDate, remaining, accrued } = line
-  const show = (amount: string) => <Money once money={{ amount, currency }} />
-  const month = formatMonthName(day.slice(0, 7))
-  const countsFor: [string, ReactNode] = ['Counts for', period === 'yearly' ? `the year, to ${month}` : month]
-  const usedOf = (
-    <>
-      {show(used)} of {show(budgetToDate)}
-    </>
-  )
-  if (kind === 'income') return [['Received', usedOf], ...(period === 'yearly' ? [countsFor] : [])]
-
-  const sign = signOf(remaining)
-  const percent = percentDownText(sign < 0 ? negate(remaining) : remaining, budgetToDate)
-  const low = amountTone(line) === 'low' ? ' (low is under 25%)' : ''
-  // The days after today in this month.
-  const end = monthEnd(day.slice(0, 7))
-  const days = daysBetween(day, end) - 1
-  const facts: [string, ReactNode][] = [['Spent', usedOf]]
-  if (percent !== null) facts.push([sign < 0 ? 'Over by' : 'Left', `${percent}%${low}`])
-  facts.push(countsFor)
-  if (sign > 0 && days > 0) {
-    const last = daysBetween(`${day.slice(0, 7)}-01`, end)
-    facts.push([`A day until the ${ordinal(last)}`, show(shareDown(remaining, days, decimalsOf(currency)))])
-  }
-  if (sign !== 0) facts.push(['On an even pace', <>{show(accrued)} by today</>])
-  return facts
-}
-
 /** For the figure and its graph, which are of all budgets. The list is filtered, they are not. */
 const EVERY_BUDGET = { search: '', categoryIds: [] }
 /** How many months the graph shows, the current one included. */
@@ -173,10 +66,8 @@ export default function Budgets() {
   /** Of the headings of the list. */
   const [groups, setGroups] = useState<string[]>([])
   const [periods, setPeriods] = useState<string[]>([])
-  const [open, setOpen] = useState<{ budget?: BudgetLine; remove?: boolean } | null>(null)
   const [view, setView] = useState<BudgetView>('months')
-  const savesBooks = useSavesBooks()
-  const navigate = useNavigate()
+  const { savesBooks, add, edit, rowOf, dialog } = useBudgetActions()
   // Home leads here with the currency that it shows.
   const [asked] = useSearchParams()
   const first = CURRENCIES.find((known) => known === asked.get('currency'))
@@ -218,7 +109,6 @@ export default function Budgets() {
   )
   const favourites = useFavouriteLines({ list: 'budgets', lines, currencyOf, headingOf, summaryOf })
   const { buttons, actions, isFavourite, reordering } = favourites
-  const edit = useCallback((budget: BudgetLine) => setOpen({ budget }), [])
 
   const columns = useMemo(
     (): Column<BudgetLine>[] => [
@@ -259,28 +149,6 @@ export default function Budgets() {
     ],
     [buttons, isFavourite, reordering, savesBooks, edit],
   )
-
-  const rowOf = (line: BudgetLine): RowDetails => ({
-    name: line.item,
-    about: remainingText(line.kind, line.remaining, line.currency),
-    facts: factsOf(line, day),
-    actions: [
-      ...actions(line),
-      {
-        label: 'See transactions',
-        onSelect: () => {
-          const query = new URLSearchParams({ category: line.categoryId, currency: line.currency })
-          void navigate(`/transactions?${query}`)
-        },
-      },
-      ...(savesBooks
-        ? [
-            { label: 'Edit budget', onSelect: () => edit(line) },
-            { label: 'Delete budget…', danger: true, onSelect: () => setOpen({ budget: line, remove: true }) },
-          ]
-        : []),
-    ],
-  })
 
   // The figure is what there is left to spend, of all budgets in the currency. Income is not left to
   // spend: it is the figure only where there is nothing else.
@@ -338,7 +206,7 @@ export default function Budgets() {
             </>
           ),
         }}
-        add={savesBooks ? { label: 'Add budget', onClick: () => setOpen({}) } : undefined}
+        add={savesBooks ? { label: 'Add budget', onClick: add } : undefined}
       >
         {lines && !text && currency && left && (
           <Hero
@@ -385,14 +253,14 @@ export default function Budgets() {
             label="Budgets"
             columns={columns}
             entries={favourites.entries}
-            rowOf={rowOf}
+            rowOf={(line) => rowOf(line, actions(line))}
             emptyText={filtered ? 'No budgets match.' : 'No budgets yet.'}
           />
         </>
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />
       )}
-      {open && <BudgetDialog budget={open.budget} startRemoving={open.remove} onClose={() => setOpen(null)} />}
+      {dialog}
     </>
   )
 }

@@ -20,6 +20,8 @@ interface Options<T extends Line> {
   currencyOf: (line: T) => string
   headingOf: (line: T) => string
   summaryOf: (lines: T[]) => ReactNode
+  /** For a list with an order of its own, where a favourite cannot be moved. */
+  fixedOrder?: boolean
 }
 
 const same = (a: Favourite, b: Favourite) => a.categoryId === b.categoryId && a.currency === b.currency
@@ -42,7 +44,7 @@ export function FavouriteMark() {
 }
 
 /** Puts the favourites of the person first, in their order, and gives each line its buttons. */
-export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, headingOf, summaryOf }: Options<T>) {
+export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, headingOf, summaryOf, fixedOrder }: Options<T>) {
   const { data: favourites } = useFavourites(list)
   const { mutate, error } = useSaveFavourites(list)
   const [reordering, setReordering] = useState(false)
@@ -157,15 +159,15 @@ export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, hea
       if (index < 0) return [{ label: 'Add to favourites', onSelect: () => mutate([...favourites, key]) }]
       return [
         { label: 'Remove from favourites', onSelect: () => mutate(favourites.filter((one) => !same(one, key))) },
-        ...(index > 0 ? [{ label: 'Move up', onSelect: () => move(line, -1) }] : []),
-        ...(index < top.length - 1 ? [{ label: 'Move down', onSelect: () => move(line, 1) }] : []),
+        ...(!fixedOrder && index > 0 ? [{ label: 'Move up', onSelect: () => move(line, -1) }] : []),
+        ...(!fixedOrder && index < top.length - 1 ? [{ label: 'Move down', onSelect: () => move(line, 1) }] : []),
       ]
     }
 
     const isFavourite = (line: T) => isTop.has(line.id)
 
     return { entries, top, buttons, actions, isFavourite, reordering: inOrder, error }
-  }, [favourites, lines, reordering, mutate, error, currencyOf, headingOf, summaryOf])
+  }, [favourites, lines, reordering, mutate, error, currencyOf, headingOf, summaryOf, fixedOrder])
 }
 
 /** The buttons of a row next to each other. */

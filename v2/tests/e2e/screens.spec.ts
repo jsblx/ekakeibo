@@ -134,7 +134,7 @@ for (const [name, url, table, title] of [
   })
 }
 
-test('home leads with what there is in the accounts, on a phone and on a desktop', async ({ page }) => {
+test('home leads with what there is in the accounts, on a phone and on a desktop', async ({ page, isMobile }) => {
   const problems: string[] = []
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
   page.on('pageerror', (error) => problems.push(error.message))
@@ -150,14 +150,26 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await expect(hero.getByText('Month by month')).toBeVisible()
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([/ so far$/, 'Budgets low or over'])
   await expect(page.locator('main')).not.toContainText('$')
-  // Which budgets these are depends on the day. Where there are some, each is a link to Budgets.
+  // Which budgets these are depends on the day. Where there are some, a tap or buttons show more.
   const budgets = page.getByRole('region', { name: 'Budgets low or over' })
-  await expect(budgets.getByRole('link').first().or(budgets.getByText('None in CAD'))).toBeVisible()
-  for (const link of await budgets.getByRole('link').all()) {
-    await expect(link).toHaveAttribute('href', '/budgets?currency=CAD')
+  const table = budgets.getByRole('table')
+  await expect(table.or(budgets.getByText('None in CAD'))).toBeVisible()
+  if (await table.count()) {
+    // The first row is that of the column names.
+    const row = table.getByRole('row').nth(1)
+    if (isMobile) {
+      await row.locator('[data-row-button]').click()
+      await expect(row).toContainText('Counts for')
+      // At its top: the details lie over the rest of an open row.
+      await row.locator('[data-row-button]').click({ position: { x: 20, y: 10 } })
+      await expect(row).not.toContainText('Counts for')
+    } else {
+      await expect(row.getByRole('button', { name: /^Favourite: / })).toBeVisible()
+      await expect(row.getByRole('button', { name: /^See transactions: / })).toBeVisible()
+    }
   }
-  // Nothing here changes anything: that is done on the pages that the rows lead to.
-  await expect(page.getByRole('main').getByRole('button', { name: /add|edit|delete|favourite/i })).toHaveCount(0)
+  // Sample data saves no books, so there is nothing to add, edit or delete.
+  await expect(page.getByRole('main').getByRole('button', { name: /^(add|edit|delete) /i })).toHaveCount(0)
   await expectNoSidewaysScroll(page)
   await expectTouchTargets(page)
   await screenshot(page, 'home')
