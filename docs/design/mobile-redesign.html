@@ -276,20 +276,22 @@ footer{padding:40px 0 90px}
 .part:not(:has(~.part))::before,.pt:last-child::before{bottom:50%}
 .part::after,.pt::after{content:'';position:absolute;left:22px;top:50%;width:12px;border-top:2px solid var(--rail)}
 .tie,.sheet{--rail:color-mix(in srgb,var(--acc) 78%,var(--bg))}
-/* The split editor */
-.real{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 16px;border-top:1px solid var(--rule);color:var(--mut);font-size:15px}
-.real b{color:var(--ink);font:var(--figw) 26px/1.2 var(--fig);font-stretch:var(--figs);white-space:nowrap}
-.real b small,.left b small{font:500 13.5px var(--body)}
-.pt{position:relative;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 42px}
+/* The parts in the drawer that adds or edits a payment: category and amount, the note below */
+.left b small{font:500 13.5px var(--body)}
+.cut{justify-content:space-between}
+.pt{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 116px 44px;gap:6px 8px;padding:4px 4px 10px 42px}
+.pt::after{top:28px}
+.pt:last-child::before{bottom:auto;height:36px}
 .pt select,.pt input{height:48px;min-width:0;border:1.5px solid var(--rule);border-radius:6px;background:var(--bg);font-size:17px;padding:0 8px}
-.pt select{flex:1}
 .pt select option{color:#222;background:#fff}
-.pt input{width:116px;flex:none;text-align:right;font:var(--figw) 19px var(--fig);font-stretch:var(--figs)}
+.pt input{text-align:right;font:var(--figw) 19px var(--fig);font-stretch:var(--figs)}
+.pt .pn{grid-column:1/3;height:44px;text-align:left;font:400 16px var(--body)}
 .pt .ib{color:var(--mut)}
-.pt.two-p{padding-right:16px}
+.pt.two-p{grid-template-columns:minmax(0,1fr) 116px;padding-right:16px}
 .foot{position:sticky;bottom:calc(-1*max(10px,env(safe-area-inset-bottom)));background:var(--bg);border-top:1px solid var(--rule);padding-bottom:10px;margin-bottom:-10px;z-index:1}
 .left{display:flex;align-items:center;min-height:48px;padding-left:16px}
 .left p{flex:1}
+.left.idle{min-height:0}
 .left b{font:var(--figw) 20px/1.2 var(--fig);font-stretch:var(--figs)}
 .left .low{color:var(--low)}.left .over{color:var(--over)}
 .btn:disabled{background:transparent;border-color:var(--rule);color:var(--mut);cursor:not-allowed}
@@ -331,6 +333,8 @@ footer{padding:40px 0 90px}
 .f span{color:var(--mut);width:104px;flex:none}
 .f input,.f select{flex:1;min-width:0;height:48px;border:0;background:transparent;font-size:17px;text-align:right;outline-offset:-2px}
 .f select option{color:#222;background:#fff}
+.f .lnk{flex:none;margin-right:-12px}
+.f.a select{flex:none;height:64px;margin-left:-4px;font-size:16px;text-align:left;color:var(--mut)}
 .f.a input{font:var(--figw) 34px var(--fig);font-stretch:var(--figs);height:64px}
 .save{padding:12px 16px 4px;display:flex;gap:8px}.save .btn{flex:1}
 .toast{position:absolute;left:16px;right:16px;bottom:70px;z-index:10;background:var(--ink);color:var(--bg);padding:11px 14px;border-radius:8px;font-size:15px;animation:up .2s}
@@ -379,7 +383,9 @@ footer{padding:40px 0 90px}
 <li><b>Transactions and Ledgers are one page.</b> It shows all accounts. Choose one, and you see its balance now and after each line.</li>
 <li><b>The header of Transactions says more.</b> The balance of all accounts for each currency, never added up, with in and out for December. Swipe it for the next account, tap it for month by month.</li>
 <li><b>Shorter words there:</b> “now” instead of “expected now”, and the line about your bank is gone.</li>
-<li><b>A split payment stays one bank line</b>, with its categories tied below it. The split editor cannot be saved until the parts add up.</li>
+<li><b>A split payment stays one bank line</b>, with its categories tied below it.</li>
+<li><b>You can split while you add.</b> One drawer adds, edits and splits a payment. Each part has its own category, amount and short note. Save stays off until the parts add up to the cent. The separate split editor is gone.</li>
+<li><b>Every payment can carry a note</b>, split or not. The Notes page is still as it was.</li>
 </ul></div></section>
 
 <section id="s1"><div class="w">
@@ -423,7 +429,7 @@ footer{padding:40px 0 90px}
 <li><b>Budgets</b><p>The first finished page.</p></li>
 <li class="stop"><b>You decide: go on or stop</b><p>Use Budgets for a few days. If it is still not right, we stop here and look at alternatives, with four steps spent and not ten.</p></li>
 <li><b>Cash Flow</b><p>The month in the title, one figure with two graphs, categories.</p></li>
-<li><b>Transactions and Transfers</b><p>Days as headings, accounts with their balance, split payments, one pair at a time. Ledgers goes once this works.</p></li>
+<li><b>Transactions and Transfers</b><p>Days as headings, accounts with their balance, one drawer to add, edit and split, notes on payments, one pair at a time. Ledgers goes once this works.</p></li>
 <li><b>Home</b><p>After the pages it draws from. The app then opens on it.</p></li>
 <li><b>Notes, Projects, Categories, Sharing, More, Export</b><p>Mostly the shared rules. Can be split up.</p></li>
 <li><b>Reports, and the pages for bigger screens</b><p>Months on the phone, the table on wide screens.</p></li>
@@ -442,7 +448,8 @@ footer{padding:40px 0 90px}
 <p>On a phone, its lists touch both edges and lose their side borders, and only the title and the search keep a margin. The month has no arrows there, you swipe it. The star of a row is invisible until you point at the row. That keeps it calm, but on a phone nothing tells you that it is there. Holding is just as invisible, so the app says it once, when you first open a row.</p></details>
 <details><summary>Good to know before building</summary>
 <p>Home needs no new kind of data. Balances, budgets, cash flow, the forecast and the suggestions all exist. Read from the code, not tried.</p>
-<p>Balances of accounts and after each line, and the parts of a split, are all stored or worked out today. Keeping the parts of a split together, with one balance, needs a change on the server, but no new data.</p>
+<p>Balances of accounts and after each line, and the parts of a split, are all stored or worked out today. Keeping the parts of a split together, with one balance, needs a change on the server, but no new data. So does splitting while adding.</p>
+<p>Notes on a payment and on its parts are new data. Today a note is a record of its own on the Notes page, and a transaction has no place for one. Read from the code, not tried.</p>
 <p>In and out on Transactions are sums over all years today. One month, and month by month for each account, need a new sum on the server, but no new data. Read from the code, not tried.</p>
 <p>In December, Transactions counts CAD 44.75 more out than Home and Cash Flow. These are two payments without a category, which those two mockups leave out. The app counts them everywhere.</p>
 <p>The likely categories for a payment without one are an addition. The app has such a guess for imports only.</p>
@@ -481,12 +488,12 @@ const NET=[812.4,640.15,-218.3,955.6,1210.75,-604.9,388.2,1022.35,870.1,-95.45,1
 const K=[.93,.97,1.18,.95,.9,1.27,1.05,.92,.96,1.16,.87,1]
 const ACC=[['Everyday Chequing','CAD',8710.55],['Rainy Day Savings','CAD',15600],['Peso Savings','PHP',498304.1],['Pocket Wallet','PHP',82900],['Travel Card','USD',5557.23]]
 const [EC,RD,PS,PW,TC]=ACC.map(a=>a[0]),CUR=['CAD','PHP','USD'],accOf=t=>t[4]||EC,curOf=t=>ACC.find(a=>a[0]===accOf(t))[1]
-/* One entry is one line on a bank statement: name, category, amount, pair it may belong to, account, parts if it is split. Newest first. */
+/* One entry is one line on a bank statement: name, category, amount, pair it may belong to, account, parts if it is split (category, amount, note), note. Newest first. */
 const TX=[['Thu 17 Dec',[['Corner grocery','Groceries',-64.2],['Bus fare','Transit',-3.25],['Coffee stand','Coffee',-5.4]]],
 ['Wed 16 Dec',[['Harbour Kiosk 12','',-18.75],['Noodle bar','Dining out',-31.8],['Jeepney and taxi','Transit',-415,'',PW]]],
 ['Tue 15 Dec',[['Pay deposit','Salary',2193.1],['To Rainy Day Savings','',-500,'a'],['From Everyday Chequing','',500,'a',RD],['Film service','Streaming',-17.98]]],
 ['Mon 14 Dec',[['Farm market','Groceries',-88.45],['Fuel stop','Fuel',-58.1],['Pharmacy','Pharmacy',-23.4],['Noodle house','Dining out',-1875.5,'',PW]]],
-['Sat 12 Dec',[['Bulk store','',-180.35,'','',[['Groceries',-142.35],['Gifts',-38]]],['Pizza night','Dining out',-42.6],['Sent to family','Family support',-5200,'',PS],['Wet market','Groceries',-2840,'',PW]]],
+['Sat 12 Dec',[['Bulk store','',-180.35,'','',[['Groceries',-142.35,'Rice and oil for two months'],['Gifts',-38,'Birthday basket']]],['Pizza night','Dining out',-42.6,'','',null,'Sam pays half of it back'],['Sent to family','Family support',-5200,'',PS],['Wet market','Groceries',-2840,'',PW]]],
 ['Fri 11 Dec',[['Tutoring','Side work',240],['Monthly interest','Interest',18.75,'',RD],['Pop-up stall','',-26],['From Peso Savings','',8000,'b',PW],['City hostel','Lodging',-140,'',TC],['Airport lunch','Meals away',-38.2,'',TC]]],
 ['Thu 10 Dec',[['To Pocket Wallet','',-8000,'b',PS]]],
 ['Wed 9 Dec',[['Power bill','Utilities',-84.15],['Art supplies','Hobbies',-64.9],['Bakery coffee','Coffee',-8.75],['Power company','Utilities',-3310.75,'',PS]]],
@@ -495,12 +502,16 @@ const TX=[['Thu 17 Dec',[['Corner grocery','Groceries',-64.2],['Bus fare','Trans
 ['Wed 2 Dec',[['Noodle bar','Dining out',-22],['Transit card','Transit',-27],['Coffee stand','Coffee',-26.5]]],
 ['Tue 1 Dec',[['Pay deposit','Salary',2193.1],['Apartment rent','Rent',-1650],['Internet bill','Internet',-75],['Fitness club','Fitness',-45],['Flat rental','Rental income',18000,'',PS]]]]
 /* The categories of a payment, always as parts that add up to it. A payment that is not split has one. */
-const partsOf=(p,t)=>p.split.get(t)||t[5]||[[t[1],t[2]]]
+const partsOf=t=>t[5]||[[t[1],t[2]]]
 const isMove=(p,t)=>!!t[3]&&!p.no.has(t[3]),openPairs=p=>['a','b'].filter(x=>!p.gone.has(x)).length
-const noCat=p=>TX.flatMap(x=>x[1]).filter(t=>!isMove(p,t)&&partsOf(p,t).some(x=>!x[0])).length
-/* The balance of its account after each bank line. A split payment is one line here, so it counts once. */
-const BAL=new Map(),before=Object.fromEntries(ACC.map(a=>[a[0],a[2]]))
-TX.forEach(([,l])=>l.forEach(t=>{const a=accOf(t);BAL.set(t,before[a]);before[a]=sum([before[a],-t[2]])}))
+const noCat=p=>p.tx.flatMap(x=>x[1]).filter(t=>!isMove(p,t)&&partsOf(t).some(x=>!x[0])).length
+/* Each phone has its own copy of the bank lines, so that what is added or edited there stays there. */
+const copyTx=()=>TX.map(([d,l])=>[d,l.map(t=>[...t])])
+/* The balance of an account before December, now, and after each bank line. A split payment is one line here, so it counts once. */
+const before=Object.fromEntries(ACC.map(([a,,v])=>[a,sum([v,...TX.flatMap(x=>x[1]).filter(t=>accOf(t)===a).map(t=>-t[2])])]))
+const nowOf=(p,a)=>sum([before[a],...p.tx.flatMap(x=>x[1]).filter(t=>accOf(t)===a).map(t=>t[2])])
+const haveOf=(p,c)=>sum(ACC.filter(a=>a[1]===c).map(a=>nowOf(p,a[0])))
+const balances=p=>{const m=new Map(),b=Object.fromEntries(ACC.map(([a])=>[a,nowOf(p,a)]));p.tx.forEach(([,l])=>l.forEach(t=>{const a=accOf(t);m.set(t,b[a]);b[a]=sum([b[a],-t[2]])}));return m}
 const PAGE={home:'Home',budgets:'Budgets',cash:'Cash Flow',tx:'Transactions',notes:'Notes',more:'More',reports:'Reports',projects:'Projects',project:'Lake cabin',categories:'Categories',rules:'Category rules',transfers:'Transfers',import:'Import',export:'Export',sharing:'Accounts and sharing'}
 
 /* What a page is made of: a row is {n name, s small line, v value, u unit, ...}. */
@@ -514,11 +525,11 @@ const budgetRow=(p,[n,g,b,u,,per])=>{const left=sum([b,-u]),over=left<0,low=isLo
  facts:[['Spent',`${amt(u)} of ${amt(b)}`],over?['Over by',pct(-left,b)]:['Left',pct(left,b)+(low?` (low is under ${LOW}%)`:'')],['Counts for',y?'the year, to December':'December'],left>0?['A day until the 31st',amt(Math.floor(cents(left)/14)/100)]:null,left===0?null:['On an even pace',`${amt(pace)} by today`]],
  acts:['star',...(star&&[...p.stars].indexOf(n)>0?['up']:[]),'see','edit','del'],sort:left/b}}
 const group=(rows,by='g')=>[...new Set(rows.map(r=>r[by]))].map(h=>({h,rows:rows.filter(r=>r[by]===h)}))
-const txRow=(p,t,d)=>{const[n,,v,pair]=t,ac=accOf(t),cc=curOf(t),l=partsOf(p,t),cut=l.length>1,move=isMove(p,t),c=l[0][0],one=!!p.acct
- const r={tx:t,n,cc,once:one,g2:cc,k:v,in:v>0,v:amt(v,1),...(one?{st:1,v2:'Balance '+amt(BAL.get(t))}:{})},when=[['Date',d+' 2026'],['Account',move?(v<0?`${ac} to ${n.slice(3)}`:`${n.slice(5)} to ${ac}`):ac]]
- if(cut)return{...r,s:`One bank line, ${l.length} parts`,q:[n,...l.map(x=>x[0]||'No category')].join(' '),facts:[...when,['On the statement',`one line, ${amt(v,1)}`],['Its parts',l.map(x=>amt(Math.abs(x[1]))).join(' + ')]],acts:['split','join','del'],
-  parts:l.map(([c,x])=>({tx:t,of:n,n:c||'No category',cc,once:1,g:c||'No category',g2:cc,k:x,in:x>0,v:amt(x,1),facts:[['Part of',`${n}, ${amt(v,1)}`],['Share',pct(Math.abs(x),Math.abs(v))],['Counts in',c||'no category yet']],acts:['cat','split']}))}
- return{...r,s:move?(p.gone.has(pair)?'Transfer':'Looks like a transfer'):c||'No category',g:move?'Transfer':c||'No category',warn:!move&&!c,facts:[...when,move||c?null:['Likely category','Dining out']],acts:move?[...(p.gone.has(pair)?[]:['pair']),'edit','del']:['cat','edit','split','pair','del']}}
+const txRow=(p,t,d)=>{const[n,,v,pair,,,note]=t,ac=accOf(t),cc=curOf(t),l=partsOf(t),cut=l.length>1,move=isMove(p,t),c=l[0][0],one=!!p.acct
+ const r={tx:t,n,cc,once:one,g2:cc,k:v,in:v>0,v:amt(v,1),...(one?{st:1,v2:'Balance '+amt(p.bal.get(t))}:{})},when=[['Date',d+' 2026'],['Account',move?(v<0?`${ac} to ${n.slice(3)}`:`${n.slice(5)} to ${ac}`):ac]],kept=note?[['Note',note]]:[],more=note?', with a note':'',q=[n,...l.flatMap(x=>[x[0]||'No category',x[2]]),note].filter(Boolean).join(' ')
+ if(cut)return{...r,s:`One bank line, ${l.length} parts${more}`,q,facts:[...when,['On the statement',`one line, ${amt(v,1)}`],['Its parts',l.map(x=>amt(Math.abs(x[1]))).join(' + ')],...kept],acts:['edit','join','del'],
+  parts:l.map(([c,x,s],at)=>({tx:t,of:n,at,n:c||'No category',s,cc,once:1,g:c||'No category',g2:cc,k:x,in:x>0,v:amt(x,1),facts:[['Part of',`${n}, ${amt(v,1)}`],['Share',pct(Math.abs(x),Math.abs(v))],['Counts in',c||'no category yet']],acts:['cat','split']}))}
+ return{...r,s:(move?(p.gone.has(pair)?'Transfer':'Looks like a transfer'):c||'No category')+more,...(note?{q:move?`${n} transfer ${note}`:q}:{}),g:move?'Transfer':c||'No category',warn:!move&&!c,facts:[...when,move||c?null:['Likely category','Dining out'],...kept],acts:move?[...(p.gone.has(pair)?[]:['pair']),'edit','del']:['cat','edit','split','pair','del']}}
 const line=(pts,c)=>{const lo=Math.min(...pts)*.96,hi=Math.max(...pts),x=i=>8+i*374/(pts.length-1),y=v=>70-(v-lo)/(hi-lo)*58
  return`<svg class="chart" data-pts="${pts.join()}" viewBox="0 0 390 78" preserveAspectRatio="none" role="img" aria-label="Money in ${c} accounts at the end of each month this year, from ${amt(pts[0])} in January to ${amt(pts.at(-1))} now"><path d="M${pts.map((v,i)=>x(i)+' '+y(v)).join('L')}" fill="none" stroke="var(--h1)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><line class="cx" x1="382" x2="382" y1="0" y2="78" stroke="var(--onm)" vector-effect="non-scaling-stroke"/></svg>`}
 const flowOf=(cur,m)=>{const inn=INC[cur].map(r=>r[2]),out=B[cur].map(r=>cents(r[4]*(m===11||r[0]==='Rent'||r[0]==='Internet'?1:K[m]))/100);if(cur==='CAD'&&m<11)inn[0]=sum([NET[m],...out,-inn[1],-inn[2]]);return[sum(inn),sum(out),out,inn]}
@@ -527,7 +538,7 @@ const kept=(cur,m)=>{const[a,b]=flowOf(cur,m);return sum([a,-b])}
 const cashAt=cur=>{let c=HAVE[cur],o=[c];for(let i=11;i>0;i--){c=sum([c,-kept(cur,i)]);o.unshift(c)}return o}
 const yearEnd=cur=>sum([cashAt(cur)[10],Math.round(sum(MON.slice(0,11).map((_,m)=>kept(cur,m)))/11*100)/100])
 /* What came into and left one account in December, or all accounts of a currency. For all of them, what only moved between them is left out. */
-const inOut=(p,c,a)=>{const l=TX.flatMap(x=>x[1]).filter(t=>curOf(t)===c&&(a?accOf(t)===a:!isMove(p,t))).map(t=>t[2]);return[sum(l.filter(v=>v>0)),-sum(l.filter(v=>v<0))]}
+const inOut=(p,c,a)=>{const l=p.tx.flatMap(x=>x[1]).filter(t=>curOf(t)===c&&(a?accOf(t)===a:!isMove(p,t))).map(t=>t[2]);return[sum(l.filter(v=>v>0)),-sum(l.filter(v=>v<0))]}
 /* By how much that changed in each month. Of two accounts in one currency, one is listed here and the other has the rest. */
 const MOVE={[RD]:[512.1,513.4,-700,514.9,1015.6,-485.2,516.8,517.3,517.95,218.4,518.2],[PW]:[650,-1120.5,-2310,880,1240.5,-3150,420,960,-310.75,-1980,1510]}
 const moves=(p,c,a)=>MON.map((_,m)=>{if(m===11){const[i,o]=inOut(p,c,a);return sum([i,-o])}return!a?kept(c,m):MOVE[a]?MOVE[a][m]:sum([kept(c,m),...ACC.filter(x=>x[1]===c&&MOVE[x[0]]).map(x=>-MOVE[x[0]][m])])})
@@ -548,7 +559,7 @@ const isMom=p=>p.gv[p.id]==='mom'
 const graph=(p,name,first,months,end='<span aria-hidden="true">Tap to switch</span>')=>`<div class="view">${isMom(p)?months:first}</div><div class="gv" role="group" aria-label="Graph">${[['',name],['mom','Month by month']].map(([k,n])=>`<button data-gv="${k}" aria-pressed="${isMom(p)===!!k}">${n}</button>`).join('')}${end}</div>`
 const dots=(l,x)=>`<span class="dots" role="img" aria-label="${x||'All accounts'}, ${l.indexOf(x)+1} of ${l.length}">${l.map(y=>`<i class="${y===x?'on':''}"></i>`).join('')}</span>`
 /* All accounts: CAD is the large figure above, the other balances stand here. Each currency has its own line and its own scale. */
-const allAcc=(p,mm)=>`<table class="acs"><thead><tr><th>Without transfers</th>${mm?`<th class="g"><span class="sr">Month by month</span>${letters(11,1)}</th><th>Dec</th>`:'<th>In Dec</th><th>Out Dec</th>'}</tr></thead><tbody>${CUR.map(c=>{const[i,o]=inOut(p,c),v=moves(p,c);return`<tr><th scope="row">${c}${c==='CAD'?'':` <b>${amt(HAVE[c])}</b>`}</th>${mm?`<td class="g">${bars(v,11,`Change in each month of 2026, in ${c}`)}</td><td>${amt(v[11],1)}</td>`:`<td>${amt(i)}</td><td>${amt(o)}</td>`}</tr>`}).join('')}</tbody></table>`
+const allAcc=(p,mm)=>`<table class="acs"><thead><tr><th>Without transfers</th>${mm?`<th class="g"><span class="sr">Month by month</span>${letters(11,1)}</th><th>Dec</th>`:'<th>In Dec</th><th>Out Dec</th>'}</tr></thead><tbody>${CUR.map(c=>{const[i,o]=inOut(p,c),v=moves(p,c);return`<tr><th scope="row">${c}${c==='CAD'?'':` <b>${amt(haveOf(p,c))}</b>`}</th>${mm?`<td class="g">${bars(v,11,`Change in each month of 2026, in ${c}`)}</td><td>${amt(v[11],1)}</td>`:`<td>${amt(i)}</td><td>${amt(o)}</td>`}</tr>`}).join('')}</tbody></table>`
 /* What a sideways swipe on the header goes through. After the last one comes the first. */
 const ACCS=[null,...ACC.map(a=>a[0])],turn=(l,x,d)=>l[(l.indexOf(x)+d+l.length)%l.length]
 const S={
@@ -570,13 +581,14 @@ cash(p){const[i,o,out,inn]=flowOf(p.cur,p.month),net=sum([i,-o]),fold=pick('cash
  return{sel:[MON[p.month],'month'],icons:['search','filter'],filters:['Category',['Income',...spend.map(g=>g.h)]],swipe:'month',views:1,mini:[`Cash Flow, ${MON[p.month]} 2026`,`${p.cur} ${amt(Math.abs(net))} ${net<0?'short':'kept'}`],
  hero:big(amt(Math.abs(net)),net<0?'more out than in':'kept',p)+graph(p,'In and out',flow(i,o),mom(p)),
  groups:[{h:'Spending',s:fold?'Tap a category for its items':'',rows:[]},...spend.map(g=>fold?{fold:g.h,v:amt(g.t),sh:g.t/o*100,rows:g.rows}:{h:g.h,s:amt(g.t),rows:g.rows}),{h:'Income',s:amt(i),rows:INC[p.cur].map(([n],k)=>[n,inn[k]]).map(([n,v])=>({n,g:'Income',v:amt(v,1),in:1,facts:[['Share of income',(v/i*100).toFixed(1)+'%']],acts:['star','see']}))}]}},
-tx(p){const a=ACC.find(x=>x[0]===p.acct),strip=pick('acct')==='strip',days=TX.map(([d,l])=>[d,l.filter(t=>!a||accOf(t)===p.acct)]).filter(x=>x[1].length),cats=[...new Set(days.flatMap(x=>x[1]).filter(t=>!isMove(p,t)).flatMap(t=>partsOf(p,t).map(x=>x[0])))]
+tx(p){const a=ACC.find(x=>x[0]===p.acct),now=a?nowOf(p,a[0]):haveOf(p,'CAD'),strip=pick('acct')==='strip',days=p.tx.map(([d,l])=>[d,l.filter(t=>!a||accOf(t)===p.acct)]).filter(x=>x[1].length),cats=[...new Set(days.flatMap(x=>x[1]).filter(t=>!isMove(p,t)).flatMap(t=>partsOf(t).map(x=>x[0])))]
+ p.bal=balances(p)
  /* All accounts: a day has one sum for each currency, without what only moved between accounts. One account: everything that changed its balance. */
  const day=l=>a?amt(sum(l.map(t=>t[2])),1):CUR.map(c=>[c,l.filter(t=>curOf(t)===c&&!isMove(p,t))]).filter(x=>x[1].length).map(([c,m])=>`${c} ${amt(sum(m.map(t=>t[2])),1)}`).join(' · ')
- const head=`<div class="big"><small>${a?a[1]:'CAD'}</small>${amt(a?a[2]:HAVE.CAD)}<small>now</small></div>`,where=dots(ACCS,p.acct)
+ const head=`<div class="big"><small>${a?a[1]:'CAD'}</small>${amt(now)}<small>now</small></div>`,where=dots(ACCS,p.acct)
  const main=head+(a?graph(p,'In and out',flow(...inOut(p,a[1],a[0]),['In Dec','Out Dec']),momNow(moves(p,a[1],a[0]),`Change in each month of 2026, in ${a[1]}`),where):graph(p,'In and out',allAcc(p),allAcc(p,1),where))
- const bar=strip?`<div class="strip" role="group" aria-label="Account"><button data-acct="" aria-pressed="${!a}"><b>All</b>${ACC.length} accounts</button>${ACC.map(x=>`<button data-acct="${x[0]}" aria-pressed="${x===a}"><b>${x[1]} ${amt(x[2])}</b>${x[0]}</button>`).join('')}</div>`:'',n=openPairs(p)
- return{sel:strip?null:[a?a[0]:'All accounts','acct','Account'],cur:a?a[1]:'CAD',icons:['search','filter','add'],filters:['Category',[...(cats.includes('')?['No category']:[]),...cats.filter(Boolean)],...(a?[]:['Currency',CUR])],mini:a?[a[0],`${a[1]} ${amt(a[2])}`]:['All accounts','CAD '+amt(HAVE.CAD)],swipe:'acct',views:1,hero:bar+main,total:1,end:a?`Balance before 1 December: ${a[1]} ${amt(before[a[0]])}`:'',
+ const bar=strip?`<div class="strip" role="group" aria-label="Account"><button data-acct="" aria-pressed="${!a}"><b>All</b>${ACC.length} accounts</button>${ACC.map(x=>`<button data-acct="${x[0]}" aria-pressed="${x===a}"><b>${x[1]} ${amt(nowOf(p,x[0]))}</b>${x[0]}</button>`).join('')}</div>`:'',n=openPairs(p)
+ return{sel:strip?null:[a?a[0]:'All accounts','acct','Account'],cur:a?a[1]:'CAD',icons:['search','filter','add'],filters:['Category',[...(cats.includes('')?['No category']:[]),...cats.filter(Boolean)],...(a?[]:['Currency',CUR])],mini:a?[a[0],`${a[1]} ${amt(now)}`]:['All accounts','CAD '+amt(now)],swipe:'acct',views:1,hero:bar+main,total:1,end:a?`Balance before 1 December: ${a[1]} ${amt(before[a[0]])}`:'',
  groups:[...(n&&!a?[{rows:[{n:n===1?'1 pair looks like a transfer':n+' pairs look like transfers',go:'transfers'}],tip:1}]:[]),...days.map(([d,l])=>({h:d,s:day(l),rows:l.map(t=>txRow(p,t,d))}))]}},
 notes(){const n=(n,s,v,c='CAD',a)=>({n,s,v:amt(v,1),cc:c,in:v>0,facts:[['Seen by',a||'only you']],acts:['del']});return{icons:['search','add'],mini:['Notes','6 notes'],groups:[{h:'December',rows:[n('Lent cash for the bus','16 Dec, Transit',-12),n('Split the dinner bill','12 Dec, Dining out',21.3,'CAD','everybody on Everyday Chequing'),n('Paid ahead for the workshop','4 Dec, Hobbies',-90)]},{h:'November',rows:[n('Refund still to come','27 Nov, Gifts',38),n('Shared market run','20 Nov, Groceries',-850,'PHP'),n('Deposit for the bike repair','8 Nov, no category',-40)]}]}},
 more(){const g=(k,s)=>({n:PAGE[k],s,go:k});return{mini:['More','All pages'],groups:[{rows:[...(pick('bar')==='notes'?[g('notes','6 notes')]:[]),...(pick('bar')==='cash'?[g('cash','Did more come in than went out?')]:[]),g('reports','How the year is going'),g('projects','2 projects'),g('categories','14 items'),g('sharing','5 accounts, 1 group'),g('export','A copy as a spreadsheet')]},{h:'On a bigger screen',rows:[g('import','Last file: 2 December'),g('rules','14 rules, 1 suggested')]},{h:'You',rows:[{n:'Alex',s:'alex@example.com',facts:[['Group','Household, with Sam'],['Role','manages the group']],acts:['ren','out']}]}]}},
@@ -602,13 +614,13 @@ const PARENT={project:'more',transfers:'tx'}
 
 /* A split payment: the bank line with its amount, then the parts, tied to it. */
 function rowHtml(p,r,i){if(!r.parts)return lineHtml(p,r,i)
- const all=partsOf(p,r.tx).length,n=r.parts.length
+ const all=partsOf(r.tx).length,n=r.parts.length
  return`<div class="tie">${lineHtml(p,n<all?{...r,s:`One bank line, ${n} of ${all} parts shown`}:r,i)}<div class="parts" role="group" aria-label="Parts of ${esc(r.n)}, together ${amt(r.tx[2],1)}">${r.parts.map((x,k)=>lineHtml(p,{...x,q:r.q},i+'.'+k)).join('')}</div></div>`}
 function lineHtml(p,r,i){const key=r.id||r.n+i,isOpen=p.open===key||(p.open===undefined&&!!r.open);r.key=key;p.rows.set(String(i),r)
  const v=r.v===undefined?'':`<span class="v ${r.in?'in-m':''} ${r.st?'st':''}">${r.st?`<span>${r.cc?`<span class="cc ${r.once?'':'k'}">${r.cc}</span> `:''}${r.v}</span><small>${r.v2}</small>`:`${r.cc||p.cur&&/\d\.\d\d$/.test(r.v)?`<span class="cc ${r.cc&&!r.once?'k':''}">${r.cc||p.cur}</span>`:''}${r.v}${r.u?`<small>${r.u}</small>`:''}`}</span>`
  const can=r.go||r.facts,hold=r.acts?.length&&pick('act')!=='edit',tag=can?'button':'div',ed=(r.acts||[]).filter(a=>['star','edit','del'].includes(a))
  return`<div class="line ${r.of?'part':''}" data-q="${esc((r.q||r.n+' '+(r.s||'')).toLowerCase())}" data-k="${r.k||0}" data-cc="${r.cc||p.cur}"><${tag} class="r ${r.cls||''}" data-i="${i}" ${r.facts&&!r.go?p.editing&&r.acts?.length?'aria-haspopup="dialog"':`aria-expanded="${isOpen}"`:''} ${hold?'aria-keyshortcuts="Shift+Enter"':''}>${r.fill!==undefined?`<i class="fl" style="width:${r.fill}%"></i>`:''}${r.sh?`<i class="sh" style="width:${r.sh}%"></i>`:''}<span class="n">${esc(r.n)}${r.star?ic('star','star')+'<span class="sr"> favourite</span>':''}${r.s?`<small ${r.warn?'style="color:var(--gold);font-weight:600"':''}>${esc(r.s)}</small>`:''}</span>${v}${r.go?ic('go','ic go'):''}</${tag}>${hold?`<button class="sr" tabindex="-1" data-menu="${i}">Actions for ${esc(r.n)}</button>`:''}${ed.length?`<span class="ed">${ed.map(a=>`<button class="ib" data-i="${i}" data-a="${a}" aria-label="${A[a][0]} ${esc(r.n)}">${ic(A[a][1])}</button>`).join('')}</span>`:''}</div>${isOpen&&r.facts?`<div class="det">${r.facts.length?`<dl>${r.facts.filter(Boolean).map(([k,x])=>`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>`:''}</div>`:''}`}
-const name=(a,r)=>/^[+-]/.test(a)?a.slice(1):a==='star'&&r.star?'Remove star':a==='split'&&(r.parts||r.of)?'Change the parts':a==='mon'?'See this month':a==='out'?'Sign out':A[a][0]
+const name=(a,r)=>/^[+-]/.test(a)?a.slice(1):a==='star'&&r.star?'Remove star':a==='split'&&r.of?'Change the parts':a==='mon'?'See this month':a==='out'?'Sign out':A[a][0]
 
 function render(p,keep){const at=keep?$('.scr',p.el)?.scrollTop:0,s=S[p.id](p);p.s=s;p.rows=new Map();let i=0;const f=p.f
  const[,o1=[],,o2=[]]=s.filters||[],ok=(o,v)=>!o.some(x=>f.has(x))||f.has(v),hit=r=>r.g&&ok(o1,r.g)&&ok(o2,r.g2)
@@ -637,29 +649,62 @@ function sheet(p,html,label){shut(p,true);$('.toast',p.el)?.remove();if(document
 function shut(p,quiet){const o=$('.sheet',p.el);if(!o)return;o.remove();$('.scrim',p.el).remove();$('.scr',p.el).inert=$('.tabs',p.el).inert=false;if(!quiet&&p.back?.isConnected)p.back.focus({preventScroll:true})}
 function say(p,t){$('.toast',p.el)?.remove();p.el.insertAdjacentHTML('beforeend',`<div class="toast" role="status">${esc(t)}</div>`);clearTimeout(p.tt);p.tt=setTimeout(()=>$('.toast',p.el)?.remove(),2600)}
 function menu(p,r){if(!r.acts?.length)return;sheet(p,`<h5>${esc(r.n)}${r.v?`<small>${r.cc||p.cur} ${r.v} ${r.u||''}${r.of?`, part of ${esc(r.of)}`:''}</small>`:''}</h5>${r.acts.map(a=>`<button class="mi ${a==='del'||a[0]==='-'?'bad':''}" data-i="${[...p.rows].find(([,x])=>x===r)[0]}" data-a="${esc(a)}">${ic(A[a]?.[1]||'go')}${name(a,r)}</button>`).join('')}`,'Actions for '+r.n)}
-function form(p,r){const b=p.id==='budgets'||p.id==='home'&&r,t=r?`Edit ${r.n}`:p.id==='budgets'?'Add budget':p.id==='notes'?'Add note':p.id==='categories'?'Add category':p.id==='sharing'?'Add account':/project/.test(p.id)?'Add entry':'Add transaction'
+function form(p,r){if(r?r.tx:['tx','home'].includes(p.id))return drawer(p,r?.tx)
+ const b=p.id==='budgets'||p.id==='home'&&r,t=r?`Edit ${r.n}`:p.id==='budgets'?'Add budget':p.id==='notes'?'Add note':p.id==='categories'?'Add category':p.id==='sharing'?'Add account':'Add entry'
  const f=(l,h)=>`<label class="f"><span>${l}</span>${h}</label>`,inp=(v='')=>`<input value="${esc(v)}">`,sel=(...o)=>`<select>${o.map(x=>`<option>${x}</option>`).join('')}</select>`
  const cur=r?.cc||p.s.cur||p.cur||'CAD',amount=`<label class="f a"><span>Amount in ${cur}</span><input inputmode="decimal" placeholder="0.00" value="${r&&!b&&/^[−+]?[\d,.]+$/.test(r.v||'')?r.v.replace(/[−+]/,''):''}"></label>`
- const fields=p.id==='categories'?f('Item',inp(r?.n))+f('Category',sel('Food','Housing','Transport'))+f('Type',sel('Spending','Income')):p.id==='sharing'?f('Name',inp(r?.n))+f('Currency',sel('CAD','PHP','USD')):b?amount+(r?'':f('Category',sel('Clothing','Household')))+f('Type',sel('Monthly','Yearly')):amount+f('What for',inp(r?.n))+f('Category',sel(r?.g||'Choose','Groceries','Dining out','Transit'))+f('Account',sel(...(a=>[a,...ACC.map(x=>x[0]).filter(x=>x!==a)])(r?.tx?accOf(r.tx):p.acct||ACC.find(x=>x[1]===cur)[0])))+f('Date',inp('17 Dec 2026'))
+ const fields=p.id==='categories'?f('Item',inp(r?.n))+f('Category',sel('Food','Housing','Transport'))+f('Type',sel('Spending','Income')):p.id==='sharing'?f('Name',inp(r?.n))+f('Currency',sel('CAD','PHP','USD')):b?amount+(r?'':f('Category',sel('Clothing','Household')))+f('Type',sel('Monthly','Yearly')):amount+f('What for',inp(r?.n))+f('Category',sel(r?.g||'Choose','Groceries','Dining out','Transit'))+f('Account',sel(...(a=>[a,...ACC.map(x=>x[0]).filter(x=>x!==a)])(ACC.find(x=>x[1]===cur)[0])))+f('Date',inp('17 Dec 2026'))
  sheet(p,`<h5>${esc(t)}</h5>${fields}<div class="save"><button class="btn" data-do="shut">Cancel</button><button class="btn on" data-say="Saved. This is a mockup, so nothing is kept.">Save</button></div>`,t)}
 const chips=(p,l,on)=>`<div class="chips">${l.map(c=>`<button data-f="${c}" aria-pressed="${on(c)}">${c}</button>`).join('')}</div>`
-/* Splitting: the parts have to add up to the bank line exactly, in cents. Until then, Save is off. */
-const read=x=>{const t=x.trim();return/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)?cents(+t.replace(/,/g,'')):null}
-function check(e){const v=e.l.map(x=>x.a.trim()?read(x.a):0),bad=v.indexOf(null),none=v.indexOf(0),left=Math.abs(cents(e.t[2]))-v.reduce((s,x)=>s+(x||0),0);return{v,bad,none,left,ok:bad<0&&none<0&&left===0&&v.length>1}}
-function ptsHtml(e){const c=curOf(e.t),names=(e.t[2]<0?B:INC)[c].map(x=>x[0]);return e.l.map((x,i)=>`<div class="pt ${e.l.length>2?'':'two-p'}"><select data-pc="${i}" aria-label="Category of part ${i+1}"><option value="">No category</option>${names.map(n=>`<option ${n===x.c?'selected':''}>${n}</option>`).join('')}</select><input data-pa="${i}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount of part ${i+1} in ${c}" value="${esc(x.a)}">${e.l.length>2?`<button class="ib" data-ed="rm" data-n="${i}" aria-label="Remove part ${i+1}">${ic('del')}</button>`:''}</div>`).join('')}
-function total(p){const e=p.ed,c=check(e),cc=curOf(e.t),m=x=>`<b><small>${cc}</small> ${amt(x/100)}</b>`,msg=$('.left p',p.el),to=c.none<0?e.l.length-1:c.none
- const h=c.bad>=0?`<span class="over">Part ${c.bad+1}: write an amount like 12.50</span>`:c.left>0?`<span class="low">${m(c.left)} still unassigned</span>`:c.left<0?`<span class="over">${m(-c.left)} too much</span>`:c.none>=0?`Part ${c.none+1} has no amount yet`:`${m(Math.abs(cents(e.t[2])))} adds up`
+/* One drawer adds, edits and splits a payment. p.ed holds what is typed until Save. The parts have to add up to the amount exactly, in cents. Until then, Save is off. */
+const CATS=[['Spending',B],['Income',INC]].map(([h,x])=>[h,[...new Set(CUR.flatMap(c=>x[c].map(r=>r[0])))]])
+const read=x=>{const t=x.trim();return/^(\d{1,12}|\d{1,3}(,\d{3}){1,3})(\.\d{0,2})?$/.test(t)?cents(+t.replace(/,/g,'')):null}
+const isoOf=d=>`2026-12-${d.split(' ')[1].padStart(2,0)}`,dayOf=iso=>`${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][(+iso.slice(8)+1)%7]} ${+iso.slice(8)} Dec`
+/* Parts that become one again: their category if all have the same one, and all of their notes. */
+const oneCat=l=>l.length&&l.every(c=>c===l[0])?l[0]:'',oneNote=(...l)=>l.map(x=>(x||'').trim()).filter(Boolean).join('; ')
+function check(e){const all=read(e.a)||0,v=e.l.map(x=>x.a.trim()?read(x.a):0),bad=v.indexOf(null),none=v.indexOf(0),left=all-v.reduce((s,x)=>s+(x||0),0);return{all,v,bad,none,left,ok:all>0&&bad<0&&none<0&&left===0&&v.length>1}}
+function split(e){const w=e.was;e.on=true;if(w){e.l=w.l;if(e.note===w.to)e.note=w.from}else e.l=[{c:e.c,a:'',n:''},{c:'',a:'',n:''}];e.was=null}
+function unsplit(e){const l=e.l.filter(x=>x.c||x.a.trim()||x.n.trim()),from=e.note,to=oneNote(from,...l.map(x=>x.n));e.on=false;e.c=oneCat(l.map(x=>x.c));e.note=to;e.was=l.some(x=>x.a.trim()||x.n.trim())?{l:e.l,from,to}:null}
+function fieldsOf(p){const e=p.ed,cur=ACC.find(a=>a[0]===e.acc)[1],two=e.l.length<3,f=(l,h)=>`<label class="f"><span>${l}</span>${h}</label>`
+ const cats=(c,none)=>`<option value="">${none}</option>${CATS.map(([h,l])=>`<optgroup label="${h}">${l.map(n=>`<option ${n===c?'selected':''}>${n}</option>`).join('')}</optgroup>`).join('')}`
+ const parts=()=>`<div class="f cut"><b>Split into ${e.l.length} parts</b><button class="lnk" data-ed="unsplit">Join into one</button></div><div class="pts">${e.l.map((x,i)=>`<div class="pt ${two?'two-p':''}" role="group" aria-label="Part ${i+1}"><select data-pc="${i}" aria-label="Category of part ${i+1}">${cats(x.c,'No category')}</select><input data-pa="${i}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount of part ${i+1} in ${cur}" value="${esc(x.a)}">${two?'':`<button class="ib" data-ed="rm" data-n="${i}" aria-label="Remove part ${i+1}">${ic('del')}</button>`}<input class="pn" data-pn="${i}" maxlength="80" autocomplete="off" placeholder="Short note" aria-label="Note for part ${i+1}" value="${esc(x.n)}"></div>`).join('')}</div><button class="lnk" style="padding-left:42px" data-ed="add">Add a part</button>`
+ return`<div class="f a"><select data-tf="out" aria-label="Paid or received"><option value="1">Paid in ${cur}</option><option value="" ${e.out?'':'selected'}>Received in ${cur}</option></select><input data-tf="a" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount in ${cur}" value="${esc(e.a)}"></div>${f('What for',`<input data-tf="n" maxlength="200" autocomplete="off" value="${esc(e.n)}">`)}${e.t&&isMove(p,e.t)?'<div class="f cut"><span>Category</span>Transfer</div>':e.on?parts():`<div class="f"><span>Category</span><select data-tf="c" aria-label="Category">${cats(e.c,'Choose')}</select><button class="lnk" data-ed="split" aria-label="Split into parts">Split</button></div>`}${f('Account',`<select data-tf="acc">${ACC.map(([n])=>`<option ${n===e.acc?'selected':''}>${n}</option>`).join('')}</select>`)}${f('Date',`<input data-tf="day" type="date" min="2026-12-01" max="2026-12-17" value="${e.day}">`)}${f('Note',`<input data-tf="note" maxlength="200" autocomplete="off" placeholder="Optional" value="${esc(e.note)}">`)}`}
+/* The line above Save: what is still unassigned, or what is missing. */
+function total(p,miss){const e=p.ed,c=check(e),cc=ACC.find(a=>a[0]===e.acc)[1],m=x=>`<b><small>${cc}</small> ${amt(x/100)}</b>`,msg=$('.left p',p.el),to=c.none<0?e.l.length-1:c.none
+ const h=miss?`<span class="over">${miss}</span>`:!e.on?'':!c.all?'Write the whole amount at the top, like 12.50':c.bad>=0?`<span class="over">Part ${c.bad+1}: write an amount like 12.50</span>`:c.left>0?`<span class="low">${m(c.left)} still unassigned</span>`:c.left<0?`<span class="over">${m(-c.left)} too much</span>`:c.none>=0?`Part ${c.none+1} has no amount yet`:`${m(c.all)} adds up`
  if(msg.innerHTML!==h)msg.innerHTML=h
- const b=$('[data-ed=rest]',p.el);b.hidden=c.bad>=0||c.left<=0;b.textContent=`Put it in part ${to+1}`;b.dataset.n=to;$('[data-ed=save]',p.el).disabled=!c.ok}
-function splitter(p,t){const l=partsOf(p,t),d=TX.find(x=>x[1].includes(t))[0];p.ed={t,l:l.length>1?l.map(([c,v])=>({c,a:amt(Math.abs(v))})):[{c:l[0][0],a:''},{c:'',a:''}]}
- sheet(p,`<h5>Split ${esc(t[0])}<small>${d}, ${accOf(t)}</small></h5><div class="real"><span>${t[2]<0?'Paid':'Received'}, one line at the bank</span><b><small>${curOf(t)}</small> ${amt(Math.abs(t[2]))}</b></div><div class="pts">${ptsHtml(p.ed)}</div><button class="lnk" style="padding-left:42px" data-ed="add">Add a part</button><div class="foot"><div class="left"><p role="status"></p><button class="lnk" data-ed="rest"></button></div><div class="save"><button class="btn" data-do="shut">Cancel</button><button class="btn on" data-ed="save">Save</button></div></div>`,'Split '+t[0]);total(p)}
-function edit(p,a,n){const e=p.ed,redo=()=>{$('.pts',p.el).innerHTML=ptsHtml(e);total(p)}
- if(a==='add'){e.l.push({c:'',a:''});redo();$(`[data-pa="${e.l.length-1}"]`,p.el).focus()}
- else if(a==='rm'){e.l.splice(n,1);redo();$('[data-ed=add]',p.el).focus()}
- else if(a==='rest'){const c=check(e);e.l[n].a=amt((c.v[n]+c.left)/100);redo();$(`[data-pa="${n}"]`,p.el).focus()}
- else if(a==='save'&&check(e).ok){const s=e.t[2]<0?-1:1;p.split.set(e.t,check(e).v.map((v,i)=>[e.l[i].c,s*v/100]));shut(p,true);p.open=null;render(p,1);refocus(p,{n:e.t[0],tx:e.t});say(p,`Split into ${e.l.length} parts. In this mockup, budgets stay as they are.`)}}
-const DO={acct(p){sheet(p,`<h5>Which account?<small>With the balance now. Currencies are never added up.</small></h5><button class="mi" data-acct="" aria-pressed="${!p.acct}">All accounts</button>${ACC.map(([n,c,v])=>`<button class="mi" data-acct="${n}" aria-pressed="${n===p.acct}"><span>${n}</span><span class="mv"><small>${c}</small> ${amt(v)}</span></button>`).join('')}`,'Choose an account')},
- join(p){const t=p.ed.t,l=partsOf(p,t),c=l.every(x=>x[0]===l[0][0])?l[0][0]:'';p.split.set(t,[[c,t[2]]]);shut(p,true);p.open=null;render(p,1);refocus(p,{n:t[0],tx:t});say(p,'One payment again')},
+ $('.left',p.el).classList.toggle('idle',!h)
+ const b=$('[data-ed=rest]',p.el);b.hidden=!e.on||!c.all||c.bad>=0||c.left<=0;b.textContent=`Put it in part ${to+1}`;b.dataset.n=to;$('[data-ed=save]',p.el).disabled=e.on&&!c.ok}
+/* Puts the focus on a field and scrolls only the drawer, so that the lines at its end do not cover it. */
+function look(p,q){const s=$('.sheet',p.el),x=$(q,s);if(!x)return;x.focus({preventScroll:true});const a=x.getBoundingClientRect(),t=s.getBoundingClientRect().top+12,b=$('.foot',s).getBoundingClientRect().top-12;s.scrollTop+=a.top<t?a.top-t:a.bottom>b?a.bottom-b:0}
+function drawer(p,t,o={}){const l=t?.[5],day=t&&p.tx.find(x=>x[1].includes(t))[0]
+ p.ed={t,on:!!l,out:!t||t[2]<0,a:t?amt(Math.abs(t[2])):'',n:t?t[0]:'',c:t?t[1]:'',acc:t?accOf(t):p.acct||ACC.find(x=>x[1]===(p.s.cur||p.cur))[0],day:t?isoOf(day):'2026-12-17',note:t?.[6]||'',l:(l||[]).map(([c,v,n])=>({c,a:amt(Math.abs(v)),n:n||''})),...o.eg}
+ if(o.split&&!p.ed.on)split(p.ed)
+ const h=t?`Edit ${t[0]}`:'Add transaction';sheet(p,`<h5>${esc(h)}</h5><div class="tf">${fieldsOf(p)}</div><div class="foot"><div class="left"><p role="status"></p><button class="lnk" data-ed="rest"></button></div><div class="save"><button class="btn" data-do="shut">Cancel</button><button class="btn on" data-ed="save">Save</button></div></div>`,h)
+ total(p);if(o.split)look(p,`[data-pa="${o.at||0}"]`)}
+function edit(p,a,n){const e=p.ed,redo=q=>{$('.tf',p.el).innerHTML=fieldsOf(p);total(p);look(p,q)}
+ if(a==='split'){split(e);redo('[data-pa="0"]')}
+ else if(a==='unsplit'){unsplit(e);redo('[data-tf=c]')}
+ else if(a==='add'){e.l.push({c:'',a:'',n:''});redo(`[data-pa="${e.l.length-1}"]`)}
+ else if(a==='rm'){e.l.splice(n,1);redo('[data-ed=add]')}
+ else if(a==='rest'){const c=check(e);e.l[n].a=amt((c.v[n]+c.left)/100);redo(`[data-pa="${n}"]`)}
+ else if(a==='save')store(p)}
+/* What is typed. Until one says which way a new payment went, its first category does. */
+function typed(p,x){const d=x.dataset,e=p.ed,v=x.value;if(d.pa)e.l[d.pa].a=v;else if(d.pc)e.l[d.pc].c=v;else if(d.pn)e.l[d.pn].n=v;else if(d.tf==='out'){e.out=!!v;e.said=true}else if(d.tf)e[d.tf]=v;else return
+ if(!e.t&&!e.said&&(d.pc||d.tf==='c')){const c=e.on?e.l.map(x=>x.c).find(Boolean):e.c;e.out=!CATS[1][1].includes(c);$('[data-tf=out]',p.el).value=e.out?'1':''}
+ if(d.tf==='acc'){$('.tf',p.el).innerHTML=fieldsOf(p);look(p,'[data-tf=acc]')}
+ total(p)}
+function store(p){const e=p.ed,c=check(e),t=e.t||[],s=e.out?-1:1,note=e.note.trim()
+ const miss=!c.all?['a','Write the amount, like 12.50']:!e.n.trim()?['n','Write what it was for']:!/^2026-12-(0[1-9]|1[0-7])$/.test(e.day)?['day','This mockup only has 1 to 17 December']:null
+ if(miss){total(p,miss[1]);return look(p,`[data-tf=${miss[0]}]`)}
+ if(e.on&&!c.ok)return
+ const move=e.t&&isMove(p,t);t[6]=note
+ if(!move){t[0]=e.n.trim();t[1]=e.on?'':e.c;t[2]=s*c.all/100;t[3]??='';t[4]=e.acc;t[5]=e.on?e.l.map((x,i)=>[x.c,s*c.v[i]/100,x.n.trim()]):null
+  const day=dayOf(e.day),old=p.tx.find(x=>x[1].includes(t));if(old?.[0]!==day){if(old)old[1].splice(old[1].indexOf(t),1);let x=p.tx.find(x=>x[0]===day);if(!x){p.tx.push(x=[day,[]]);p.tx.sort((a,b)=>isoOf(b[0]).localeCompare(isoOf(a[0])))}x[1].unshift(t)}}
+ shut(p,true);p.open=null;render(p,1);const seen=reveal(p,t)
+ say(p,move?'Saved. In this mockup, only the note of a transfer is kept.':`Saved${e.on?` as one bank line with ${e.l.length} parts`:''}${p.id!=='tx'?', see Transactions':seen?'':', but not among the lines shown now'}. In this mockup, amounts on other pages stay as they are.`)}
+const DO={acct(p){sheet(p,`<h5>Which account?<small>With the balance now. Currencies are never added up.</small></h5><button class="mi" data-acct="" aria-pressed="${!p.acct}">All accounts</button>${ACC.map(([n,c])=>`<button class="mi" data-acct="${n}" aria-pressed="${n===p.acct}"><span>${n}</span><span class="mv"><small>${c}</small> ${amt(nowOf(p,n))}</span></button>`).join('')}`,'Choose an account')},
+ join(p){const t=p.ed.t,l=t[5];t[1]=oneCat(l.map(x=>x[0]));t[6]=oneNote(t[6],...l.map(x=>x[2]));t[5]=null;shut(p,true);p.open=null;render(p,1);refocus(p,{n:t[0],tx:t});say(p,'One payment again')},
  cur(p){sheet(p,`<h5>Currency<small>Currencies are never added up.</small></h5>${['CAD','PHP','USD'].map(c=>`<button class="mi" data-c="${c}" aria-pressed="${c===p.cur}">${S[p.id]({...p,cur:c}).mini[1]}</button>`).join('')}`,'Choose a currency')},search(p){p.q='';render(p);$('.bar input',p.el).focus({preventScroll:true})},unsearch(p){p.q=null;render(p)},clear(p){p.f.clear();render(p)},shut(p){shut(p)},top(p){$('.scr',p.el).scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})},add(p){form(p)},
  editing(p){p.editing=!p.editing;render(p,1)},close(p){full(p,false)},
  filter(p){const[a,b,c,d]=p.s.filters,g=(l,o)=>o?`<p class="lab">${l}</p>${chips(p,o,x=>p.f.has(x))}`:'';sheet(p,`<h5>Show only</h5>${g(a,b)}${g(c,d)}<div class="save"><button class="btn on" data-do="shut">Done</button></div>`,'Filter')},
@@ -667,13 +712,15 @@ const DO={acct(p){sheet(p,`<h5>Which account?<small>With the balance now. Curren
  view(p){sheet(p,`<h5>Reports</h5>${[['By month','What was kept each month?'],['Forecast','Where does the year end?'],['Year on year','What changed since last year?'],['Cost ratios','What takes the largest share?'],['3-month trend','What is going up or down?']].map(([a,b])=>`<button class="mi" data-v="${a}"><span>${a}<small>${b}</small></span></button>`).join('')}`,'Choose a report')}}
 /* After a list is sorted again, the focus goes back to the row that was acted on. */
 const refocus=(p,r)=>{for(const[i,x]of p.rows)if(x.n===r.n&&(!r.tx||x.tx===r.tx))return $(`.r[data-i="${i}"]`,p.el)?.focus({preventScroll:true})}
+/* Focuses a bank line, and scrolls to it if it is out of view. */
+function reveal(p,t){refocus(p,{n:t[0],tx:t});const s=$('.scr',p.el),x=document.activeElement.closest('.r');if(!x||!s.contains(x)){$('[data-do=add]',p.el)?.focus({preventScroll:true});return false}const a=x.getBoundingClientRect(),b=s.getBoundingClientRect();if(a.top<b.top+60||a.bottom>b.bottom)s.scrollTop+=a.top-b.top-140;return true}
 function act(p,a,r){shut(p,true)
  if(a==='star'){p.stars.has(r.n)?p.stars.delete(r.n):p.stars.add(r.n);if(p.id==='budgets'){render(p,1);refocus(p,r)}say(p,p.stars.has(r.n)?`${r.n} is a favourite, at the top`:`${r.n} is no longer a favourite`)}
  else if(a==='up'){const l=[...p.stars],i=l.indexOf(r.n);if(i>0)[l[i-1],l[i]]=[l[i],l[i-1]];p.stars=new Set(l);render(p,1);refocus(p,r);say(p,i>0?`${r.n} moved up`:`${r.n} is at the top already`)}
  else if(a==='see'){const money=['home','budgets','cash'].includes(p.id),c=p.cur
   if(p.id!=='import'&&(!money||p.month===11)){go(p,'tx');p.f.add(r.n);if(money)p.f.add(c);render(p)}else say(p,'Not in this mockup: it only has the transactions of December')}
- else if(a==='split')splitter(p,r.tx)
- else if(a==='join'){p.ed={t:r.tx};sheet(p,`<h5>Join the parts of ${esc(r.n)}?<small>It is one payment of ${r.cc} ${r.v} again. It keeps a category only if all parts have the same one.</small></h5><div class="save"><button class="btn" data-do="shut">Keep the parts</button><button class="btn on" data-do="join">Join</button></div>`,'Join the parts')}
+ else if(a==='split')drawer(p,r.tx,{split:true,at:r.at})
+ else if(a==='join'){p.ed={t:r.tx};sheet(p,`<h5>Join the parts of ${esc(r.n)}?<small>It is one payment of ${r.cc} ${r.v} again. It keeps a category only if all parts have the same one. Notes of the parts become one note.</small></h5><div class="save"><button class="btn" data-do="shut">Keep the parts</button><button class="btn on" data-do="join">Join</button></div>`,'Join the parts')}
  else if(a==='pair'&&r.tx&&isMove(p,r.tx)){p.gone.add(r.tx[3]);p.open=null;render(p,1);refocus(p,r);say(p,'Paired. It no longer counts as spending.')}
  else if(a==='mon'){p.month=MON.indexOf(r.n);go(p,'cash',1)}
  else if(a==='edit'||a==='ren')form(p,r)
@@ -691,7 +738,7 @@ const phones=[]
 function swipe(p,d){if(p.s.swipe==='month')p.month=Math.min(11,Math.max(0,p.month+d));else{p.open=undefined;if(p.s.swipe==='cur')p.cur=turn(CUR,p.cur,d);else p.acct=turn(ACCS,p.acct,d)}render(p)}
 /* On the line graph of Home, a slide that takes longer than this (ms) reads the months and does not swipe. */
 const READ=400
-function phone(el,id){const p={el,id,first:id,cur:'CAD',month:11,q:null,f:new Set(),stars:new Set(['Groceries','Dining out']),folds:new Set(),gone:new Set(),no:new Set(),split:new Map(),acct:null,gv:{},rows:new Map()};phones.push(p)
+function phone(el,id){const p={el,id,first:id,cur:'CAD',month:11,q:null,f:new Set(),stars:new Set(['Groceries','Dining out']),folds:new Set(),gone:new Set(),no:new Set(),tx:copyTx(),acct:null,gv:{},rows:new Map()};phones.push(p)
  el.addEventListener('pointerdown',e=>{p.held=p.moved=false;p.t0=e.timeStamp;const b=e.target.closest('.r[data-i]');p.sx=e.clientX;p.sy=e.clientY;p.sw=!!e.target.closest('.hero')&&!e.target.closest('.strip');p.read=!!e.target.closest('.chart');clearTimeout(p.hold)
   if(b&&e.button===0&&pick('act')!=='edit'&&!$('.sheet',el)){p.hold=setTimeout(()=>{const r=p.rows.get(b.dataset.i);if(r?.acts?.length){p.held=true;navigator.vibrate?.(8);b.focus({preventScroll:true});menu(p,r)}},450)}})
  el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>10){clearTimeout(p.hold);p.moved=true}const c=e.target.closest('.chart');if(c)point(p,c,e.clientX)})
@@ -720,7 +767,7 @@ function phone(el,id){const p={el,id,first:id,cur:'CAD',month:11,q:null,f:new Se
    if(p.editing&&r.acts?.length)return menu(p,r)
    p.open=b.getAttribute('aria-expanded')==='true'?null:r.key;render(p,1);$(`.r[data-i="${d.i}"]`,el)?.focus({preventScroll:true})
    if(p.open&&!p.told&&r.acts?.length&&pick('act')!=='edit'){p.told=true;say(p,e.detail?'Hold a row for its actions':'Shift + Enter on a row opens its actions')}}})
- el.addEventListener('input',e=>{const d=e.target.dataset;if(d.pa){p.ed.l[d.pa].a=e.target.value;total(p)}else if(d.pc)p.ed.l[d.pc].c=e.target.value})
+ el.addEventListener('input',e=>typed(p,e.target))
  render(p);return p}
 function point(p,c,x){const v=c.dataset.pts.split(',').map(Number),b=c.getBoundingClientRect(),i=Math.min(v.length-1,Math.max(0,Math.round((x-b.left)/b.width*(v.length-1)))),l=$('.cx',c),X=8+i*374/(v.length-1);l.setAttribute('x1',X);l.setAttribute('x2',X);$('.cap',p.el).textContent=i===11?`${p.cur} ${amt(v[i])} now`:`${p.cur} ${amt(v[i])} at the end of ${MON[i]}`}
 /* The document around the mockups */
@@ -745,7 +792,7 @@ const NOTES={
 home:['New. The main figure comes first and is by far the largest. Swipe across the header for the next currency; the dots show where you are, and the page follows. Tap the header to switch between money in the accounts over the year and what was kept month by month. Then separate groups, each with a large heading and wide space above it: December so far, the monthly budgets that are low or over, where this is going, things to look at.','With even spacing, nothing looked more important than the rest. Rows of one group now stand close together, and no boxes are needed. Each currency keeps its own figure, none are added up. Slide slowly over the line to read a month; a quick swipe changes the currency and never the graph. The currency and the two names under the graph are buttons, for keyboards and screen readers. Every row leads to its page.'],
 budgets:['Only what is left, and the colour of the amount says how it stands. Tap a row for the exact percentage, what was spent and a sum per day. Hold it for the actions. The three summary boxes became one figure, with the currency as a switch.','The upright line marked “Today” is gone. It showed where spending would be today at an even pace. The opened row says that in words, and the thin lines that remain only separate rows. Income moved to the end, because it is not something left to spend.',`<ul class="states"><li><b>358.20 left</b><span>Normal: 25% or more is left</span></li><li><b style="color:var(--low)">148.20 left</b><span>Amber, “Running low”: less than 25% is left</span></li><li><b style="color:var(--over)">8.65 over</b><span>Red: more was spent than planned</span></li><li><b style="color:var(--mut);font-weight:500!important">0.00 left</b><span>Grey: used exactly, like paid rent</span></li></ul>`],
 cash:['The month sits next to the title. Tap the month for the whole year, or swipe across the header. One figure says what was kept. Tap the header to change the graph under it: this month’s in and out, or what was kept month by month, with the step from the month before. The graph you see is underlined.','The month, search, category and “hide zero” took three rows under the title. Items without any amount are now always left out. A drag is always a swipe and never switches the graph. The two names under the graph are buttons, for keyboards and screen readers.'],
-tx:['It replaces Ledgers. The header shows the balance now, with in and out for December. With all accounts, each currency has its own line, and what only moved between your accounts is left out. Swipe across the header for the next account; the dots show where you are. Or choose one next to the title. Then transfers count, and each line shows the balance after it. Tap the header to switch to month by month and back. Each day is a heading in its own band, with the sum of the day for each currency.','Both pages listed the same lines. With all accounts there is no running balance, because the lines mix accounts, and currencies are never added up. A drag is always a swipe and never switches the graph. The title and the two names under the graph are buttons, for keyboards and screen readers. The sums over all years are gone; a total appears when you search. Try “corner”. The taller header costs three rows on the first screen.','',`<div class="sub-n"><h4>Splitting a payment</h4><p>The bank line stays one row, with the real amount. Its parts hang below it on a rail, each with its own category. The balance counts the bank line once.</p><p><button class="btn" data-show="split">Show a split payment</button><button class="btn" data-show="editor">Open the split editor</button></p><p><b>The app does this already:</b> split into parts with a category each, show what is left while you type, refuse to save unless the parts add up, and change or join them later. Budgets and Cash Flow count each part in its category.</p><p><b>This would change:</b></p><ul class="news"><li>Today each part is a separate line that says “Part of a split”. The real amount is not shown, and other payments of that day can stand between the parts.</li><li>Today the balance moves with every part. Then it moves once.</li><li>Today Save can always be tapped, and then complains. Then it stays off until the parts add up to the cent, and what is unassigned stands right above it.</li><li>New: one tap puts the rest into a part. The amounts start empty; today the first part starts with all of it.</li></ul></div>`],
+tx:['It replaces Ledgers. The header shows the balance now, with in and out for December. With all accounts, each currency has its own line, and what only moved between your accounts is left out. Swipe across the header for the next account; the dots show where you are. Or choose one next to the title. Then transfers count, and each line shows the balance after it. Tap the header to switch to month by month and back. Each day is a heading in its own band, with the sum of the day for each currency.','Both pages listed the same lines. With all accounts there is no running balance, because the lines mix accounts, and currencies are never added up. A drag is always a swipe and never switches the graph. The title and the two names under the graph are buttons, for keyboards and screen readers. The sums over all years are gone; a total appears when you search. Try “corner”. The taller header costs three rows on the first screen.','',`<div class="sub-n"><h4>Adding, editing and splitting</h4><p>One drawer does all three. Without a split, it takes the same steps as before, and the note is optional. Tap “Split” next to the category, and each part gets a category, an amount and a short note.</p><p>What is still unassigned stands above Save, and one tap puts it into a part. In the list, the payment stays one bank line with its parts below it. The balance counts it once.</p><p><button class="btn" data-show="add">Add a split payment</button><button class="btn" data-show="edit">Edit a split payment</button><button class="btn" data-show="split">Show it in the list</button></p><p><b>The app does this already:</b> split a saved payment into parts with a category each, show what is left while you type, refuse to save unless the parts add up, and change or join them later. Budgets and Cash Flow count each part in its category.</p><p><b>This would change:</b></p><ul class="news"><li>Today you save a payment first, then open it again to split it. Then you split it while adding it.</li><li>Today a split payment opens in a separate editor, and its date, name and account are locked until you join the parts. Then everything is in one drawer. If you change the amount, the difference shows as unassigned.</li><li>New: a note on a payment and on each part. The note of a part stands under its category, the note of a payment opens on tap. Search finds both.</li><li>Today each part is a separate line that says “Part of a split”. The real amount is not shown, and other payments of that day can stand between the parts.</li><li>Today the balance moves with every part. Then it moves once.</li><li>Today Save can always be tapped, and then complains. Then it stays off until the parts add up to the cent.</li><li>New: one tap puts the rest into a part. The amounts start empty; today the first part starts with all of it.</li></ul></div>`],
 notes:['One line for the note, one for day and category. Delete is behind holding.','The bin on every row was the loudest thing on the page.'],
 more:['One list without boxes, each entry with a word on what is behind it.','The name and “Accounts and sharing” link above every page moves here and frees a row everywhere.'],
 reports:['Five round tabs became one menu next to the title, each with its question. Each report opens with its answer.','On a phone, the report by month lists months instead of a table that scrolls sideways. Try the menu.'],
@@ -789,7 +836,9 @@ function sync(re){const r=document.documentElement;r.dataset.dir=pick('look');r.
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset
  if(d.p){const y=b.getBoundingClientRect().top;mem.picks[d.d]=d.p;sync(true);scrollBy(0,b.getBoundingClientRect().top-y)}
  else if(d.w){mem.wide[d.w]=!wideOn(d.w);sync()}
- else if(d.show){const p=phones.find(p=>p.el===$('#p-tx .phone'));shut(p,true);go(p,'tx');const t=TX.flatMap(x=>x[1]).find(t=>t[0]===(d.show==='split'?'Bulk store':'Farm market'));refocus(p,{n:t[0],tx:t});const s=$('.scr',p.el);s.scrollTop=document.activeElement.getBoundingClientRect().top-s.getBoundingClientRect().top-140;p.el.scrollIntoView({block:'center'});if(d.show==='editor')splitter(p,t)}
+ else if(d.show){const p=phones.find(p=>p.el===$('#p-tx .phone'));shut(p,true);go(p,'tx');p.el.scrollIntoView({block:'center'})
+  if(d.show==='add')drawer(p,undefined,{split:true,at:1,eg:{on:true,a:'96.40',n:'Market hall',l:[{c:'Groceries',a:'61.90',n:'Fruit and bread'},{c:'Gifts',a:'',n:''}]}})
+  else{const t=p.tx.flatMap(x=>x[1]).find(t=>t[5]);if(!t)return say(p,'No payment is split now. Add one, or reload this page.');reveal(p,t);if(d.show==='edit')drawer(p,t)}}
  else if('full' in d||'home' in d){const p=phones.find(p=>p.el===$('.phone',b.closest('.under').parentElement));'full' in d?full(p,true):go(p,p.first)}
  else if(b.closest('.pur')){const li=b.closest('li'),k=li.dataset.k;let t=$('textarea',li);if(!t){t=document.createElement('textarea');t.setAttribute('aria-label','What is this page for?');t.placeholder='What is this page for?';t.value=mem.pur[k]||'';t.oninput=()=>{mem.pur[k]=t.value;sync()};li.append(t)}else t.hidden=!t.hidden;b.setAttribute('aria-expanded',!t.hidden);if(!t.hidden)t.focus()}})
 $('#recs').onclick=()=>{D.forEach(d=>mem.picks[d.id]??=REC[d.id]);sync(true)}
