@@ -112,6 +112,9 @@
 }
 
 .mini b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-figure);
   font-size: var(--text-heading);
   font-weight: var(--weight-figure);

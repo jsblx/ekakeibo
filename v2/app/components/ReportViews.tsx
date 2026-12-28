@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
-import { formatDay, formatMonth, formatShortMonth, monthsFrom, today } from '../data/dates.ts'
-import { absolute, formatMoney, formatPercent, signOf } from '../data/money.ts'
+import { useMemo, type ReactNode } from 'react'
+import { addMonths, formatDay, formatMonth, formatShortMonth, monthsFrom, today } from '../data/dates.ts'
+import { absolute, formatPercent, signOf, splitMoney, type Money as Value } from '../data/money.ts'
 import type {
   ForecastReport,
   MonthFigures,
@@ -17,8 +17,10 @@ import { DataList, toEntries, type Column } from './DataList.tsx'
 import { kindAndCategory } from './headings.ts'
 import { MatrixTable, type MatrixColumn, type MatrixRow } from './MatrixTable.tsx'
 import { Money } from './Money.tsx'
-import { Figure, Hero, type FigureData } from './Page.tsx'
+import { Figure, Hero, HeroNote } from './Page.tsx'
 import styles from './PagedList.module.css'
+import reportStyles from './ReportViews.module.css'
+import { useIsPhone } from './useIsPhone.ts'
 
 export interface ViewProps<Name extends ReportName> {
   report: Reports[Name] & ReportFrame
@@ -39,37 +41,226 @@ const itemColumn = <T extends ReportLine>(): Column<T> => ({
 })
 const NOTHING = 'No transactions in this time.'
 
-/** The answer of a report, above its table. */
-function Answer({
-  figure,
-  currencies,
-  onCurrency,
-}: {
-  figure: FigureData
-  currencies: string[]
-  onCurrency: (currency: string) => void
-}) {
-  return (
-    <Hero>
-      <Figure figures={[figure]} currencies={currencies} onCurrency={onCurrency} />
-    </Hero>
-  )
-}
-
 /** An amount in a row: the report is in one currency, which its header says. */
 const once = (amount: string, currency: string, signed = false) => (
   <Money once money={{ amount, currency }} signed={signed} />
 )
 
-function moneyIn(currency: string) {
+/** The answer of a report. The large figure, the small header and the totals after the rows are all made of it. */
+export interface Headline {
+  /** The large figure. Its currency is the one of the report. */
+  money: Value
+  /** Stands in place of the number, where the answer is a share and not an amount. */
+  shown?: string
+  words: string
+  /** The one line under the figure. */
+  about: string
+  totals: Total[]
+}
+
+export type Total = { label: string } & ({ money: Value; signed?: boolean; note?: string } | { text: string })
+
+type Head<Name extends ReportName> = (report: Reports[Name] & ReportFrame) => Headline
+
+const isPast = (year: number) => year < Number(today().slice(0, 4))
+const inYear = (year: number) => (isPast(year) ? `in ${year}` : 'this year')
+
+/** "Jan to Dec 28, 2026": what a report of one year counts. */
+const span = (until: string) => `Jan to ${formatDay(until)}`
+
+function totalsIn(currency: string) {
+  return (label: string, amount: string, signed = false) => ({ label, money: { amount, currency }, signed })
+}
+
+const monthlyHeadline: Head<'monthly'> = ({ currency, year, income, spending, net, cash }) => {
+  const total = totalsIn(currency)
+  const past = isPast(year)
   return {
-    money: (amount: string) => formatMoney({ amount, currency }),
-    signed: (amount: string) => formatMoney({ amount, currency }, { signed: true }),
+    money: { amount: absolute(net.yearToDate), currency },
+    words:
+      signOf(net.yearToDate) < 0
+        ? `more out than in ${past ? `during ${year}` : 'this year'}`
+        : `kept ${inYear(year)}`,
+    // In December every month has figures, but the year is not over.
+    about: span(past ? `${year}-12-31` : today()),
+    totals: [
+      total('Income', income.yearToDate, true),
+      total('Spending', spending.yearToDate, true),
+      total(`Cash before ${year}`, cash.before),
+      total(past ? `Cash after ${year}` : 'Cash now', cash.now),
+    ],
   }
 }
 
+const forecastHeadline: Head<'forecast'> = (report) => {
+  const { currency, year, basedOn, transfersRest } = report
+  const total = totalsIn(currency)
+  return {
+    money: { amount: report.cashAtYearEnd, currency },
+    words: `at the end of ${year}`,
+    about: basedOn
+      ? `If the rest of the year goes like the last ${basedOn === 1 ? 'complete month' : `${basedOn} complete months`}`
+      : 'There is no complete month to go by yet, so nothing more is expected',
+    totals: [
+      total('Income', report.income.forecast),
+      total('Spending', report.spending.forecast),
+      total('Net', report.net.forecast),
+      total('Cash now', report.cashNow),
+      ...(transfersRest === undefined || signOf(transfersRest) === 0
+        ? []
+        : [total('Transfers still expected', transfersRest)]),
+    ],
+  }
+}
+
+const yearsHeadline: Head<'years'> = (report) => {
+  const { currency, year, firstMonth, until, untilBefore } = report
+  const total = totalsIn(currency)
+  // Without anything from the year before, a change would only repeat what there is now.
+  const compares = firstMonth !== null && firstMonth <= untilBefore.slice(0, 7)
+  const names = [
+    ['income', 'Income'],
+    ['spending', 'Spending'],
+    ['net', 'Net'],
+  ] as const
+  const totals = names.flatMap(([key, name]): Total[] =>
+    compares
+      ? [
+          total(name, report[key].now),
+          total(`${name} in ${year - 1}`, report[key].before),
+          { ...total(`${name}, change`, report[key].change, true), note: formatPercent(report[key].changePercent, { signed: true }) },
+        ]
+      : [total(name, report[key].now)],
+  )
+  if (!compares) {
+    return {
+      money: { amount: report.spending.now, currency },
+      words: `spent ${inYear(year)}`,
+      about: `${span(until)}. Nothing from ${year - 1} to compare with`,
+      totals,
+    }
+  }
+  return {
+    money: { amount: absolute(report.spending.change), currency },
+    words: `${signOf(report.spending.change) < 0 ? 'less' : 'more'} spent than in ${year - 1}`,
+    about: `${span(until)}, compared with ${span(untilBefore)}`,
+    totals,
+  }
+}
+
+const ratiosHeadline: Head<'ratios'> = ({ currency, year, until, income, spending, saved }) => {
+  const total = totalsIn(currency)
+  const share = spending.ofIncome
+  const percent = (label: string, value: string | null): Total[] =>
+    value === null ? [] : [{ label, text: formatPercent(value) }]
+  return {
+    money: { amount: spending.amount, currency },
+    // Without income there is no share of it, so the answer is what was spent.
+    ...(share === null
+      ? { words: `spent ${inYear(year)}, with no income` }
+      : { shown: formatPercent(share), words: 'of income spent' }),
+    about: span(until),
+    totals: [
+      total('Income', income),
+      total('Spending', spending.amount),
+      total(signOf(saved.amount) < 0 ? 'More out than in' : 'Kept', absolute(saved.amount)),
+      ...percent('Kept of income', saved.ofIncome),
+    ],
+  }
+}
+
+const trendHeadline: Head<'trend'> = ({ currency, months, income, spending, net }) => {
+  const total = totalsIn(currency)
+  const range = (from: string) => `${formatShortMonth(from)} to ${formatShortMonth(addMonths(from, 2))}`
+  const first = months[0]!
+  const { direction, changePercent } = spending
+  const change =
+    direction === 'steady' || changePercent === null
+      ? direction
+      : `${direction} ${formatPercent(changePercent.replace('-', ''))}`
+  return {
+    money: { amount: spending.average, currency },
+    words: 'spent a month',
+    about:
+      direction === null
+        ? `${range(first)}. Nothing older to compare with`
+        : `${range(first)}, against ${range(addMonths(first, -3))}: ${change}`,
+    totals: [
+      { label: 'Spending, trend', text: trendText(spending) },
+      total('Income a month', income.average),
+      { label: 'Income, trend', text: trendText(income) },
+      total('Net a month', net.average),
+      { label: 'Net, trend', text: trendText(net) },
+    ],
+  }
+}
+
+export const HEADLINES: { [Name in ReportName]: Head<Name> } = {
+  monthly: monthlyHeadline,
+  forecast: forecastHeadline,
+  years: yearsHeadline,
+  ratios: ratiosHeadline,
+  trend: trendHeadline,
+}
+
+/** The figure with its currency and words in one line, for the small header. */
+export function shortHeadline({ money, shown, words }: Headline) {
+  return `${shown ? `${money.currency} ${shown}` : splitMoney(money).join('')} ${words}`
+}
+
+const totalValue = (total: Total) =>
+  'text' in total ? (
+    total.text
+  ) : (
+    <>
+      <Money once money={total.money} signed={total.signed} />
+      {total.note && ` (${total.note})`}
+    </>
+  )
+
+/** The answer of a report, above its table. A phone has the other totals after the rows instead. */
+function Answer({
+  headline: { money, shown, words, about, totals },
+  currencies,
+  onCurrency,
+}: {
+  headline: Headline
+  currencies: string[]
+  onCurrency: (currency: string) => void
+}) {
+  const phone = useIsPhone()
+  const lines = phone ? undefined : totals.map((total): [string, ReactNode] => [total.label, totalValue(total)])
+  return (
+    <Hero>
+      <Figure
+        figures={[{ money, shown, words, lines }]}
+        currencies={currencies}
+        onCurrency={onCurrency}
+        // No swipe changes the currency of a report.
+        dots={false}
+      />
+      <HeroNote>{about}</HeroNote>
+    </Hero>
+  )
+}
+
+/** On a phone, the totals stand after the rows. */
+function TotalsAfter({ headline }: { headline: Headline }) {
+  if (!useIsPhone()) return null
+  return (
+    <dl className={reportStyles.totals} aria-label="Totals">
+      {headline.totals.map((total) => (
+        <div key={total.label}>
+          <dt>{total.label}</dt>
+          <dd>{totalValue(total)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function MonthlyView({ report, currency, currencies, onCurrency }: ViewProps<'monthly'>) {
-  const { signed, money } = moneyIn(currency)
+  const headline = HEADLINES.monthly(report)
   // In December every month has figures, but the year is not over.
   const isDone = report.year < Number(today().slice(0, 4))
   const columns = useMemo((): MatrixColumn[] => {
@@ -85,7 +276,7 @@ export function MonthlyView({ report, currency, currencies, onCurrency }: ViewPr
   }, [report.year, isDone])
 
   const rows = useMemo((): MatrixRow[] => {
-    const cell = (amount: string | null) => (amount === null ? '–' : formatMoney({ amount, currency }, { signed: true }))
+    const cell = (amount: string | null) => (amount === null ? '–' : { amount, currency })
     const byMonth = ({ months, quarters }: Pick<MonthFigures, 'months' | 'quarters'>) =>
       months.flatMap((amount, i) => [cell(amount), ...(i % 3 === 2 ? [cell(quarters[(i - 2) / 3]!)] : [])])
     const cells = (figures: MonthFigures) => [cell(figures.yearToDate), cell(figures.average), ...byMonth(figures)]
@@ -129,31 +320,19 @@ export function MonthlyView({ report, currency, currencies, onCurrency }: ViewPr
 
   return (
     <>
-      <Answer
-        currencies={currencies}
-        onCurrency={onCurrency}
-        figure={{
-          money: { amount: absolute(report.net.yearToDate), currency },
-          words: signOf(report.net.yearToDate) < 0 ? 'more out than in' : 'kept',
-          lines: [
-            ['Income', signed(report.income.yearToDate)],
-            ['Spending', signed(report.spending.yearToDate)],
-            [`Cash before ${report.year}`, money(report.cash.before)],
-            [isDone ? `Cash after ${report.year}` : 'Cash now', money(report.cash.now)],
-          ],
-        }}
-      />
+      <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
       <p className={styles.count}>
         The average is over {report.averageOver} {report.averageOver === 1 ? 'month' : 'months'}
         {isDone ? '' : ', this one included'}. Scroll sideways for more months.
       </p>
       <MatrixTable label="Actual by month" columns={columns} rows={rows} />
+      <TotalsAfter headline={headline} />
     </>
   )
 }
 
 export function ForecastView({ report, currency, currencies, onCurrency }: ViewProps<'forecast'>) {
-  const { money } = moneyIn(currency)
+  const headline = HEADLINES.forecast(report)
   const columns = useMemo((): Column<Line<ForecastReport>>[] => {
     const show = (amount: string) => once(amount, currency)
     return [
@@ -197,35 +376,15 @@ export function ForecastView({ report, currency, currencies, onCurrency }: ViewP
 
   return (
     <>
-      <Answer
-        currencies={currencies}
-        onCurrency={onCurrency}
-        figure={{
-          money: { amount: report.cashAtYearEnd, currency },
-          words: `at the end of ${report.year}`,
-          lines: [
-            ['Income', money(report.income.forecast)],
-            ['Spending', money(report.spending.forecast)],
-            ['Net', money(report.net.forecast)],
-            ['Cash now', money(report.cashNow)],
-            ...(report.transfersRest === undefined || signOf(report.transfersRest) === 0
-              ? []
-              : [['Transfers still expected', money(report.transfersRest)] as [string, string]]),
-          ],
-        }}
-      />
-      <p className={styles.count}>
-        {report.basedOn
-          ? `What ${report.year} comes to if the rest goes like the average of the last ${report.basedOn} complete ${report.basedOn === 1 ? 'month' : 'months'}.`
-          : 'There is no complete month to go by yet, so nothing more is expected.'}
-      </p>
+      <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
       <DataList label="Forecast" columns={columns} entries={entries} emptyText={NOTHING} />
+      <TotalsAfter headline={headline} />
     </>
   )
 }
 
 export function YearsView({ report, currency, currencies, onCurrency }: ViewProps<'years'>) {
-  const { money, signed } = moneyIn(currency)
+  const headline = HEADLINES.years(report)
   const { year } = report
   const columns = useMemo((): Column<Line<YearsReport>>[] => {
     const show = (amount: string) => once(amount, currency)
@@ -268,33 +427,15 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
   const entries = useMemo(() => toEntries(report.lines, { labelOf: kindAndCategory }), [report])
   return (
     <>
-      <Answer
-        currencies={currencies}
-        onCurrency={onCurrency}
-        figure={{
-          money: { amount: absolute(report.spending.change), currency },
-          words: `${signOf(report.spending.change) < 0 ? 'less' : 'more'} spent than in ${year - 1}`,
-          lines: (['income', 'spending', 'net'] as const).flatMap((key): [string, string][] => {
-            const name = key === 'income' ? 'Income' : key === 'spending' ? 'Spending' : 'Net'
-            const change = `${signed(report[key].change)} (${formatPercent(report[key].changePercent, { signed: true })})`
-            return [
-              [name, money(report[key].now)],
-              [`${name} in ${year - 1}`, money(report[key].before)],
-              [`${name}, change`, change],
-            ]
-          }),
-        }}
-      />
-      <p className={styles.count}>
-        Jan 1 to {formatDay(report.until)}, compared with Jan 1 to {formatDay(report.untilBefore)}.
-      </p>
+      <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
       <DataList label="Year on year" columns={columns} entries={entries} emptyText={NOTHING} />
+      <TotalsAfter headline={headline} />
     </>
   )
 }
 
 export function RatiosView({ report, currency, currencies, onCurrency }: ViewProps<'ratios'>) {
-  const { money } = moneyIn(currency)
+  const headline = HEADLINES.ratios(report)
   const columns = useMemo(
     (): Column<Line<RatiosReport>>[] => [
       itemColumn(),
@@ -337,24 +478,10 @@ export function RatiosView({ report, currency, currencies, onCurrency }: ViewPro
   )
   return (
     <>
-      <Answer
-        currencies={currencies}
-        onCurrency={onCurrency}
-        figure={{
-          money: { amount: absolute(report.saved.amount), currency },
-          words: signOf(report.saved.amount) < 0 ? 'more out than in' : 'kept',
-          lines: [
-            ['Income', money(report.income)],
-            ['Spending', money(report.spending.amount)],
-            ['Spent of income', formatPercent(report.spending.ofIncome)],
-            ['Kept of income', formatPercent(report.saved.ofIncome)],
-          ],
-        }}
-      />
-      <p className={styles.count}>
-        Jan 1 to {formatDay(report.until)}. The largest category is first.
-      </p>
+      <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
+      <p className={styles.count}>The largest category is first.</p>
       <DataList label="Cost ratios" columns={columns} entries={entries} emptyText={NOTHING} />
+      <TotalsAfter headline={headline} />
     </>
   )
 }
@@ -362,7 +489,7 @@ export function RatiosView({ report, currency, currencies, onCurrency }: ViewPro
 const DIRECTIONS = { up: '↑ Up', down: '↓ Down', steady: '→ Steady' }
 
 export function TrendView({ report, currency, currencies, onCurrency }: ViewProps<'trend'>) {
-  const { money } = moneyIn(currency)
+  const headline = HEADLINES.trend(report)
   const columns = useMemo((): Column<Line<TrendReport>>[] => {
     const show = (amount: string) => once(amount, currency)
     return [
@@ -400,25 +527,12 @@ export function TrendView({ report, currency, currencies, onCurrency }: ViewProp
   const entries = useMemo(() => toEntries(report.lines, { labelOf: kindAndCategory }), [report])
   return (
     <>
-      <Answer
-        currencies={currencies}
-        onCurrency={onCurrency}
-        figure={{
-          money: { amount: report.spending.average, currency },
-          words: 'spent a month',
-          lines: [
-            ['Spending, trend', trendText(report.spending)],
-            ['Income a month', money(report.income.average)],
-            ['Income, trend', trendText(report.income)],
-            ['Net a month', money(report.net.average)],
-            ['Net, trend', trendText(report.net)],
-          ],
-        }}
-      />
+      <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
       <p className={styles.count}>
         The average of the last three complete months, compared with the three before them. Less than 5% is steady.
       </p>
       <DataList label="Three-month trend" columns={columns} entries={entries} emptyText={NOTHING} />
+      <TotalsAfter headline={headline} />
     </>
   )
 }

@@ -1,10 +1,15 @@
 import { useRef, type CSSProperties } from 'react'
+import { splitMoney, type Money as Value } from '../data/money.ts'
+import { Money } from './Money.tsx'
 import styles from './MatrixTable.module.css'
 import { useFrameVirtualizer } from './useFrameVirtualizer.ts'
 
+/** Text, or an amount in the currency that the page names once: its code is read out, not shown. */
+export type MatrixCell = string | Value
+
 export type MatrixRow =
   | { key: string; type: 'heading'; label: string }
-  | { key: string; type: 'line' | 'total'; label: string; detail?: string; cells: string[] }
+  | { key: string; type: 'line' | 'total'; label: string; detail?: string; cells: MatrixCell[] }
 
 export interface MatrixColumn {
   key: string
@@ -14,6 +19,13 @@ export interface MatrixColumn {
 }
 
 const ROW_HEIGHT = 48
+
+/** How many characters of a cell are seen. */
+function seen(cell: MatrixCell) {
+  if (typeof cell === 'string') return cell.length
+  const [sign, , number] = splitMoney(cell, { signed: true })
+  return sign.length + number.length
+}
 
 /**
  * A table with more columns than any screen. It scrolls in both directions within its own frame,
@@ -30,7 +42,7 @@ export function MatrixTable({ label, columns, rows }: { label: string; columns: 
   // As wide as the longest amount, in bold and with the padding.
   const longest = Math.max(
     ...columns.map((column) => column.label.length),
-    ...rows.flatMap((row) => (row.type === 'heading' ? [] : row.cells.map((cell) => cell.length))),
+    ...rows.flatMap((row) => (row.type === 'heading' ? [] : row.cells.map(seen))),
   )
   const cellClass = (column: MatrixColumn) => `${styles.cell} ${column.isSum ? styles.sum : ''}`
 
@@ -77,7 +89,7 @@ export function MatrixTable({ label, columns, rows }: { label: string; columns: 
               {row.type !== 'heading' &&
                 columns.map((column, i) => (
                   <span key={column.key} className={cellClass(column)} role="cell">
-                    {row.cells[i]}
+                    <CellText cell={row.cells[i]!} />
                   </span>
                 ))}
             </div>
@@ -85,5 +97,15 @@ export function MatrixTable({ label, columns, rows }: { label: string; columns: 
         })}
       </div>
     </div>
+  )
+}
+
+/** In one element, so that the sign stays on the line of its number. */
+function CellText({ cell }: { cell: MatrixCell }) {
+  if (typeof cell === 'string') return cell
+  return (
+    <span>
+      <Money once money={cell} signed />
+    </span>
   )
 }
