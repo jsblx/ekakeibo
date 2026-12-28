@@ -29,6 +29,8 @@ export interface SplitPart {
   id: string
   amount: string
   categoryId: string | null
+  /** About this part alone. */
+  note: string | null
   /** Whether this part is a side of a transfer. */
   isTransfer: boolean
 }
@@ -40,5 +42,7 @@ export interface Split {
   accountName: string
   /** All parts together. */
   money: Money
+  /** About the whole payment. */
+  note: string | null
   parts: SplitPart[]
 }

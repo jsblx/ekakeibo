@@ -27,7 +27,7 @@ export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { t
 }
 
 /** Every other record belongs to one of these. */
-const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'groups', 'dismissed_suggestions', 'budget_months'].map(
+const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'loose_entries', 'groups', 'dismissed_suggestions', 'budget_months'].map(
   (table) => `ekakeibo.${table}`,
 )
 
@@ -79,6 +79,7 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     ['categories', 'owner_id'],
     ['projects', 'owner_id'],
     ['notes', 'author_id'],
+    ['loose_entries', 'owner_id'],
     // After the categories: deleting a budget still adds to it.
     ['budget_months', 'owner_id'],
   ] as const
@@ -192,8 +193,8 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
   )
   notes.sort((a, b) => a.date.localeCompare(b.date))
   await client.query(
-    `insert into ekakeibo.notes (owner_id, author_id, category_id, date, description, amount, currency)
-     select $1, $1, r.* from unnest($2::uuid[], $3::date[], $4::text[], $5::numeric[], $6::text[]) as r`,
+    `insert into ekakeibo.loose_entries (owner_id, category_id, date, description, amount, currency)
+     select $1, r.* from unnest($2::uuid[], $3::date[], $4::text[], $5::numeric[], $6::text[]) as r`,
     [
       owner,
       notes.map((note) => categories.get(note.item!)),

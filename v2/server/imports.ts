@@ -21,6 +21,7 @@ import {
   requireName,
   requireUuid,
 } from './input.ts'
+import { currencyOfOwn, requireOwnCategories } from './payments.ts'
 import { notFound, Refusal } from './request.ts'
 
 const MOST_RULES = 500
@@ -42,26 +43,6 @@ function readRows(value: unknown, currency: string) {
       corrected: corrected === true && category !== null,
     }
   })
-}
-
-/** Only into an account of one's own, also if somebody else's is shared. */
-async function currencyOfOwn(query: Query, me: string, account: string) {
-  const { rows } = await query<{ currency: string }>(
-    'select currency from ekakeibo.accounts where id = $2 and owner_id = $1',
-    [me, account],
-  )
-  if (!rows[0]) throw notFound()
-  return rows[0].currency
-}
-
-async function requireOwnCategories(query: Query, me: string, categories: (string | null)[]) {
-  const { rowCount } = await query(
-    `select 1 from unnest($2::uuid[]) as w (id)
-     where w.id is not null and not exists (select from ekakeibo.categories c where c.id = w.id and c.owner_id = $1)
-     limit 1`,
-    [me, [...new Set(categories)]],
-  )
-  if (rowCount) throw notFound()
 }
 
 export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {

@@ -53,8 +53,8 @@ test.each([
   ],
   ['a project', `insert into ekakeibo.projects (owner_id, name, currency, other_currency) values ($1, 'Mine', 'CAD', 'PHP')`],
   [
-    'a note',
-    `insert into ekakeibo.notes (owner_id, author_id, date, description, amount, currency) values ($1, $1, '2030-01-01', 'Mine', 1, 'CAD')`,
+    'an entry in no account',
+    `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', 'Mine', 1, 'CAD')`,
   ],
   [
     'a group',

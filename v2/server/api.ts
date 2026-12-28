@@ -5,6 +5,7 @@ import { addBookRoutes } from './books.ts'
 import { hashToken, type PersonScope } from './database.ts'
 import { addExportRoutes } from './export.ts'
 import { addImportRoutes } from './imports.ts'
+import { addLooseEntryRoutes } from './loose-entries.ts'
 import { normalizeEmail, readBody, requireAmount, requireCurrency, requireDate, requireId, requireName } from './input.ts'
 import { addProjectRoutes } from './projects.ts'
 import { addReportRoutes } from './reports.ts'
@@ -314,6 +315,7 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
 
   const routes: PersonRoutes = { asPerson, changeOne }
   addBookRoutes(app, routes)
+  addLooseEntryRoutes(app, routes)
   addTransferRoutes(app, routes)
   addSplitRoutes(app, routes)
   addReportRoutes(app, routes)

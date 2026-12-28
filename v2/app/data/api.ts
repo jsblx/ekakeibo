@@ -10,6 +10,8 @@ const MESSAGES: Record<string, string> = {
   invalid_email: 'Write an email address, like name@example.com.',
   invalid_currency: 'Choose a currency.',
   invalid_description: 'Write a description of at most 200 characters.',
+  invalid_note: 'Write a shorter note, on one line.',
+  notes_too_long: 'The notes of the parts are too long to become one. Shorten them first.',
   invalid_date: 'Choose a date.',
   invalid_amount: 'Write the amount as a number, like 12.50.',
   invalid_rate: 'Write the exchange rate as a number above zero, like 41.25.',

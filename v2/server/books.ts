@@ -4,6 +4,7 @@ import type { CategoryDetails } from '../app/data/books-types.ts'
 import { isDate, monthEnd, monthsBetween } from '../app/data/dates.ts'
 import { decimalsOf, negate, scaleAmount } from '../app/data/money.ts'
 import { budgetTotals, cashFlowTotals } from '../app/data/totals.ts'
+import { MOST_NOTE, MOST_PART_NOTE } from '../app/data/types.ts'
 import type {
   BudgetLine,
   BudgetList,
@@ -23,6 +24,7 @@ import type { Query } from './database.ts'
 import {
   optionalUuid,
   readBody,
+  readNote,
   readSearch,
   requireAmount,
   requireCurrency,
@@ -34,6 +36,7 @@ import {
   requireOneOf,
   requireUuid,
 } from './input.ts'
+import { addPayment, readPayment, requireOwnCategories } from './payments.ts'
 import { notFound, Refusal } from './request.ts'
 
 export const PAGE_SIZE = 100
@@ -85,7 +88,7 @@ function readIds(c: Context, name: string) {
   return ids.slice(0, MOST_CATEGORIES)
 }
 
-function readCategoryFilter(c: Context) {
+export function readCategoryFilter(c: Context) {
   const ids = readIds(c, 'category')
   return { ids: ids.filter((id) => id !== NO_CATEGORY).map(requireUuid), none: ids.includes(NO_CATEGORY) }
 }
@@ -278,7 +281,8 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       const matching = `
         from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
         where t.account_id = any (array(${VISIBLE_ACCOUNTS}))
-          and ($2 = '' or position(lower($2) in lower(t.description)) > 0)
+          -- A line break is in none of them, so nothing is found across two.
+          and ($2 = '' or position(lower($2) in lower(concat_ws(E'\\n', t.description, t.note, t.part_note))) > 0)
           and (cardinality($3::uuid[]) = 0 or t.account_id = any ($3::uuid[]))
           -- A transfer is under no category, as in the sums by category.
           and ((cardinality($4::uuid[]) = 0 and not $5::boolean)
@@ -296,11 +300,15 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
         filter,
       )
       const { rows } = await query<
-        Omit<Transaction, 'money' | 'splitId' | 'transfer'> & {
+        Omit<Transaction, 'money' | 'splitId' | 'transfer' | 'note' | 'noteBy' | 'partNote' | 'partNoteBy'> & {
           seq: string
           currency: string
           amount: string
           splitId: string | null
+          note: string | null
+          noteBy: string | null
+          partNote: string | null
+          partNoteBy: string | null
           isTransfer: boolean
           other: { date: string; accountName: string; amount: string; currency: string } | null
         }
@@ -319,9 +327,17 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
          select page.id, page.seq::text, page.date::text, page.description, page.category_id as "categoryId",
            c.item, page.account_id as "accountId", page.account_name as "accountName",
            page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine",
-           page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other
+           page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other,
+           page.note, page.part_note as "partNote",
+           -- Who wrote it, if it was somebody else, as in the list of notes.
+           case when page.note is not null and page.note_author_id is distinct from $1
+             then coalesce(author.display_name, 'Somebody who left') end as "noteBy",
+           case when page.part_note is not null and page.part_note_author_id is distinct from $1
+             then coalesce(part_author.display_name, 'Somebody who left') end as "partNoteBy"
          from page join balances b on b.id = page.id
          left join ekakeibo.categories c on c.id = page.category_id
+         left join ekakeibo.people author on author.id = page.note_author_id
+         left join ekakeibo.people part_author on part_author.id = page.part_note_author_id
          -- The other side of a transfer, only if this person sees its account too.
          left join lateral (
            select json_build_object('date', o.date, 'accountName', oa.name, 'amount', o.amount::text,
@@ -335,10 +351,14 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       )
       return {
         ...toPage<Transaction>(
-          rows.map(({ currency: of, amount, splitId, isTransfer, other, ...row }) => ({
+          rows.map(({ currency: of, amount, splitId, note, noteBy, partNote, partNoteBy, isTransfer, other, ...row }) => ({
             ...row,
             money: { amount, currency: of },
             ...(splitId ? { splitId } : {}),
+            ...(note === null ? {} : { note }),
+            ...(noteBy === null ? {} : { noteBy }),
+            ...(partNote === null ? {} : { partNote }),
+            ...(partNoteBy === null ? {} : { partNoteBy }),
             ...(isTransfer ? { transfer: { other: other && toOtherSide(other) } } : {}),
           })),
           sums.reduce((count, sum) => count + sum.count, 0),
@@ -355,36 +375,10 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     return c.json(page)
   })
 
-  /** Checks what belongs together: the account is one's own, and so is the category. */
-  async function transactionValues(query: Query, me: string, body: Record<string, unknown>) {
-    const account = requireUuid(body.accountId)
-    const category = optionalUuid(body.categoryId)
-    const { rows } = await query<{ currency: string }>(
-      'select currency from ekakeibo.accounts where id = $2 and owner_id = $1',
-      [me, account],
-    )
-    if (!rows[0]) throw notFound()
-    await requireOwnCategory(query, me, category)
-    return [
-      account,
-      category,
-      requireDate(body.date),
-      requireDescription(body.description),
-      requireAmount(body.amount, rows[0].currency),
-    ]
-  }
-
+  // With "parts", it is saved already split.
   app.post('/api/transactions', async (c) => {
     const body = await readBody(c)
-    const id = await asPerson(c, async ({ personId, query }) => {
-      const values = await transactionValues(query, personId, body)
-      const { rows } = await query<{ id: string }>(
-        `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount)
-         values ($1, $2, $3, $4, $5, $6) returning id`,
-        [personId, ...values],
-      )
-      return rows[0]!.id
-    })
+    const id = await asPerson(c, ({ personId, query }) => addPayment(query, personId, body))
     return c.json({ id }, 201)
   })
 
@@ -399,13 +393,17 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       if (!mine[0]) throw notFound()
       // The parts of one transaction share its account, day and description, and its total.
       if (mine[0].splitId) throw new Refusal(409, 'is_split')
+      const { account, date, description, amount, note } = await readPayment(query, personId, body)
+      const category = optionalUuid(body.categoryId)
+      await requireOwnCategories(query, personId, [category])
       const { rowCount } = await query(
         `update ekakeibo.transactions
          set account_id = $3, category_id = $4, date = $5, description = $6, amount = $7
          where id = $2 and owner_id = $1 and split_id is null`,
-        [personId, transaction, ...(await transactionValues(query, personId, body))],
+        [personId, transaction, account, category, date, description, amount],
       )
       if (!rowCount) throw notFound()
+      if (note !== undefined) await setNote(query, transaction, note, false)
     })
     return c.body(null, 204)
   })
@@ -429,7 +427,31 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     return c.body(null, 204)
   })
 
-  // The one change that is also open to those the account is shared with.
+  /** The function in the database knows who may, and gives all parts of a split the note of the payment. */
+  async function setNote(query: Query, transaction: string, note: string | null, ofPart: boolean) {
+    const { rows } = await query<{ done: boolean }>('select ekakeibo.set_transaction_note($1, $2, $3) as done', [
+      transaction,
+      note,
+      ofPart,
+    ])
+    if (!rows[0]?.done) throw notFound()
+  }
+
+  // The notes and the category are also open to those the account is shared with. Of the notes, a member
+  // can add one where there is none, and change or take away only their own.
+  for (const [name, ofPart, most] of [
+    ['note', false, MOST_NOTE],
+    ['part-note', true, MOST_PART_NOTE],
+  ] as const) {
+    app.put(`/api/transactions/:transaction/${name}`, async (c) => {
+      const transaction = requireId(c, 'transaction')
+      const note = readNote((await readBody(c)).note, most)
+      if (note === undefined) throw new Refusal(400, 'invalid_note')
+      await asPerson(c, ({ query }) => setNote(query, transaction, note, ofPart))
+      return c.body(null, 204)
+    })
+  }
+
   app.put('/api/transactions/:transaction/category', async (c) => {
     const transaction = requireId(c, 'transaction')
     const category = optionalUuid((await readBody(c)).categoryId)
@@ -576,23 +598,32 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     return c.json(flow)
   })
 
-  // --- Notes ---
+  // --- Notes on an account, and entries in none ---
+
+  // As on the page Notes. What can be done with entries only is in loose-entries.ts.
 
   app.get('/api/notes', async (c) => {
     const search = readSearch(c)
+    const accounts = readIds(c, 'account').map(requireUuid)
     const cursor = readCursor(c)
     const page = await asPerson(c, async ({ personId, query }) => {
+      // On an account, or in none. Both take their numbers from one sequence, so they sort as one list.
       const matching = `
-        from ekakeibo.notes n
-        where (n.owner_id = $1 or n.account_id = any (array(${VISIBLE_ACCOUNTS})))
-          and ($2 = '' or position(lower($2) in lower(n.description)) > 0)`
-      const { rows: count } = await query<{ total: number }>(`select count(*)::int as total ${matching}`, [
-        personId,
-        search,
-      ])
+        from (
+          select id, seq, account_id, owner_id, author_id, category_id, date, description, amount, currency
+          from ekakeibo.notes
+          where owner_id = $1 or account_id = any (array(${VISIBLE_ACCOUNTS}))
+          union all
+          select id, seq, null, owner_id, owner_id, category_id, date, description, amount, currency
+          from ekakeibo.loose_entries where owner_id = $1
+        ) n
+        where ($2 = '' or position(lower($2) in lower(n.description)) > 0)
+          and (cardinality($3::uuid[]) = 0 or n.account_id = any ($3::uuid[]))`
+      const filter = [personId, search, accounts]
+      const { rows: count } = await query<{ total: number }>(`select count(*)::int as total ${matching}`, filter)
       const { rows } = await query<Note & { seq: string; amount: string; currency: string }>(
         `with page as materialized (
-           select n.* ${matching} and ($3::date is null or (n.date, n.seq) < ($3::date, $4::bigint))
+           select n.* ${matching} and ($4::date is null or (n.date, n.seq) < ($4::date, $5::bigint))
            order by n.date desc, n.seq desc limit ${PAGE_SIZE + 1}
          )
          select page.id, page.seq::text, page.date::text, page.description, c.item, page.amount::text,
@@ -604,7 +635,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
          left join ekakeibo.categories c on c.id = page.category_id
          left join ekakeibo.people p on p.id = page.author_id
          order by page.date desc, page.seq desc`,
-        [personId, search, cursor.date, cursor.seq],
+        [...filter, cursor.date, cursor.seq],
       )
       return toPage<Note>(
         rows.map(({ amount, currency, ...row }) => ({ ...row, money: { amount, currency } })),
@@ -635,11 +666,17 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       }
       // On a shared account, the categories are those of its owner.
       await requireOwnCategory(query, owner, category)
-      const { rows } = await query<{ id: string }>(
-        `insert into ekakeibo.notes (author_id, owner_id, account_id, category_id, date, description, amount, currency)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-        [personId, owner, account, category, date, description, amount, currency],
-      )
+      const { rows } = account
+        ? await query<{ id: string }>(
+            `insert into ekakeibo.notes (author_id, owner_id, account_id, category_id, date, description, amount, currency)
+             values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+            [personId, owner, account, category, date, description, amount, currency],
+          )
+        : await query<{ id: string }>(
+            `insert into ekakeibo.loose_entries (owner_id, category_id, date, description, amount, currency)
+             values ($1, $2, $3, $4, $5, $6) returning id`,
+            [personId, category, date, description, amount, currency],
+          )
       return rows[0]!.id
     })
     return c.json({ id }, 201)
@@ -649,8 +686,14 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     const note = requireId(c, 'note')
     return changeOne(
       c,
-      `delete from ekakeibo.notes where id = $2
-         and (owner_id = $1 or (author_id = $1 and account_id in (${VISIBLE_ACCOUNTS})))`,
+      `with on_account as (
+         delete from ekakeibo.notes where id = $2
+           and (owner_id = $1 or (author_id = $1 and account_id in (${VISIBLE_ACCOUNTS})))
+         returning 1
+       ), loose as (
+         delete from ekakeibo.loose_entries where id = $2 and owner_id = $1 returning 1
+       )
+       select from on_account union all select from loose`,
       (me) => [me, note],
     )
   })

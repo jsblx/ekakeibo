@@ -45,6 +45,16 @@ export interface Transaction {
   isMine: boolean
   /** Only on the parts of a split transaction, which all have the same. */
   splitId?: string
+  /** About the whole payment, so the same on all parts of a split. Only there with one, as all below. */
+  note?: string
+  /**
+   * Who wrote it, if it was somebody else. Where the account is not one's own, a note with this cannot
+   * be changed.
+   */
+  noteBy?: string
+  /** About this part of a split alone. */
+  partNote?: string
+  partNoteBy?: string
   /**
    * Only on a side of a transfer between accounts, which counts neither as spending nor as income.
    * `other` is null if the account of the other side is not shared with the person.
@@ -159,6 +169,22 @@ export interface Note {
   canDelete: boolean
 }
 
+/** The longest note on a payment or an entry, and on one part of a split. */
+export const MOST_NOTE = 5000
+export const MOST_PART_NOTE = 80
+
+/** Money that is not in an account: lent, owed or paid ahead. Only its owner sees it, and nothing counts it. */
+export interface LooseEntry {
+  id: string
+  date: string
+  description: string
+  categoryId: string | null
+  item: string | null
+  /** Below zero is money that went out. */
+  money: Money
+  note: string | null
+}
+
 export interface NewNote {
   date: string
   description: string
@@ -196,6 +222,11 @@ export interface TransactionPage extends Page<Transaction> {
   /** Sum of all that match, on all pages, for each currency. */
   totals: Money[]
   flows: Flow[]
+}
+
+export interface LooseEntryPage extends Page<LooseEntry> {
+  /** Sum of all that match, on all pages, for each currency. */
+  totals: Money[]
 }
 
 export interface LineFilter {
