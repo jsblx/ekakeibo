@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import list from '../../app/components/DataList.module.css'
+import money from '../../app/components/Money.module.css'
 import type { Project } from '../../app/data/project-types.ts'
+import own from '../../app/routes/projects.module.css'
 import Projects from '../../app/routes/projects.tsx'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll.
@@ -111,6 +115,62 @@ test('projects in different currencies each keep their code, with one link and o
   ])
   expect(screen.getByRole('link', { name: 'First sample' }).getAttribute('href')).toBe('/projects/a')
   expect(screen.getByRole('link', { name: 'Second sample' }).getAttribute('href')).toBe('/projects/b')
+})
+
+/** The codes within an element that are smaller and greyer than their numbers. */
+const quiet = (element: Element) => [...element.querySelectorAll(`.${money.code}`)].map(words)
+
+const sheet = (file: string) =>
+  readFileSync(path.resolve(import.meta.dirname, '../../app', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+
+test('the currency code is smaller and greyer than its number, in a row and in the table', async () => {
+  show([project({})])
+  await screen.findByRole('table', { name: 'Projects' })
+  const cells = screen.getAllByRole('cell')
+  expect(cells.slice(1, 4).map(quiet)).toEqual([[], ['CAD'], ['CAD', 'PHP']])
+  const amount = cells.at(-1)!
+  expect(quiet(amount)).toEqual(['CAD'])
+  expect(words(amount)).toBe('CAD 60.00 left')
+  const rule = /\.code \{([^}]*)\}/.exec(sheet('components/Money.module.css'))?.[1]
+  expect(rule).toContain('color: var(--color-text-muted)')
+  expect(rule).toContain('font-size: min(var(--text-small), 0.85em)')
+})
+
+test('the budget line shows no code, which screen readers still get', async () => {
+  show([project({})])
+  await screen.findByRole('table', { name: 'Projects' })
+  const line = screen.getAllByRole('row')[1]!.querySelector(`.${list.detail}`)!
+  expect(words(line.querySelector(`.${money.unseen}`))).toBe('CAD')
+  const seen = line.cloneNode(true) as Element
+  seen.querySelector(`.${money.unseen}`)!.remove()
+  expect(words(seen)).toBe('of 100.00')
+})
+
+test.each([
+  [3, '100.00', '3 entries · cost PHP 1,600.00'],
+  [1, null, '1 entry · cost PHP 1,600.00'],
+])('a medium-wide window adds the entries (%s) and the second currency to a row', async (entries, budget, text) => {
+  show([project({ entries, budget })])
+  await screen.findByRole('table', { name: 'Projects' })
+  const more = screen.getAllByRole('row')[1]!.querySelector(`.${own.more}`)!
+  expect(words(more)).toBe(text)
+  expect(quiet(more)).toEqual(['PHP'])
+  // In a stacked row, not in a column of the table. A phone leaves out the cell, not only what is in it.
+  expect(more.parentElement!.className).toContain(list.detail)
+  expect(more.parentElement!.className).toContain(list.stackedOnly)
+  expect(sheet('routes/projects.module.css')).toMatch(/@media \(max-width: 768px\) \{\s*div:has\(> \.more\) \{\s*display: none;/)
+})
+
+test('a stacked row has its arrow at the right edge, and the table none of this', async () => {
+  show([project({})])
+  await screen.findByRole('table', { name: 'Projects' })
+  const row = screen.getAllByRole('row')[1]!
+  expect(row.className).toContain(own.row)
+  expect(row.querySelector('svg')!.parentElement!.className).toContain(own.arrow)
+  // jsdom has no layout, so the rule itself is read.
+  const stacked = /@container \(max-width: 829\.98px\) \{([\s\S]*?)\n\}/.exec(sheet('routes/projects.module.css'))?.[1]
+  expect(stacked).toMatch(/\.arrow \{[^}]*position: absolute;[^}]*right: var\(--space-4\);/)
+  expect(stacked).toMatch(/div\.row \{\s*padding-right:/)
 })
 
 test('the table keeps all its columns and the sentence on the conversion, which a phone leaves out', async () => {
