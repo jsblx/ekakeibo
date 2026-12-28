@@ -22,16 +22,17 @@
 /* Look: every colour and font comes from one of three sets, light and dark in one place. */
 [data-dir=a]{--bg:light-dark(#f9fbf5,#12170d);--ink:light-dark(#1e2916,#e8efdd);--mut:light-dark(#566150,#a1ae90);--rule:light-dark(#dbe4cf,#29331f);
 --fill:light-dark(#d3e4c2,#2c4220);--field:light-dark(#3b4a22,#26331a);--onf:light-dark(#f6faec,#edf4e0);--onm:light-dark(#cad6b3,#b0bf9b);--acc:light-dark(#4f6324,#b5cc8c);--onacc:light-dark(#fff,#16200c);
---over:light-dark(#9c3128,#f2a091);--overf:light-dark(#f7dad3,#4b221c);--gold:light-dark(#735200,#e6c56b);--h1:light-dark(#cfe3a8,#b5cc8c);--h2:light-dark(#8fa266,#6d7f4c);
+--over:light-dark(#9c3128,#f2a091);--overf:light-dark(#f7dad3,#4b221c);--gold:light-dark(#735200,#e6c56b);--low:light-dark(#a35a00,#f3bf4a);--h1:light-dark(#cfe3a8,#b5cc8c);--h2:light-dark(#8fa266,#6d7f4c);
 --body:ArchivoSub,system-ui,sans-serif;--fig:ArchivoSub,system-ui,sans-serif;--figs:80%;--figw:700;--head:ArchivoSub,system-ui,sans-serif}
 [data-dir=b]{--bg:light-dark(#fff,#101512);--ink:light-dark(#17301f,#e2efe5);--mut:light-dark(#50665a,#9cb0a2);--rule:light-dark(#a9cdaf,#2f4e38);
 --fill:light-dark(#dcefdb,#1f3f2a);--field:light-dark(#eaf5e8,#17231b);--onf:light-dark(#17301f,#e2efe5);--onm:light-dark(#4a6151,#9cb0a2);--acc:light-dark(#1f6b3a,#8fd3a0);--onacc:light-dark(#fff,#0d2114);
---over:light-dark(#a8322a,#f5a196);--overf:light-dark(#fbe0dc,#48211d);--gold:light-dark(#735200,#e6c56b);--h1:light-dark(#2f8a4e,#8fd3a0);--h2:light-dark(#a3c9a9,#48705a);
+--over:light-dark(#a8322a,#f5a196);--overf:light-dark(#fbe0dc,#48211d);--gold:light-dark(#735200,#e6c56b);--low:light-dark(#a35a00,#f3bf4a);--h1:light-dark(#2f8a4e,#8fd3a0);--h2:light-dark(#a3c9a9,#48705a);
 --body:MPlusSub,system-ui,sans-serif;--fig:MPlusSub,system-ui,sans-serif;--figs:100%;--figw:700;--head:MPlusSub,system-ui,sans-serif}
 [data-dir=c]{--bg:light-dark(#f7f4f0,#1b1916);--ink:light-dark(#2d2d2d,#ede8e1);--mut:light-dark(#675d55,#b0a59a);--rule:light-dark(#ddd2c4,#38332c);
 --fill:light-dark(#dbe4ce,#364029);--field:light-dark(#f7f4f0,#1b1916);--onf:light-dark(#2d2d2d,#ede8e1);--onm:light-dark(#675d55,#b0a59a);--acc:light-dark(#5a6833,#b9c78e);--onacc:light-dark(#fff,#1f2411);
---over:light-dark(#964545,#eba6a0);--overf:light-dark(#f2dcd8,#472826);--gold:light-dark(#735200,#e6c56b);--h1:light-dark(#6b7a3e,#b9c78e);--h2:light-dark(#c3b7a2,#665c4d);
+--over:light-dark(#964545,#eba6a0);--overf:light-dark(#f2dcd8,#472826);--gold:light-dark(#735200,#e6c56b);--low:light-dark(#a35a00,#f3bf4a);--h1:light-dark(#6b7a3e,#b9c78e);--h2:light-dark(#c3b7a2,#665c4d);
 --body:InstrumentSub,system-ui,sans-serif;--fig:LiterataSub,Georgia,serif;--figs:100%;--figw:600;--head:LiterataSub,Georgia,serif}
+[data-dir]{--band:color-mix(in srgb,var(--ink) 11%,var(--bg))}
 :root{color-scheme:light dark}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -88,6 +89,8 @@ details p,details li{max-width:66ch;margin-bottom:8px;font-size:15px}
 .pur li p{color:var(--mut);grid-column:1}
 .pur li button{grid-column:2;grid-row:1/3;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}
 .pur textarea,.out{grid-column:1/-1;width:100%;min-height:60px;margin-top:8px;padding:10px;font-size:16px;background:transparent;border:1.5px solid var(--acc);border-radius:6px}
+.news{margin-top:14px;display:grid;gap:10px;max-width:62ch}
+.news li{padding-left:14px;border-left:3px solid var(--h1)}
 .rules{margin-top:24px;display:grid;gap:18px}
 .rules li p{color:var(--mut);max-width:58ch}
 /* Sections that hold a phone */
@@ -95,6 +98,12 @@ details p,details li{max-width:66ch;margin-bottom:8px;font-size:15px}
 .note{padding:0 16px;margin-top:16px}
 .pg .note p{margin-bottom:8px;max-width:56ch}
 .pg .note b{font-weight:700}
+.sub-n{margin-top:18px;padding-top:14px;border-top:1px solid var(--rule)}
+.sub-n h4{font-size:17px;margin-bottom:6px}
+.sub-n .btn{margin:4px 6px 4px 0}
+.states{margin:14px 0;display:grid;gap:4px;max-width:56ch}
+.states li{display:flex;align-items:baseline;gap:14px}
+.states b{flex:none;width:104px;text-align:right;font:var(--figw) 19px/1.3 var(--fig)!important;font-stretch:var(--figs)!important;white-space:nowrap}
 .pgh{padding:0 16px 14px}
 .pgh p{color:var(--mut);max-width:52ch}
 .pick{display:grid;gap:8px;margin-top:12px;border:0}
@@ -147,6 +156,21 @@ footer{padding:40px 0 90px}
 .bar input::-webkit-search-cancel-button{display:none}
 .q .gh span{display:none}
 .bar input::placeholder{color:var(--onm)}
+.bar .t h4{flex:none}
+.bar .t .sel{min-width:0}
+.sel span{overflow:hidden;text-overflow:ellipsis}
+/* A long name goes below the title instead of being cut off. The whole height is the target. */
+.bar .stack h4{position:absolute;top:8px;font:400 12px/1.3 var(--body);color:var(--onm)}
+.bar .stack .sel{width:max-content;max-width:100%;height:52px;margin-left:-8px;padding-top:18px;font:var(--figw) 18px/1.2 var(--head);font-stretch:var(--figs);color:var(--onf)}
+.mi .mv{margin-left:auto;font:var(--figw) 17px/1.2 var(--fig);font-stretch:var(--figs);white-space:nowrap}
+.mi .mv small{display:inline;font:500 13.5px var(--body)}
+/* Transactions, the other way to choose an account: every balance in view */
+.strip{display:flex;overflow-x:auto;touch-action:pan-x pan-y;scrollbar-width:none;margin:0 -16px;padding:0 8px}
+.strip::-webkit-scrollbar{display:none}
+.strip button{flex:none;min-height:52px;padding:4px 10px 8px;font-size:13.5px;line-height:1.3;color:var(--onm);touch-action:inherit;outline-offset:-3px}
+.strip b{display:block;font:var(--figw) 17px/1.25 var(--fig);font-stretch:var(--figs)}
+.strip [aria-pressed=true]{color:var(--onf);box-shadow:inset 0 -2px var(--onf)}
+.strip+.big{margin-top:14px}
 .on-f{background:var(--field);color:var(--onf)}
 .hero{background:var(--field);color:var(--onf);padding:4px 16px 18px;touch-action:pan-y}
 .big{font:var(--figw) 50px/1 var(--fig);font-stretch:var(--figs);letter-spacing:-.015em;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
@@ -160,16 +184,39 @@ footer{padding:40px 0 90px}
 .flow{margin:12px -16px 0;display:grid;gap:9px}
 .flow div{position:relative;display:flex;justify-content:space-between;padding:0 16px 9px;font-weight:600}
 .flow i{position:absolute;left:0;bottom:0;height:5px;border-radius:0 3px 3px 0}
+/* Cash Flow: the figure and the graph are one area. A tap on it changes the graph, a swipe changes the month. */
+.hero.tap{cursor:pointer;padding-bottom:0;-webkit-user-select:none;user-select:none}
+.view{display:flow-root;height:98px}
+.mom{position:relative;display:flex;height:48px;margin-top:10px}
+.mom>span{flex:1;position:relative}
+.mom i{position:absolute;left:50%;width:14px;margin-left:-7px;background:color-mix(in srgb,var(--onm) 68%,var(--field));border-radius:3px 3px 0 0}
+.mom i.neg{border-radius:0 0 3px 3px}
+.mom .on i{background:var(--h1)}
+.mom::after{content:'';position:absolute;left:0;right:0;top:var(--zero);border-top:1px solid var(--onm)}
+.moml{display:flex;font-size:12px;line-height:20px;color:var(--onm)}
+.moml span{flex:1;text-align:center}
+.moml .on{color:var(--onf);font-weight:700}
+.gv{display:flex;align-items:center;margin:0 -8px}
+.gv button{min-height:44px;padding:0 8px;font-size:14px;font-weight:600;color:var(--onm)}
+.gv [aria-pressed=true]{color:var(--onf);text-decoration:underline 2px;text-underline-offset:6px}
+.gv span{margin-left:auto;padding-right:8px;font-size:13px;color:var(--onm)}
 .also{display:flex;gap:4px 22px;flex-wrap:wrap;margin-top:12px;font:var(--figw) 23px/1.2 var(--fig);font-stretch:var(--figs)}
 .also small{font:600 13px var(--body);color:var(--onm);margin-right:5px}
 .chart{display:block;width:calc(100% + 32px);margin:10px -16px 0;height:78px;touch-action:pan-y;cursor:crosshair}
-.today{position:relative;height:20px;background:var(--field);color:var(--onf);font-size:12.5px;font-weight:600}
-.today span{position:absolute;bottom:1px;transform:translateX(-50%);white-space:nowrap}
 .act-f{display:flex;align-items:center;gap:8px;padding:2px 4px 2px 16px;border-bottom:1px solid var(--rule);font-size:14.5px;color:var(--mut)}
 .act-f span{flex:1}
 .lnk{color:var(--acc);font-weight:600;min-height:44px;padding:0 12px}
-.gh{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:13px 16px 4px;font-size:14px;color:var(--mut)}
-.gh b{color:var(--ink);font-weight:700}
+/* A group heading is a tinted band with space above it. A row never has a tint of its own. */
+.gh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 16px;background:var(--band);font-size:14px;color:var(--mut)}
+.gh b{color:var(--ink);font-weight:700;font-size:15px}
+.list section+section:has(>.gh){margin-top:14px}
+.list section:has(+section>.gh)>:last-child,.list section:has(+section>.gh)>.line:last-child>*{border-bottom-color:transparent}
+/* Home: few rows, so more space and larger headings. Lines stay inside a group and are inset. */
+[data-page=home] .list section+section{margin-top:34px}
+[data-page=home] .gh{padding:9px 16px}
+[data-page=home] .gh b{font:var(--figw) 19px/1.25 var(--head);font-stretch:var(--figs)}
+[data-page=home] .line .r{border-color:transparent;min-height:50px}
+[data-page=home] .line+.line::before{content:'';position:absolute;top:0;left:16px;right:16px;border-top:1px solid var(--rule)}
 .r{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;padding:7px 16px;border-bottom:1px solid var(--rule);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;scroll-margin-top:60px}
 .r:focus-visible{outline-offset:-3px}
 .r .n,.r .v{position:relative;z-index:1}
@@ -184,20 +231,49 @@ footer{padding:40px 0 90px}
 [data-cur=row] .cc,.cc.k{display:inline}
 .r.done .n,.r.done .v{color:var(--mut);font-weight:500}
 .r.over .v,.r.over .v small{color:var(--over)}
+.r.low .v,.r.low .v small{color:var(--low)}
 .in-m{color:var(--acc)}
 .fl{position:absolute;inset:0 auto 0 0;background:var(--fill)}
 .r.over .fl{inset:0 0 0 auto;background:var(--overf)}
-.pc{position:absolute;top:0;bottom:-1px;width:0;border-left:1.5px solid color-mix(in srgb,var(--ink) 38%,transparent)}
-[data-row=bar] .phone .fl{inset:auto auto 0 0;height:4px;background:var(--acc)}
-[data-row=bar] .phone .r.over .fl{inset:auto 0 0 auto;background:var(--over)}
-[data-row=bar] .phone .r .pc{top:auto;height:10px;border-color:var(--ink)}
-[data-row=bar] .phone .gh .pc,[data-row=num] .phone .fl,[data-row=num] .phone .pc,[data-row=num] .phone .today{display:none}
+/* Only for comparing: the shaded row. There the amount keeps the normal colour while money is left. */
+[data-row=color] .phone .fl{display:none}
+[data-row=fill] .phone .r.low .v{color:inherit}
+[data-row=fill] .phone .r.low .v small{color:var(--mut)}
 .sh{position:absolute;left:0;bottom:0;height:3px;background:var(--h1);border-radius:0 2px 2px 0}
-.star{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-left:5px;fill:var(--gold);stroke:none}
+.star{width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-left:5px;fill:var(--mut);stroke:none}
 .go{width:18px;height:18px;color:var(--mut);align-self:center}
 .fold[aria-expanded=true] .go{transform:rotate(90deg)}
+.fold .n{font-weight:700}
+.fold[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 5%,var(--bg))}
 .sub .r{padding-left:32px;min-height:48px}
 .sub .r .n{font-size:16px}.sub .r .v{font-size:18px}
+/* A split payment: the bank line, then its parts on a rail that starts at the bank line. One border under all of it. */
+.tie{border-bottom:1px solid var(--rule)}
+.tie .r,.tie .det,.tie .ed{border-color:transparent}
+.part .r{padding-left:42px;min-height:44px;padding-block:4px}
+.part .r .n{font-size:16px}.part .r .v{font-size:17px;font-weight:600}
+.parts .det{position:relative;padding-left:42px}
+.part::before,.parts .det:has(~.part)::before,.pt::before{content:'';position:absolute;left:22px;top:-8px;bottom:0;border-left:2px solid var(--rail)}
+.part:not(:has(~.part))::before,.pt:last-child::before{bottom:50%}
+.part::after,.pt::after{content:'';position:absolute;left:22px;top:50%;width:12px;border-top:2px solid var(--rail)}
+.tie,.sheet{--rail:color-mix(in srgb,var(--acc) 78%,var(--bg))}
+/* The split editor */
+.real{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 16px;border-top:1px solid var(--rule);color:var(--mut);font-size:15px}
+.real b{color:var(--ink);font:var(--figw) 26px/1.2 var(--fig);font-stretch:var(--figs);white-space:nowrap}
+.real b small,.left b small{font:500 13.5px var(--body)}
+.pt{position:relative;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 42px}
+.pt select,.pt input{height:48px;min-width:0;border:1.5px solid var(--rule);border-radius:6px;background:var(--bg);font-size:17px;padding:0 8px}
+.pt select{flex:1}
+.pt select option{color:#222;background:#fff}
+.pt input{width:116px;flex:none;text-align:right;font:var(--figw) 19px var(--fig);font-stretch:var(--figs)}
+.pt .ib{color:var(--mut)}
+.pt.two-p{padding-right:16px}
+.foot{position:sticky;bottom:calc(-1*max(10px,env(safe-area-inset-bottom)));background:var(--bg);border-top:1px solid var(--rule);padding-bottom:10px;margin-bottom:-10px;z-index:1}
+.left{display:flex;align-items:center;min-height:48px;padding-left:16px}
+.left p{flex:1}
+.left b{font:var(--figw) 20px/1.2 var(--fig);font-stretch:var(--figs)}
+.left .low{color:var(--low)}.left .over{color:var(--over)}
+.btn:disabled{background:transparent;border-color:var(--rule);color:var(--mut);cursor:not-allowed}
 .ed{display:none}
 .editing .ed{display:flex}
 .line{position:relative;display:flex;align-items:stretch}
@@ -208,9 +284,6 @@ footer{padding:40px 0 90px}
 .det dl{display:grid;gap:5px;font-size:15px}
 .det dl div{display:flex;justify-content:space-between;gap:16px}
 .det dt{color:var(--mut)}.det dd{text-align:right;font-weight:600}
-.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.acts button{min-height:44px;padding:0 14px;border-radius:6px;border:1.5px solid color-mix(in srgb,var(--acc) 45%,transparent);color:var(--acc);font-weight:600;font-size:15px}
-.acts .pri{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .txt{padding:14px 16px;color:var(--mut);font-size:15.5px;line-height:1.45;max-width:46ch}
 .txt b{color:var(--ink)}
 .none{padding:28px 16px;color:var(--mut)}
@@ -228,7 +301,6 @@ footer{padding:40px 0 90px}
 .mi .ic{color:var(--acc)}.mi.bad,.mi.bad .ic{color:var(--over)}
 .mi small{display:block;color:var(--mut);font-size:13.5px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
-.det .chips{padding:0;margin-top:10px}
 .chips button{min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--rule);font-size:15px}
 .chips [aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
 .lab{padding:4px 16px 6px;font-size:14px;color:var(--mut)}
@@ -263,17 +335,30 @@ footer{padding:40px 0 90px}
 <body>
 <header class="top"><div class="in">
 <h1>eKakeibo on the phone</h1>
-<p>Each page gets one job. Its answer comes first and uses the full width. Everything else is one tap away.</p>
+<p>Each page gets one job. Its answer comes first and uses the full width. Details are one tap away, actions one hold.</p>
 <div class="cmp">
-<figure><div role="img" aria-label="Budgets: the first row starts at 90 percent of the screen today, at 25 percent in the proposal"><i style="--x:90%"></i><i style="--x:25%"></i></div><figcaption><b>Budgets</b>0 rows, then 8</figcaption></figure>
-<figure><div role="img" aria-label="Cash Flow: the first row starts at 82 percent of the screen today, at 29 percent in the proposal"><i style="--x:82%"></i><i style="--x:29%"></i></div><figcaption><b>Cash Flow</b>1 row, then 8</figcaption></figure>
-<figure><div role="img" aria-label="Transactions: the first row starts at 76 percent of the screen today, at 16 percent in the proposal"><i style="--x:76%"></i><i style="--x:16%"></i></div><figcaption><b>Transactions</b>1 row, then 9</figcaption></figure>
+<figure><div role="img" aria-label="Budgets: the first row starts at 90 percent of the screen today, at 22 percent in the proposal"><i style="--x:90%"></i><i style="--x:22%"></i></div><figcaption><b>Budgets</b>0 rows, then 8</figcaption></figure>
+<figure><div role="img" aria-label="Cash Flow: the first row starts at 82 percent of the screen today, at 33 percent in the proposal"><i style="--x:82%"></i><i style="--x:33%"></i></div><figcaption><b>Cash Flow</b>1 row, then 8</figcaption></figure>
+<figure><div role="img" aria-label="Transactions: the first row starts at 76 percent of the screen today, at 18 percent in the proposal"><i style="--x:76%"></i><i style="--x:18%"></i></div><figcaption><b>Transactions</b>1 row, then 9</figcaption></figure>
 </div>
 <div class="key"><span style="--c:var(--h2)">Today: space used before the first row</span><span style="--c:var(--h1)">Proposed</span></div>
 <p style="font-size:14px">Whole rows you see without scrolling, measured at 390 × 844.</p>
 </div></header>
-<nav class="tools" aria-label="This document"><div class="in"><a href="#s4">Pages</a><a href="#s6" id="count">0 of 9 picked</a><span class="sp"></span><button id="mode">Light or dark</button></div></nav>
+<nav class="tools" aria-label="This document"><div class="in"><a href="#s4">Pages</a><a href="#s6" id="count">0 of 10 picked</a><span class="sp"></span><button id="mode">Light or dark</button></div></nav>
 <main>
+
+<section id="s0"><div class="w">
+<h2>What changed after your feedback</h2>
+<ul class="news">
+<li><b>Tap for information, hold for actions.</b> An opened row has no buttons any more.</li>
+<li><b>Group headings are tinted bands</b> with space above them, on every page with groups.</li>
+<li><b>The line on Budgets is gone.</b> It marked today: where spending would be at an even pace.</li>
+<li><b>The amount carries the colour</b>, not the row. You were right, the shade was a percentage: the share that is left. The exact figure now opens on tap.</li>
+<li><b>Home has clear groups:</b> the main figure, then larger headings with wide space between groups.</li>
+<li><b>Cash Flow has two graphs.</b> Tap the header to switch between in and out, and month by month.</li>
+<li><b>Transactions and Ledgers are one page.</b> It shows all accounts. Choose one, and you see the balance it should have now and after each line.</li>
+<li><b>A split payment stays one bank line</b>, with its categories tied below it. The split editor cannot be saved until the parts add up.</li>
+</ul></div></section>
 
 <section id="s1"><div class="w">
 <h2>1. What each page is for</h2>
@@ -286,12 +371,14 @@ footer{padding:40px 0 90px}
 <div class="note"><ul class="rules">
 <li><b>Rows touch both edges</b><p>No boxes. A thin line separates rows, and 16 px keep text off the edge. Today the boxes make that 33.</p></li>
 <li><b>The header shrinks and stays</b><p>Scrolled, 52 px remain, with the page and its main figure.</p></li>
-<li><b>No extra row for controls</b><p>The month is part of the title. Search takes over the header while you type. Filters rise from below, and a line says so while one is on.</p></li>
-<li><b>Tap opens the row in place</b><p>Details and actions appear under it. A row with an arrow leads to another page.</p></li>
+<li><b>No extra row for controls</b><p>The month, or the account, is part of the title. Search takes over the header while you type. Filters rise from below, and a line says so while one is on.</p></li>
+<li><b>Tap for information</b><p>The details open under the row, without buttons. A row with an arrow leads to another page.</p></li>
+<li><b>Hold for actions</b><p>A menu rises from below with everything you can do with that row.</p></li>
+<li><b>Headings are bands, rows are not</b><p>A group starts with space and a tinted band across the screen. Rows stay plain, with a thin line between them.</p></li>
 <li><b>One figure instead of cards</b><p>Each page starts with its answer in words: “left”, “kept”, “over”. The rest explains it in one line.</p></li>
 <li><b>Nothing by colour alone</b><p>Every state is also a word. Everything you tap is at least 44 px high.</p></li>
 </ul></div></div>
-<div class="w" style="margin-top:32px"><h3>Hold for a menu, or an Edit button?</h3><p class="lead">I recommend holding. Its visible alternative is the opened row: the same actions with their names, also for screen readers and keyboards. Pick one and try it above.</p><div id="actpick"></div></div>
+<div class="w" style="margin-top:32px"><h3>Hold for a menu, or an Edit button?</h3><p class="lead">You wrote that we have click and hold, so holding is already marked. Try either one above.</p><p class="lead"><b style="color:var(--ink)">Without holding:</b> a screen reader finds an “Actions” button after each row, which is not visible on the screen. On a keyboard, Shift + Enter on a row opens the same menu, and so does the menu key.</p><div id="actpick"></div></div>
 </section>
 
 <section id="s3"><div class="w"><h2>3. Fonts and colour</h2><p class="lead">The same screen three times. “Use” applies one to this whole page. These are the real fonts, no stand-ins.</p></div>
@@ -310,17 +397,17 @@ footer{padding:40px 0 90px}
 <ol class="steps">
 <li><b>Fonts and colours</b><p>The new look on the pages as they are.</p></li>
 <li><b>Header and full width</b><p>Boxes go, the header shrinks, search and filters move into it.</p></li>
-<li><b>Tap and hold</b><p>In the one list that all pages share, so it is built once.</p></li>
+<li><b>Tap, hold and headings</b><p>With the headings, in the one list that all pages share, so it is built once.</p></li>
 <li><b>Budgets</b><p>The first finished page.</p></li>
 <li class="stop"><b>You decide: go on or stop</b><p>Use Budgets for a few days. If it is still not right, we stop here and look at alternatives, with four steps spent and not ten.</p></li>
-<li><b>Cash Flow</b><p>The month in the title, one figure, categories.</p></li>
-<li><b>Transactions and Transfers</b><p>Days as headings, quick categories, one pair at a time.</p></li>
+<li><b>Cash Flow</b><p>The month in the title, one figure with two graphs, categories.</p></li>
+<li><b>Transactions and Transfers</b><p>Days as headings, accounts with their balance, split payments, one pair at a time. Ledgers goes once this works.</p></li>
 <li><b>Home</b><p>After the pages it draws from. The app then opens on it.</p></li>
-<li><b>Notes, Ledgers, Projects, Categories, Sharing, More, Export</b><p>Mostly the shared rules. Can be split up.</p></li>
+<li><b>Notes, Projects, Categories, Sharing, More, Export</b><p>Mostly the shared rules. Can be split up.</p></li>
 <li><b>Reports, and the pages for bigger screens</b><p>Months on the phone, the table on wide screens.</p></li>
 <li><b>Dark version</b><p>If you want it.</p></li>
 </ol>
-<p class="lead"><b style="color:var(--ink)">How we know it helped:</b> an automatic check at 390 × 844 counts the rows on the first screen. Goals: Budgets 8, Cash Flow 8, Transactions 9. Today: 0, 1 and 1.</p></div></section>
+<p class="lead"><b style="color:var(--ink)">How we know it helped:</b> an automatic check at 390 × 844 counts the rows on the first screen. Goals: Budgets 8, Cash Flow 8, Transactions 8. Today: 0, 1 and 1.</p></div></section>
 </main>
 
 <footer><div class="w">
@@ -328,11 +415,12 @@ footer{padding:40px 0 90px}
 <details><summary>How I measured today’s app</summary>
 <p>I built V2 with its made-up sample data and opened it at 390 × 844. The offline and sample notices were hidden, because you do not see them. The signed-in app has one more row at the top, with your name, so today’s real figures are a little worse.</p>
 <p>First row at 756 px on Budgets, 694 on Cash Flow, 639 on Transactions, 198 on Notes. Rows are 94, 61, 97 and up to 98 px high. The bar at the bottom starts at 783.</p>
-<p>The proposed figures come from these mockups in full screen at the same size, with the recommended picks. First row at 208 px on Budgets, 243 on Cash Flow, 137 on Transactions. Headings and the line about transfers do not count as rows. On Cash Flow, five of the eight rows are categories.</p></details>
+<p>The proposed figures come from these mockups in full screen at the same size, with the recommended picks. First row at 185 px on Budgets, 282 on Cash Flow, 154 on Transactions. With one account chosen, Transactions starts at 185 px and shows 8 rows. How many fit there depends on how many days they fall on. Headings and the line about transfers do not count as rows. On Cash Flow, five of the eight rows are categories.</p></details>
 <details><summary>What I took from V1</summary>
-<p>On a phone, its lists touch both edges and lose their side borders, and only the title and the search keep a margin. The month has no arrows there, you swipe it. The star of a row is invisible until you point at the row. That keeps it calm, but on a phone nothing tells you that it is there. Holding, and the opened row, solve that.</p></details>
+<p>On a phone, its lists touch both edges and lose their side borders, and only the title and the search keep a margin. The month has no arrows there, you swipe it. The star of a row is invisible until you point at the row. That keeps it calm, but on a phone nothing tells you that it is there. Holding is just as invisible, so the app says it once, when you first open a row.</p></details>
 <details><summary>Good to know before building</summary>
 <p>Home needs no new kind of data. Balances, budgets, cash flow, the forecast and the suggestions all exist. Read from the code, not tried.</p>
+<p>Balances of accounts and after each line, and the parts of a split, are all stored or worked out today. Keeping the parts of a split together, with one balance, needs a change on the server, but no new data.</p>
 <p>The likely categories for a payment without one are an addition. The app has such a guess for imports only.</p>
 <p>Moving a favourite up is in its menu. V2 has arrows for that today, behind “Reorder”.</p>
 <p>All names, dates and amounts here are made up.</p></details>
@@ -352,7 +440,11 @@ const ic=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">$
 const cents=n=>Math.round(n*100)
 const amt=(n,sign)=>{const c=cents(n),a=(Math.abs(c)/100).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});return(c<0?'−':sign&&c>0?'+':'')+a}
 const sum=a=>a.reduce((s,x)=>s+cents(x),0)/100
+/* The share of the month or year that is still to come. Only used for the words “On an even pace”. */
 const PACE={m:14/31*100,y:14/365*100}
+/* The state of an amount. Decided from exact cents, never from a rounded percentage. */
+const LOW=25,isLow=(left,of)=>left>0&&cents(left)*100<cents(of)*LOW
+const pct=(a,b)=>{const t=Math.floor(cents(a)*1000/cents(b));return a>0&&!t?'under 0.1%':(t/10).toFixed(1)+'%'}
 
 /* item, group, budget for the month or the year so far, used in that time, spent in December, period */
 const B={CAD:[['Groceries','Food',600,451.8,451.8,'m'],['Dining out','Food',250,96.4,96.4,'m'],['Coffee','Food',70,78.65,78.65,'m'],['Rent','Housing',1650,1650,1650,'m'],['Utilities','Housing',160,84.15,84.15,'m'],['Internet','Housing',75,75,75,'m'],['Transit','Transport',90,41.25,41.25,'m'],['Fuel','Transport',180,112.6,112.6,'m'],['Fitness','Health',45,45,45,'m'],['Pharmacy','Health',600,512.3,23.4,'y'],['Streaming','Leisure',30,17.98,17.98,'m'],['Hobbies','Leisure',1800,1694.2,64.9,'y'],['Gifts','Leisure',700,655,88,'y']],
@@ -363,64 +455,88 @@ const HAVE={CAD:24310.55,PHP:581204.1,USD:5557.23}
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const NET=[812.4,640.15,-218.3,955.6,1210.75,-604.9,388.2,1022.35,870.1,-95.45,1340.6,null]
 const K=[.93,.97,1.18,.95,.9,1.27,1.05,.92,.96,1.16,.87,1]
+const ACC=[['Everyday Chequing','CAD',8710.55],['Rainy Day Savings','CAD',15600],['Peso Savings','PHP',498304.1],['Pocket Wallet','PHP',82900],['Travel Card','USD',5557.23]]
+const [EC,RD,PS,PW,TC]=ACC.map(a=>a[0]),CUR=['CAD','PHP','USD'],accOf=t=>t[4]||EC,curOf=t=>ACC.find(a=>a[0]===accOf(t))[1]
+/* One entry is one line on a bank statement: name, category, amount, pair it may belong to, account, parts if it is split. Newest first. */
 const TX=[['Thu 17 Dec',[['Corner grocery','Groceries',-64.2],['Bus fare','Transit',-3.25],['Coffee stand','Coffee',-5.4]]],
-['Wed 16 Dec',[['Harbour Kiosk 12','',-18.75],['Noodle bar','Dining out',-31.8]]],
-['Tue 15 Dec',[['Pay deposit','Salary',2193.1],['To Rainy Day Savings','Transfer',-500,'t'],['Film service','Streaming',-17.98]]],
-['Mon 14 Dec',[['Farm market','Groceries',-88.45],['Fuel stop','Fuel',-58.1],['Pharmacy','Pharmacy',-23.4]]],
-['Sat 12 Dec',[['Bulk store','Groceries',-142.35],['Bulk store','Gifts',-38,'s'],['Pizza night','Dining out',-42.6]]],
-['Fri 11 Dec',[['Tutoring','Side work',240],['Monthly interest','Interest',18.75,'r'],['Pop-up stall','',-26]]],
-['Wed 9 Dec',[['Power bill','Utilities',-84.15],['Art supplies','Hobbies',-64.9],['Bakery coffee','Coffee',-8.75]]],
-['Mon 7 Dec',[['Corner grocery','Groceries',-71.3],['Train fare','Transit',-11],['Flowers','Gifts',-50]]],
-['Fri 4 Dec',[['Corner grocery','Groceries',-85.5],['Fuel stop','Fuel',-54.5],['Coffee beans','Coffee',-38]]],
+['Wed 16 Dec',[['Harbour Kiosk 12','',-18.75],['Noodle bar','Dining out',-31.8],['Jeepney and taxi','Transit',-415,'',PW]]],
+['Tue 15 Dec',[['Pay deposit','Salary',2193.1],['To Rainy Day Savings','',-500,'a'],['From Everyday Chequing','',500,'a',RD],['Film service','Streaming',-17.98]]],
+['Mon 14 Dec',[['Farm market','Groceries',-88.45],['Fuel stop','Fuel',-58.1],['Pharmacy','Pharmacy',-23.4],['Noodle house','Dining out',-1875.5,'',PW]]],
+['Sat 12 Dec',[['Bulk store','',-180.35,'','',[['Groceries',-142.35],['Gifts',-38]]],['Pizza night','Dining out',-42.6],['Sent to family','Family support',-5200,'',PS],['Wet market','Groceries',-2840,'',PW]]],
+['Fri 11 Dec',[['Tutoring','Side work',240],['Monthly interest','Interest',18.75,'',RD],['Pop-up stall','',-26],['From Peso Savings','',8000,'b',PW],['City hostel','Lodging',-140,'',TC],['Airport lunch','Meals away',-38.2,'',TC]]],
+['Thu 10 Dec',[['To Pocket Wallet','',-8000,'b',PS]]],
+['Wed 9 Dec',[['Power bill','Utilities',-84.15],['Art supplies','Hobbies',-64.9],['Bakery coffee','Coffee',-8.75],['Power company','Utilities',-3310.75,'',PS]]],
+['Mon 7 Dec',[['Corner grocery','Groceries',-71.3],['Train fare','Transit',-11],['Flowers','Gifts',-50],['Photo app','Software',-21.4,'',TC]]],
+['Fri 4 Dec',[['Corner grocery','Groceries',-85.5],['Fuel stop','Fuel',-54.5],['Coffee beans','Coffee',-38],['Wet market','Groceries',-3400,'',PW],['Design client','Freelance',310,'',TC]]],
 ['Wed 2 Dec',[['Noodle bar','Dining out',-22],['Transit card','Transit',-27],['Coffee stand','Coffee',-26.5]]],
-['Tue 1 Dec',[['Pay deposit','Salary',2193.1],['Apartment rent','Rent',-1650],['Internet bill','Internet',-75],['Fitness club','Fitness',-45]]]]
-/* What Transactions can be filtered by: every category and account that occurs in TX. */
-const CATS=['No category',...new Set(TX.flatMap(([,l])=>l.map(t=>t[1])).filter(c=>c&&c!=='Transfer'))],ACCS=['Everyday Chequing','Rainy Day Savings']
-const PAGE={home:'Home',budgets:'Budgets',cash:'Cash Flow',tx:'Transactions',notes:'Notes',more:'More',reports:'Reports',ledgers:'Ledgers',projects:'Projects',project:'Lake cabin',categories:'Categories',rules:'Category rules',transfers:'Transfers',import:'Import',export:'Export',sharing:'Accounts and sharing'}
+['Tue 1 Dec',[['Pay deposit','Salary',2193.1],['Apartment rent','Rent',-1650],['Internet bill','Internet',-75],['Fitness club','Fitness',-45],['Flat rental','Rental income',18000,'',PS]]]]
+/* The categories of a payment, always as parts that add up to it. A payment that is not split has one. */
+const partsOf=(p,t)=>p.split.get(t)||t[5]||[[t[1],t[2]]]
+const isMove=(p,t)=>!!t[3]&&!p.no.has(t[3]),openPairs=p=>['a','b'].filter(x=>!p.gone.has(x)).length
+const noCat=p=>TX.flatMap(x=>x[1]).filter(t=>!isMove(p,t)&&partsOf(p,t).some(x=>!x[0])).length
+/* The balance of its account after each bank line. A split payment is one line here, so it counts once. */
+const BAL=new Map(),before=Object.fromEntries(ACC.map(a=>[a[0],a[2]]))
+TX.forEach(([,l])=>l.forEach(t=>{const a=accOf(t);BAL.set(t,before[a]);before[a]=sum([before[a],-t[2]])}))
+const PAGE={home:'Home',budgets:'Budgets',cash:'Cash Flow',tx:'Transactions',notes:'Notes',more:'More',reports:'Reports',projects:'Projects',project:'Lake cabin',categories:'Categories',rules:'Category rules',transfers:'Transfers',import:'Import',export:'Export',sharing:'Accounts and sharing'}
 
 /* What a page is made of: a row is {n name, s small line, v value, u unit, ...}. */
-const A={star:['Star','star'],edit:['Edit','edit'],del:['Delete','del'],see:['See transactions','list'],cat:['Set category','tag'],split:['Split into parts','split'],pair:['Pair as transfer','pair'],up:['Move up','up'],share:['Share','share'],ren:['Rename','edit']}
+const A={star:['Star','star'],edit:['Edit','edit'],del:['Delete','del'],see:['See transactions','list'],cat:['Set category','tag'],split:['Split into parts','split'],join:['Join into one again','pair'],pair:['Pair as transfer','pair'],up:['Move up','up'],share:['Share','share'],ren:['Rename','edit']}
 const flow=(a,b)=>{const m=Math.max(a,b,1);return`<div class="flow"><div><span>In</span><span>${amt(a)}</span><i style="width:${a/m*100}%;background:var(--h1)"></i></div><div><span>Out</span><span>${amt(b)}</span><i style="width:${b/m*100}%;background:var(--h2)"></i></div></div>`}
 const curs=(p,l=['CAD','PHP','USD'])=>`<div class="curs" role="group" aria-label="Currency">${l.map(c=>`<button data-c="${c}" aria-pressed="${c===p.cur}">${c}</button>`).join('')}</div>`
 const big=(v,u,p,fix)=>`<div class="big">${fix?`<small>${p.cur}</small>`:`<button class="sel" data-do="cur" aria-label="Currency: ${p.cur}. Change">${p.cur}${ic('down')}</button>`}${v}<small>${u}</small></div>`
-const budgetRow=(p,[n,g,b,u,,per])=>{const left=sum([b,-u]),over=left<0,star=p.stars.has(n),y=per==='y'
+const budgetRow=(p,[n,g,b,u,,per])=>{const left=sum([b,-u]),over=left<0,low=isLow(left,b),star=p.stars.has(n),y=per==='y'
  const pace=sum([b*(1-PACE[per]/100)])
- return{n,g,g2:y?'Yearly':'Monthly',star,v:amt(Math.abs(left)),u:over?'over':'left',cls:over?'over':left===0?'done':'',fill:over?Math.min(-left/b*100,100):left/b*100,pace:PACE[per],
- facts:[['Spent',`${amt(u)} of ${amt(b)}`],['Counts for',y?'the year, to December':'December'],left>0?['A day until the 31st',amt(Math.floor(cents(left)/14)/100)]:null,left===0?null:['On an even pace',`${amt(pace)} by today`]],
+ return{n,g,g2:y?'Yearly':'Monthly',star,v:amt(Math.abs(left)),u:over?'over':'left',s:low?'Running low':'',cls:over?'over':low?'low':left===0?'done':'',fill:over?Math.min(-left/b*100,100):left/b*100,per,
+ facts:[['Spent',`${amt(u)} of ${amt(b)}`],over?['Over by',pct(-left,b)]:['Left',pct(left,b)+(low?` (low is under ${LOW}%)`:'')],['Counts for',y?'the year, to December':'December'],left>0?['A day until the 31st',amt(Math.floor(cents(left)/14)/100)]:null,left===0?null:['On an even pace',`${amt(pace)} by today`]],
  acts:['star',...(star&&[...p.stars].indexOf(n)>0?['up']:[]),'see','edit','del'],sort:left/b}}
 const group=(rows,by='g')=>[...new Set(rows.map(r=>r[by]))].map(h=>({h,rows:rows.filter(r=>r[by]===h)}))
-const txRow=([n,c,v,k],d)=>({n,s:k==='t'?'Transfer, Everyday Chequing':(c||'No category')+(k==='s'?', part of a split':''),g:c||'No category',g2:k==='r'?'Rainy Day Savings':'Everyday Chequing',warn:!c,v:amt(v,1),in:v>0,k:v,cc:'CAD',
- facts:[['Date',d+' 2026'],['Account',k==='t'?'Everyday Chequing to Rainy Day Savings':k==='r'?'Rainy Day Savings':'Everyday Chequing']],chips:c?null:['Dining out','Groceries','Gifts','All categories'],acts:k==='t'?['edit','del']:['cat','edit','split','pair','del']})
+const txRow=(p,t,d)=>{const[n,,v,pair]=t,ac=accOf(t),cc=curOf(t),l=partsOf(p,t),cut=l.length>1,move=isMove(p,t),c=l[0][0],one=!!p.acct
+ const r={tx:t,n,cc,once:one,g2:cc,k:v,in:v>0,v:amt(v,1),...(one?{st:1,v2:'Balance '+amt(BAL.get(t))}:{})},when=[['Date',d+' 2026'],['Account',move?(v<0?`${ac} to ${n.slice(3)}`:`${n.slice(5)} to ${ac}`):ac]]
+ if(cut)return{...r,s:`One bank line, ${l.length} parts`,q:[n,...l.map(x=>x[0]||'No category')].join(' '),facts:[...when,['On the statement',`one line, ${amt(v,1)}`],['Its parts',l.map(x=>amt(Math.abs(x[1]))).join(' + ')]],acts:['split','join','del'],
+  parts:l.map(([c,x])=>({tx:t,of:n,n:c||'No category',cc,once:1,g:c||'No category',g2:cc,k:x,in:x>0,v:amt(x,1),facts:[['Part of',`${n}, ${amt(v,1)}`],['Share',pct(Math.abs(x),Math.abs(v))],['Counts in',c||'no category yet']],acts:['cat','split']}))}
+ return{...r,s:move?(p.gone.has(pair)?'Transfer':'Looks like a transfer'):c||'No category',g:move?'Transfer':c||'No category',warn:!move&&!c,facts:[...when,move||c?null:['Likely category','Dining out']],acts:move?[...(p.gone.has(pair)?[]:['pair']),'edit','del']:['cat','edit','split','pair','del']}}
 const line=(pts)=>{const lo=Math.min(...pts)*.96,hi=Math.max(...pts),x=i=>8+i*374/(pts.length-1),y=v=>70-(v-lo)/(hi-lo)*58
  return`<svg class="chart" data-pts="${pts.join()}" viewBox="0 0 390 78" preserveAspectRatio="none" role="img" aria-label="Money in CAD accounts at the end of each month this year, from ${amt(pts[0])} in January to ${amt(pts.at(-1))} now"><path d="M${pts.map((v,i)=>x(i)+' '+y(v)).join('L')}" fill="none" stroke="var(--h1)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><line class="cx" x1="382" x2="382" y1="0" y2="78" stroke="var(--onm)" vector-effect="non-scaling-stroke"/></svg>`}
 const cashAt=()=>{let c=HAVE.CAD,o=[c];const now=sum([...INC.CAD.map(r=>r[2]),...B.CAD.map(r=>-r[4])]);c=sum([c,-now]);o.unshift(c);for(let i=10;i>0;i--){c=sum([c,-NET[i]]);o.unshift(c)}return o}
 const yearEnd=()=>sum([cashAt()[10],Math.round(sum(NET.slice(0,11))/11*100)/100])
 const flowOf=(cur,m)=>{const inn=INC[cur].map(r=>r[2]),out=B[cur].map(r=>cents(r[4]*(m===11||r[0]==='Rent'||r[0]==='Internet'?1:K[m]))/100);if(cur==='CAD'&&m<11)inn[0]=sum([NET[m],...out,-inn[1],-inn[2]]);return[sum(inn),sum(out),out,inn]}
 
+const holdHint=(what,to)=>`<b>${pick('act')==='edit'?'Tap Edit, then':'Hold'} ${what} to ${to}.</b> `
+/* Month over month: what was kept (above the line) or short (below it) in each month, and the step from the month before. */
+const mom=(p)=>{const v=MON.map((_,m)=>{const[a,b]=flowOf(p.cur,m);return sum([a,-b])}),hi=Math.max(0,...v),lo=Math.min(0,...v),y=x=>x/(hi-lo||1)*100,z=y(hi),m=p.month,d=m?sum([v[m],-v[m-1]]):0
+ return`<div class="mom" style="--zero:${z}%" role="img" aria-label="Kept in each month of 2026, in ${p.cur}: ${v.map((x,k)=>MON[k]+' '+amt(x)).join(', ')}">${v.map((x,k)=>`<span class="${k===m?'on':''}"><i class="${x<0?'neg':''}" style="top:${x<0?z:z-y(x)}%;height:${Math.abs(y(x))}%"></i></span>`).join('')}</div><div class="moml" aria-hidden="true">${MON.map((x,k)=>`<span class="${k===m?'on':''}">${k===m?x:x[0]}</span>`).join('')}</div>`
+ +`<p style="margin-top:0;font-size:14px">${!m?'The first month of the year':d===0?`The same as in ${MON[m-1]}`:`${amt(Math.abs(d))} ${d>0?'more':'less'} than in ${MON[m-1]}`}${m===11?', so far':''}</p>`}
+const VIEWS=[['flow','In and out'],['mom','Month by month']]
+const graph=(p,a,b)=>{const on=p.gv||'flow';return`<div class="view">${on==='mom'?mom(p):flow(a,b)}</div><div class="gv" role="group" aria-label="Graph">${VIEWS.map(([k,n])=>`<button data-gv="${k}" aria-pressed="${k===on}">${n}</button>`).join('')}<span aria-hidden="true">Tap to switch</span></div>`}
 const S={
 home(p){const L=B.CAD.map(b=>budgetRow(p,b)),left=sum(B.CAD.map(b=>b[2]-b[3])),[i,o]=flowOf('CAD',11),have=pick('home')!=='month'
- const chart=line(cashAt()),watch={h:'Budgets running low',s:'14 days to go',pace:PACE.m,rows:L.filter(r=>r.sort!==0&&r.pace===PACE.m).sort((a,b)=>a.sort-b.sort).slice(0,3)}
- const check={h:'To look at',rows:[{n:'2 transactions without a category',go:'tx',f:'No category'},{n:'2 pairs that look like transfers',go:'transfers'},{n:'1 category rule suggested',go:'rules'}]}
+ const chart=line(cashAt()),watch={h:'Budgets low or over',s:'monthly, 14 days to go',rows:L.filter(r=>r.per==='m'&&['low','over'].includes(r.cls)).sort((a,b)=>a.sort-b.sort).slice(0,3)}
+ const check={h:'To look at',rows:[...[noCat(p)].filter(Boolean).map(n=>({n:n===1?'1 transaction without a category':n+' transactions without a category',go:'tx',f:'No category'})),...[openPairs(p)].filter(Boolean).map(n=>({n:n===1?'1 pair that looks like a transfer':n+' pairs that look like transfers',go:'transfers'})),{n:'1 category rule suggested',go:'rules'}]}
  const year={h:'Where this is going',rows:[{n:'CAD at the end of 2026',s:'If December goes on like the months before',v:amt(yearEnd()),cc:'CAD',go:'reports'}]}
  const month={h:'December so far',rows:[{n:'Kept',s:`${amt(i)} in, ${amt(o)} out`,v:amt(sum([i,-o]),1),cc:'CAD',go:'cash'},{n:'Left in the budgets',s:'All CAD budgets together',v:amt(left),cc:'CAD',go:'budgets'}]}
- const money={h:'What we have',rows:Object.entries(HAVE).map(([c,v])=>({n:c+' accounts',v:amt(v),cc:c,go:'ledgers'}))}
+ const money={h:'What we have',rows:Object.entries(HAVE).map(([c,v])=>({n:c+' accounts',v:amt(v),cc:c,go:'tx',ask:1}))}
  p.cur='CAD'
  return have?{icons:['add'],mini:['What we have',`CAD ${amt(HAVE.CAD)}`],hero:`<div class="big"><small>CAD</small>${amt(HAVE.CAD)}</div><p class="cap">in 2 accounts, ${amt(sum([i,-o]),1)} this month</p>${chart}<div class="also"><span><small>PHP</small>${amt(HAVE.PHP)}</span><span><small>USD</small>${amt(HAVE.USD)}</span></div>`,groups:[month,watch,check,year]}
  :{icons:['add'],mini:['Left this month',`CAD ${amt(left)}`],hero:big(amt(left),'left to spend',p,1)+`<p>14 days to go in December</p>`+flow(i,o),groups:[watch,money,check,year]}},
 budgets(p){const rows=B[p.cur].map(b=>budgetRow(p,b)),t=B[p.cur].map(b=>b[2]),u=B[p.cur].map(b=>b[3]),left=sum([...t,...u.map(x=>-x)]);let fav=[...p.stars].map(n=>rows.find(r=>r.n===n)).filter(Boolean)
  const rest=rows.filter(r=>!r.star),inc=INC[p.cur].filter(r=>r[1]).map(([n,b,g])=>{const d=sum([b,-g]);return{n,g:'Income',g2:'Monthly',v:amt(Math.abs(d)),u:d>0?'to come':d<0?'above plan':'to come',cls:d===0?'done':'',facts:[['Received',`${amt(g)} of ${amt(b)}`]],acts:['see','edit','del']}})
  return{icons:['search','filter','add'],filters:['Category',[...new Set(rows.map(r=>r.g)),'Income'],'Type',['Monthly','Yearly']],mini:['Budgets',`${p.cur} ${amt(Math.abs(left))} ${left<0?'over':'left'}`],
- hero:big(amt(Math.abs(left)),left<0?'over':'left',p)+`<p>${amt(sum(u))} of ${amt(sum(t))} used, 14 days to go</p>`,today:1,
- groups:[...(fav.length?[{h:'Favourites',pace:PACE.m,rows:fav}]:[]),...group(rest).map(g=>({...g,pace:g.rows.some(r=>r.pace===PACE.m)&&PACE.m})),{h:'Income',s:'expected in December',rows:inc}]}},
-cash(p){const[i,o,out,inn]=flowOf(p.cur,p.month),net=sum([i,-o]),fold=pick('cash')!=='all',rows=B[p.cur].map((b,k)=>({n:b[0],g:b[1],v:amt(out[k]),k:out[k],facts:[['Share of spending',(out[k]/o*100).toFixed(1)+'%'],['Transactions',String(p.cur==='CAD'&&p.month===11?TX.flatMap(([,l])=>l).filter(t=>t[1]===b[0]).length:1+k%4)]],acts:['star','see']}))
+ hero:big(amt(Math.abs(left)),left<0?'over':'left',p)+`<p>${amt(sum(u))} of ${amt(sum(t))} used, 14 days to go</p>`,
+ groups:[...(fav.length?[{h:'Favourites',rows:fav}]:[]),...group(rest),{h:'Income',s:'expected in December',rows:inc}]}},
+cash(p){const[i,o,out,inn]=flowOf(p.cur,p.month),net=sum([i,-o]),fold=pick('cash')!=='all',rows=B[p.cur].map((b,k)=>({n:b[0],g:b[1],v:amt(out[k]),k:out[k],facts:[['Share of spending',(out[k]/o*100).toFixed(1)+'%'],['Transactions',String(p.month===11?TX.flatMap(x=>x[1]).filter(t=>curOf(t)===p.cur&&(t[5]||[[t[1]]]).some(x=>x[0]===b[0])).length:1+k%4)]],acts:['star','see']}))
  const spend=group(rows).map(g=>({...g,t:sum(g.rows.map(r=>r.k)),rows:g.rows.sort((a,b)=>b.k-a.k)})).sort((a,b)=>b.t-a.t)
- return{sel:[MON[p.month],'month'],icons:['search','filter'],filters:['Category',['Income',...spend.map(g=>g.h)]],swipe:1,mini:[`Cash Flow, ${MON[p.month]} 2026`,`${p.cur} ${amt(Math.abs(net))} ${net<0?'short':'kept'}`],
- hero:big(amt(Math.abs(net)),net<0?'more out than in':'kept',p)+flow(i,o),
+ return{sel:[MON[p.month],'month'],icons:['search','filter'],filters:['Category',['Income',...spend.map(g=>g.h)]],swipe:1,views:1,mini:[`Cash Flow, ${MON[p.month]} 2026`,`${p.cur} ${amt(Math.abs(net))} ${net<0?'short':'kept'}`],
+ hero:big(amt(Math.abs(net)),net<0?'more out than in':'kept',p)+graph(p,i,o),
  groups:[{h:'Spending',s:fold?'Tap a category for its items':'',rows:[]},...spend.map(g=>fold?{fold:g.h,v:amt(g.t),sh:g.t/o*100,rows:g.rows}:{h:g.h,s:amt(g.t),rows:g.rows}),{h:'Income',s:amt(i),rows:INC[p.cur].map(([n],k)=>[n,inn[k]]).map(([n,v])=>({n,g:'Income',v:amt(v,1),in:1,facts:[['Share of income',(v/i*100).toFixed(1)+'%']],acts:['star','see']}))}]}},
-tx(p){return{icons:['search','filter','add'],filters:['Category',CATS,'Account',ACCS],mini:['Transactions','December 2026'],total:1,
- groups:[{rows:[{n:'2 pairs look like transfers',go:'transfers'}],tip:1},...TX.map(([d,l])=>({h:d,s:amt(sum(l.filter(t=>t[3]!=='t').map(t=>t[2])),1),rows:l.map(t=>txRow(t,d))}))]}},
+tx(p){const a=ACC.find(x=>x[0]===p.acct),strip=pick('acct')==='strip',days=TX.map(([d,l])=>[d,l.filter(t=>!a||accOf(t)===p.acct)]).filter(x=>x[1].length),cats=[...new Set(days.flatMap(x=>x[1]).filter(t=>!isMove(p,t)).flatMap(t=>partsOf(p,t).map(x=>x[0])))]
+ /* All accounts: a day has one sum for each currency, without what only moved between accounts. One account: everything that changed its balance. */
+ const day=l=>a?amt(sum(l.map(t=>t[2])),1):CUR.map(c=>[c,l.filter(t=>curOf(t)===c&&!isMove(p,t))]).filter(x=>x[1].length).map(([c,m])=>`${c} ${amt(sum(m.map(t=>t[2])),1)}`).join(' · ')
+ const main=a?`<div class="big"><small>${a[1]}</small>${amt(a[2])}<small>expected now</small></div><p>Your bank should show the same today.</p>`:''
+ const bar=strip?`<div class="strip" role="group" aria-label="Account"><button data-acct="" aria-pressed="${!a}"><b>All</b>${ACC.length} accounts</button>${ACC.map(x=>`<button data-acct="${x[0]}" aria-pressed="${x===a}"><b>${x[1]} ${amt(x[2])}</b>${x[0]}</button>`).join('')}</div>`:'',n=openPairs(p)
+ return{sel:strip?null:[a?a[0]:'All accounts','acct','Account'],cur:a?a[1]:'CAD',icons:['search','filter','add'],filters:['Category',[...(cats.includes('')?['No category']:[]),...cats.filter(Boolean)],...(a?[]:['Currency',CUR])],mini:a?[a[0],`${a[1]} ${amt(a[2])}`]:['Transactions','All accounts'],hero:bar+main,total:1,end:a?`Balance before 1 December: ${a[1]} ${amt(before[a[0]])}`:'',
+ groups:[...(n&&!a?[{rows:[{n:n===1?'1 pair looks like a transfer':n+' pairs look like transfers',go:'transfers'}],tip:1}]:[]),...days.map(([d,l])=>({h:d,s:day(l),rows:l.map(t=>txRow(p,t,d))}))]}},
 notes(){const n=(n,s,v,c='CAD',a)=>({n,s,v:amt(v,1),cc:c,in:v>0,facts:[['Seen by',a||'only you']],acts:['del']});return{icons:['search','add'],mini:['Notes','6 notes'],groups:[{h:'December',rows:[n('Lent cash for the bus','16 Dec, Transit',-12),n('Split the dinner bill','12 Dec, Dining out',21.3,'CAD','everybody on Everyday Chequing'),n('Paid ahead for the workshop','4 Dec, Hobbies',-90)]},{h:'November',rows:[n('Refund still to come','27 Nov, Gifts',38),n('Shared market run','20 Nov, Groceries',-850,'PHP'),n('Deposit for the bike repair','8 Nov, no category',-40)]}]}},
-more(){const g=(k,s)=>({n:PAGE[k],s,go:k});return{mini:['More','All pages'],groups:[{rows:[...(pick('bar')==='notes'?[g('notes','6 notes')]:[]),...(pick('bar')==='cash'?[g('cash','Did more come in than went out?')]:[]),g('reports','How the year is going'),g('ledgers','What is in each account'),g('projects','2 projects'),g('categories','14 items'),g('sharing','5 accounts, 1 group'),g('export','A copy as a spreadsheet')]},{h:'On a bigger screen',rows:[g('import','Last file: 2 December'),g('rules','14 rules, 1 suggested')]},{h:'You',rows:[{n:'Alex',s:'alex@example.com',facts:[],acts:['ren','out']}]}]}},
+more(){const g=(k,s)=>({n:PAGE[k],s,go:k});return{mini:['More','All pages'],groups:[{rows:[...(pick('bar')==='notes'?[g('notes','6 notes')]:[]),...(pick('bar')==='cash'?[g('cash','Did more come in than went out?')]:[]),g('reports','How the year is going'),g('projects','2 projects'),g('categories','14 items'),g('sharing','5 accounts, 1 group'),g('export','A copy as a spreadsheet')]},{h:'On a bigger screen',rows:[g('import','Last file: 2 December'),g('rules','14 rules, 1 suggested')]},{h:'You',rows:[{n:'Alex',s:'alex@example.com',facts:[['Group','Household, with Sam'],['Role','manages the group']],acts:['ren','out']}]}]}},
 reports(p){const V=p.view||'By month',[i,o]=flowOf('CAD',11),net=[...NET.slice(0,11),sum([i,-o])],r=(n,s,v,x={})=>({n,s,v,...x}),fc=(n,v,b)=>r(n,`${amt(v)} for the year`,amt(Math.abs(b)),{u:b<0?'over budget':'below',cls:b<0?'over':''}),yr=(n,a,d,q)=>r(n,`${amt(a)} this year`,amt(d,1),{u:q}),rt=(n,v,q,t)=>r(n,`${t}% of income`,q+'%',{sh:q,facts:[['Cost this year',amt(v)]]}),tr=(n,v,t)=>r(n,`${amt(v)} a month`,t)
  const o5={'By month':{h:['CAD','kept this year',amt(sum(net),1)],p:'Jan to 17 Dec 2026',g:[{h:'Kept each month',rows:net.map((v,k)=>r(MON[k],k===11?'so far':'',amt(v,1),{cls:v<0?'over':'',facts:[['Money at the end',amt(cashAt()[k])]],acts:['mon']})).reverse()}]},
  Forecast:{h:['CAD','at the end of 2026',amt(yearEnd())],p:'If the rest of the year goes like the last 11 months',g:[{h:'Against the year\'s budget',rows:[fc('Dining out',3310.2,-310.2),fc('Coffee',905.1,-65.1),fc('Hobbies',1778.4,21.6),fc('Groceries',6982.5,217.5),fc('Rent',19800,0)]}]},
@@ -428,133 +544,181 @@ reports(p){const V=p.view||'By month',[i,o]=flowOf('CAD',11),net=[...NET.slice(0
  'Cost ratios':{h:['','of income spent','86%'],p:'1 Jan to 17 Dec 2026',g:[{h:'Share of spending',rows:[rt('Housing',22680,49.2,42.3),rt('Food',11102.4,24.1,20.7),rt('Leisure',4120.6,8.9,7.7),rt('Transport',2790.1,6.1,5.2)]}]},
  '3-month trend':{h:['CAD','spent a month','3,402.10'],p:'Sep to Nov, against Jun to Aug: down 6%',g:[{h:'By item',rows:[tr('Fuel',168.2,'↑ 12%'),tr('Groceries',581.9,'→ steady'),tr('Dining out',251.3,'↓ 8%')]}]}}[V]
  return{sel:[V,'view'],mini:['Reports, '+V,`${o5.h[2]} ${o5.h[1]}`],hero:`<div class="big">${o5.h[0]?`<small>${o5.h[0]}</small>`:''}${o5.h[2]}<small>${o5.h[1]}</small></div><p>${o5.p}</p>`,groups:o5.g,end:V==='By month'?'The full table, every item by every month, opens on a bigger screen.':''}},
-ledgers(p){const acc={CAD:[['Everyday Chequing',8710.55],['Rainy Day Savings',15600]],PHP:[['Peso Savings',498304.1],['Pocket Wallet',82900]],USD:[['Travel Card',5557.23]]}[p.cur],t=HAVE[p.cur];let run=acc[0][1]
- return{icons:['add'],mini:['Ledgers',`${p.cur} ${amt(t)}`],hero:big(amt(t),'',p)+`<p>in ${acc.length} account${acc.length>1?'s':''}</p>`,groups:[{h:'Accounts',rows:acc.map(([n,v])=>({n,v:amt(v),facts:[['Share',Math.round(v/t*100)+'% of '+p.cur],['Shared with',n==='Everyday Chequing'?'Sam':'nobody']],acts:['see','edit']}))},...(p.cur==='CAD'?[{h:'Everyday Chequing',s:'Balance after each line',rows:TX.slice(0,5).flatMap(([d,l])=>l.map(x=>{const r={n:x[0],s:`${amt(x[2],1)}, ${d}`,v:amt(run),facts:[['Category',x[3]==='t'?'Transfer':x[1]||'none']],acts:['edit']};run=sum([run,-x[2]]);return r}))}]:[])]}},
-projects(){return{icons:['add'],mini:['Projects','2 projects'],groups:[{rows:[{n:'Lake cabin',s:'of 400,000.00',v:'87,520.00',cc:'PHP',u:'left',fill:21.9,go:'project'},{n:'Family reunion',s:'no budget',v:'2,140.60',cc:'CAD',u:'spent',go:'project'}]}]}},
+projects(){return{icons:['add'],mini:['Projects','2 projects'],groups:[{rows:[{n:'Lake cabin',s:'of 400,000.00, running low',v:'87,520.00',cc:'PHP',u:'left',cls:'low',fill:21.9,go:'project'},{n:'Family reunion',s:'no budget',v:'2,140.60',cc:'CAD',u:'spent',go:'project'}]}]}},
 project(){const e=(n,d,a,b,php,rt)=>({n,s:d,st:1,v:(php?'':'≈ ')+amt(a),cc:'PHP',v2:(php?'≈ ':'')+'CAD '+amt(b),facts:[['Paid in',php?'PHP':'CAD'],['Rate that day',`1 CAD = ${rt} PHP`]],acts:['edit','del']});return{back:'projects',icons:['add'],mini:['Lake cabin','PHP 87,520.00 left'],hero:'<div class="big"><small>PHP</small>87,520.00<small>left</small></div><p>312,480.00 of 400,000.00 used</p><div class="also"><span><small>All of it in CAD</small>7,440.00</span></div>',groups:[{h:'December',rows:[e('Roof sheets','14 Dec',64260,1530,1,'42.00'),e('Site plan','3 Dec',33600,800,0,'42.00')]},{h:'November',rows:[e('Timber','21 Nov',118020,2810,1,'42.00'),e('Permit','9 Nov',12600,300,1,'42.00'),e('First payment, builder','2 Nov',84000,2000,0,'42.00')]}]}},
 categories(){const rows=B.CAD.map((b,k)=>({n:b[0],g:b[1],v:String(12+k*17),u:'uses',facts:[['Type','Spending'],['Code','Outflow:'+b[0]]],acts:['see','edit','del']}));return{icons:['search','add'],mini:['Categories','14 items'],groups:[{h:'Income',rows:[{n:'Salary',v:'48',u:'uses',facts:[['Type','Income'],['Code','Inflow:Salary']],acts:['see','edit','del']}]},...group(rows)]}},
-rules(p){const r=(n,s)=>({n,s});return{back:'more',mini:['Category rules','14 rules'],groups:[...(p.gone.has('rule')?[]:[{h:'Suggested from your corrections',rows:[{n:'harbour kiosk',s:'Becomes Dining out',open:1,facts:[],acts:['+Add rule','-Dismiss'],id:'rule'}]}]),{h:'Rules',rows:[r('corner grocery','Becomes Groceries'),r('fuel stop','Becomes Fuel'),r('noodle bar','Becomes Dining out'),r('film service','Becomes Streaming')]}],txt:'Rules sort the rows of a bank file, so they are written and changed on a bigger screen, next to Import.'}},
-transfers(p){const l=[['a','500.00','Everyday Chequing','15 Dec','Rainy Day Savings','15 Dec','CAD'],['b','8,000.00','Peso Savings','10 Dec','Pocket Wallet','11 Dec','PHP']].filter(x=>!p.gone.has(x[0]));return{back:'tx',mini:['Transfers',l.length+' to decide'],groups:[{h:l.length?`${l.length} to decide`:'',rows:l.map(([id,v,a,d,b,e,c],k)=>({id,n:`${a} to ${b}`,s:`Out ${d}, in ${e}`,v,cc:c,open:k===0,facts:[],acts:['+Pair as transfer','-Not a transfer']}))}],txt:l.length?'Paired, they count neither as spending nor as income.':'Nothing left to decide.'}},
+rules(p){const r=(n,s)=>({n,s});return{back:'more',mini:['Category rules','14 rules'],groups:[...(p.gone.has('rule')?[]:[{h:'Suggested from your corrections',rows:[{n:'harbour kiosk',s:'Becomes Dining out',open:1,facts:[['Comes from','2 corrections'],['Would act on','the next import']],acts:['+Add rule','-Dismiss'],id:'rule'}]}]),{h:'Rules',rows:[r('corner grocery','Becomes Groceries'),r('fuel stop','Becomes Fuel'),r('noodle bar','Becomes Dining out'),r('film service','Becomes Streaming')]}],txt:(p.gone.has('rule')?'':holdHint('the suggestion','add or dismiss it'))+'Rules sort the rows of a bank file, so they are written and changed on a bigger screen, next to Import.'}},
+transfers(p){const l=[['a','500.00','Everyday Chequing','15 Dec','Rainy Day Savings','15 Dec','CAD'],['b','8,000.00','Peso Savings','10 Dec','Pocket Wallet','11 Dec','PHP']].filter(x=>!p.gone.has(x[0]));return{back:'tx',mini:['Transfers',l.length+' to decide'],groups:[{h:l.length?`${l.length} to decide`:'',rows:l.map(([id,v,a,d,b,e,c],k)=>({id,n:`${a} to ${b}`,s:`Out ${d}, in ${e}`,v,cc:c,open:k===0,facts:[['Out',`“To ${b}”`],['In',`“From ${a}”`],['Days apart',d===e?'none':'1']],acts:['+Pair as transfer','-Not a transfer']}))}],txt:l.length?holdHint('a pair','answer: a transfer, or not')+'Paired, they count neither as spending nor as income.':'Nothing left to decide.'}},
 import(){return{back:'more',mini:['Import','On a bigger screen'],txt:'<b>Open eKakeibo on a computer to import a bank file.</b> You check every row before it is saved, and that needs the width.',groups:[{h:'Earlier imports',rows:[['Chequing November','2 Dec, Everyday Chequing',62],['Travel card autumn','8 Nov, Travel Card',19]].map(([n,s,v])=>({n,s,v:String(v),u:'lines',facts:[['Undo','on a bigger screen']],acts:['see']}))}]}},
 export(p){return{back:'more',mini:['Export','Spreadsheet'],hero:curs(p),txt:`One spreadsheet with your ${p.cur} budgets, transactions, categories and notes. Anybody who has the file can read it.`,btn:`Download ${p.cur} file`,groups:[]}},
-sharing(){const a=(n,s,v,c)=>({n,s,v,cc:c,facts:[],acts:['share','edit','del']});return{back:'more',icons:['add'],mini:['Accounts and sharing','5 accounts'],groups:[{h:'Accounts',rows:[a('Everyday Chequing','You and Sam','8,710.55','CAD'),a('Rainy Day Savings','Only you','15,600.00','CAD'),a('Peso Savings','Only you','498,304.10','PHP'),a('Pocket Wallet','Only you','82,900.00','PHP'),a('Travel Card','Only you','5,557.23','USD')]},{h:'Household',s:'Your group',rows:[{n:'Alex',s:'You, manages the group'},{n:'Sam',s:'sam@example.com',facts:[],acts:['-Remove from group']},{n:'Invite somebody',go:'!invite'}]},{h:'You',rows:[{n:'Sign out',go:'!out'},{n:'Sign out on all devices',go:'!out'}]}]}}
+sharing(){const a=(n,s,v,c)=>({n,s,v,cc:c,facts:[['Owner','you'],/Sam/.test(s)?['Sam can','set categories, add notes']:['Shared with','nobody']],acts:['share','edit','del']});return{back:'more',icons:['add'],mini:['Accounts and sharing','5 accounts'],groups:[{h:'Accounts',rows:[a('Everyday Chequing','You and Sam','8,710.55','CAD'),a('Rainy Day Savings','Only you','15,600.00','CAD'),a('Peso Savings','Only you','498,304.10','PHP'),a('Pocket Wallet','Only you','82,900.00','PHP'),a('Travel Card','Only you','5,557.23','USD')]},{h:'Household',s:'Your group',rows:[{n:'Alex',s:'You, manages the group'},{n:'Sam',s:'sam@example.com',facts:[['Role','member'],['Sees','Everyday Chequing']],acts:['-Remove from group']},{n:'Invite somebody',go:'!invite'}]},{h:'You',rows:[{n:'Sign out',go:'!out'},{n:'Sign out on all devices',go:'!out'}]}]}}
 }
 /* Which page a tab stands for */
 const TABS=()=>({six:['home','budgets','cash','tx','notes','more'],cash:['home','budgets','tx','notes','more']})[pick('bar')]||['home','budgets','cash','tx','more']
 const PARENT={project:'more',transfers:'tx'}
 
-function rowHtml(p,r,i){const key=r.id||r.n+i,isOpen=p.open===key||(p.open===undefined&&r.open);r.key=key;p.rows.set(String(i),r)
- const v=r.v===undefined?'':`<span class="v ${r.in?'in-m':''} ${r.st?'st':''}">${r.st?`<span>${r.cc?`<span class="cc k">${r.cc}</span> `:''}${r.v}</span><small>${r.v2}</small>`:`${r.cc||p.cur&&/\d\.\d\d$/.test(r.v)?`<span class="cc ${r.cc?'k':''}">${r.cc||p.cur}</span>`:''}${r.v}${r.u?`<small>${r.u}</small>`:''}`}</span>`
- const can=r.go||r.facts,tag=can?'button':'div',ed=(r.acts||[]).filter(a=>['star','edit','del'].includes(a))
- return`<div class="line" data-q="${esc((r.n+' '+(r.s||'')).toLowerCase())}" data-k="${r.k||0}"><${tag} class="r ${r.cls||''}" data-i="${i}" ${r.facts&&!r.go?`aria-expanded="${isOpen}"`:''}>${r.fill!==undefined?`<i class="fl" style="width:${r.fill}%"></i>`:''}${r.pace?`<i class="pc" style="left:${r.pace}%"></i>`:''}${r.sh?`<i class="sh" style="width:${r.sh}%"></i>`:''}<span class="n">${esc(r.n)}${r.star?ic('star','star')+'<span class="sr"> favourite</span>':''}${r.s?`<small ${r.warn?'style="color:var(--gold);font-weight:600"':''}>${esc(r.s)}</small>`:''}</span>${v}${r.go?ic('go','ic go'):''}</${tag}>${ed.length?`<span class="ed">${ed.map(a=>`<button class="ib" data-i="${i}" data-a="${a}" aria-label="${A[a][0]} ${esc(r.n)}">${ic(A[a][1])}</button>`).join('')}</span>`:''}</div>${isOpen&&r.facts?`<div class="det">${r.facts.length?`<dl>${r.facts.filter(Boolean).map(([k,x])=>`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>`:''}${r.chips?`<div class="chips">${r.chips.map(c=>`<button data-chip="${c}" data-i="${i}">${c}</button>`).join('')}</div>`:''}<div class="acts">${(r.acts||[]).map(a=>`<button data-i="${i}" data-a="${esc(a)}" class="${a[0]==='+'?'pri':''}">${name(a,r)}</button>`).join('')}</div></div>`:''}`}
-const name=(a,r)=>/^[+-]/.test(a)?a.slice(1):a==='star'&&r.star?'Remove star':a==='mon'?'See this month':a==='out'?'Sign out':A[a][0]
+/* A split payment: the bank line with its amount, then the parts, tied to it. */
+function rowHtml(p,r,i){if(!r.parts)return lineHtml(p,r,i)
+ const all=partsOf(p,r.tx).length,n=r.parts.length
+ return`<div class="tie">${lineHtml(p,n<all?{...r,s:`One bank line, ${n} of ${all} parts shown`}:r,i)}<div class="parts" role="group" aria-label="Parts of ${esc(r.n)}, together ${amt(r.tx[2],1)}">${r.parts.map((x,k)=>lineHtml(p,{...x,q:r.q},i+'.'+k)).join('')}</div></div>`}
+function lineHtml(p,r,i){const key=r.id||r.n+i,isOpen=p.open===key||(p.open===undefined&&!!r.open);r.key=key;p.rows.set(String(i),r)
+ const v=r.v===undefined?'':`<span class="v ${r.in?'in-m':''} ${r.st?'st':''}">${r.st?`<span>${r.cc?`<span class="cc ${r.once?'':'k'}">${r.cc}</span> `:''}${r.v}</span><small>${r.v2}</small>`:`${r.cc||p.cur&&/\d\.\d\d$/.test(r.v)?`<span class="cc ${r.cc&&!r.once?'k':''}">${r.cc||p.cur}</span>`:''}${r.v}${r.u?`<small>${r.u}</small>`:''}`}</span>`
+ const can=r.go||r.facts,hold=r.acts?.length&&pick('act')!=='edit',tag=can?'button':'div',ed=(r.acts||[]).filter(a=>['star','edit','del'].includes(a))
+ return`<div class="line ${r.of?'part':''}" data-q="${esc((r.q||r.n+' '+(r.s||'')).toLowerCase())}" data-k="${r.k||0}" data-cc="${r.cc||p.cur}"><${tag} class="r ${r.cls||''}" data-i="${i}" ${r.facts&&!r.go?p.editing&&r.acts?.length?'aria-haspopup="dialog"':`aria-expanded="${isOpen}"`:''} ${hold?'aria-keyshortcuts="Shift+Enter"':''}>${r.fill!==undefined?`<i class="fl" style="width:${r.fill}%"></i>`:''}${r.sh?`<i class="sh" style="width:${r.sh}%"></i>`:''}<span class="n">${esc(r.n)}${r.star?ic('star','star')+'<span class="sr"> favourite</span>':''}${r.s?`<small ${r.warn?'style="color:var(--gold);font-weight:600"':''}>${esc(r.s)}</small>`:''}</span>${v}${r.go?ic('go','ic go'):''}</${tag}>${hold?`<button class="sr" tabindex="-1" data-menu="${i}">Actions for ${esc(r.n)}</button>`:''}${ed.length?`<span class="ed">${ed.map(a=>`<button class="ib" data-i="${i}" data-a="${a}" aria-label="${A[a][0]} ${esc(r.n)}">${ic(A[a][1])}</button>`).join('')}</span>`:''}</div>${isOpen&&r.facts?`<div class="det">${r.facts.length?`<dl>${r.facts.filter(Boolean).map(([k,x])=>`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`).join('')}</dl>`:''}</div>`:''}`}
+const name=(a,r)=>/^[+-]/.test(a)?a.slice(1):a==='star'&&r.star?'Remove star':a==='split'&&(r.parts||r.of)?'Change the parts':a==='mon'?'See this month':a==='out'?'Sign out':A[a][0]
 
 function render(p,keep){const at=keep?$('.scr',p.el)?.scrollTop:0,s=S[p.id](p);p.s=s;p.rows=new Map();let i=0;const f=p.f
- const[,o1=[],,o2=[]]=s.filters||[],ok=(o,v)=>!o.some(x=>f.has(x))||f.has(v)
- const groups=s.groups.map(g=>({...g,rows:g.rows.filter(r=>!f.size||r.g&&ok(o1,r.g)&&ok(o2,r.g2))})).filter(g=>g.rows.length||(g.h==='Spending'&&!f.size)).map(g=>({...g,pace:g.rows.some(r=>r.pace===g.pace)&&g.pace}))
+ const[,o1=[],,o2=[]]=s.filters||[],ok=(o,v)=>!o.some(x=>f.has(x))||f.has(v),hit=r=>r.g&&ok(o1,r.g)&&ok(o2,r.g2)
+ /* What this page cannot filter by is not on, and must not be shown as if it were. */
+ for(const x of f)if(!o1.includes(x)&&!o2.includes(x))f.delete(x)
+ /* Of a split payment, only the parts that match are shown and counted. */
+ const some=r=>{if(!f.size)return[r];if(!r.parts)return hit(r)?[r]:[];const l=r.parts.filter(hit);return l.length?[{...r,parts:l,k:sum(l.map(x=>x.k))}]:[]}
+ const groups=s.groups.map(g=>({...g,rows:g.rows.flatMap(some)})).filter(g=>g.rows.length||(g.h==='Spending'&&!f.size))
  const list=groups.map(g=>{if(g.fold){const open=p.folds.has(g.fold)||f.size||p.q!==null;return`<section><button class="r fold" data-fold="${g.fold}" aria-expanded="${!!open}"><i class="sh" style="width:${g.sh}%"></i><span class="n">${g.fold}</span><span class="v" style="margin-left:auto"><span class="cc">${p.cur}</span>${g.v}</span>${ic('go','ic go')}</button>${open?`<div class="sub">${g.rows.map(r=>rowHtml(p,r,i++)).join('')}</div>`:''}</section>`}
-  return`<section ${g.tip?'class="tip"':''}>${g.h?`<div class="gh"><b>${esc(g.h)}</b>${g.pace?`<i class="pc" style="left:${g.pace}%"></i>`:''}<span>${s.total&&f.size?'':g.s||''}</span></div>`:''}${g.rows.map(r=>rowHtml(p,r,i++)).join('')}</section>`}).join('')
+  return`<section ${g.tip?'class="tip"':''}>${g.h?`<div class="gh"><b role="heading" aria-level="5">${esc(g.h)}</b><span>${s.total&&f.size?'':g.s||''}</span></div>`:''}${g.rows.map(r=>rowHtml(p,r,i++)).join('')}</section>`}).join('')
  const icons=(s.icons||[]).map(k=>`<button class="ib ${k==='filter'&&f.size?'dot':''}" data-do="${k}" aria-label="${{search:'Search',filter:'Filter',add:'Add'}[k]}">${ic(k)}</button>`).join('')
  const bar=p.q!==null?`<input type="search" placeholder="Search ${PAGE[p.id].toLowerCase()}" aria-label="Search" value="${esc(p.q)}"><button class="sel" data-do="unsearch">Cancel</button>`
- :`${s.back?`<button class="ib" style="margin-left:-12px" data-go="${s.back}" aria-label="Back to ${PAGE[s.back]}">${ic('back')}</button>`:''}<div class="t"><button class="m" data-do="${s.sel?s.sel[1]:'top'}"><small>${s.mini[0]}</small><b>${s.mini[1]}</b></button><div><h4>${PAGE[p.id]}</h4>${s.sel?`<button class="sel" data-do="${s.sel[1]}">${s.sel[0]}${ic('down')}</button>`:''}</div></div>${pick('act')==='edit'&&['budgets','tx','notes','categories','sharing'].includes(p.id)?`<button class="sel" data-do="editing">${p.editing?'Done':'Edit'}</button>`:''}${icons}`
- p.el.innerHTML=`<button class="close" data-do="close">Close full screen</button><div class="scr ${p.editing?'editing':''}" ${s.hero?'':'data-flat'}><div class="bar">${bar}</div>${s.hero&&p.q===null?`<div class="hero">${s.hero}</div>`:''}${s.today&&p.q===null&&!f.size?`<div class="today"><span style="left:${PACE.m}%">Today</span></div>`:''}${f.size?`<div class="act-f"><span>Showing: ${[...f].join(', ')}</span><button class="lnk" data-do="clear">Clear</button></div>`:''}<div class="found act-f" hidden aria-live="polite"></div>${s.txt?`<p class="txt">${s.txt}</p>`:''}${s.btn?`<div class="save"><button class="btn on" data-say="${s.btn} started">${s.btn}</button></div>`:''}<div class="list">${list||(s.groups.length?'<p class="none">Nothing matches.</p>':'')}</div>${s.end?`<p class="txt">${s.end}</p>`:''}<div style="height:28px"></div></div><nav class="tabs" aria-label="Pages in the mockup">${TABS().map(t=>`<button data-go="${t}" ${t===(TABS().includes(p.id)?p.id:PARENT[p.id]||'more')?'aria-current="page"':''}>${ic(t)}${t==='cash'?'Cash Flow':PAGE[t]}</button>`).join('')}</nav>`
- const sc=$('.scr',p.el);sc.addEventListener('scroll',()=>{clearTimeout(p.hold);shrink(p)},{passive:true});if(at)sc.scrollTop=at;shrink(p)
+ :`${s.back?`<button class="ib" style="margin-left:-12px" data-go="${s.back}" aria-label="Back to ${PAGE[s.back]}">${ic('back')}</button>`:''}<div class="t"><button class="m" data-do="${s.sel?s.sel[1]:'top'}"><small>${s.mini[0]}</small><b>${s.mini[1]}</b></button><div class="${s.sel?.[2]&&p.acct?'stack':''}"><h4>${PAGE[p.id]}</h4>${s.sel?`<button class="sel" data-do="${s.sel[1]}" ${s.sel[2]?`aria-label="${s.sel[2]}: ${s.sel[0]}. Change"`:''}><span>${s.sel[0]}</span>${ic('down')}</button>`:''}</div></div>${pick('act')==='edit'&&s.groups.some(g=>g.rows.some(r=>r.acts?.length))?`<button class="sel" data-do="editing">${p.editing?'Done':'Edit'}</button>`:''}${icons}`
+ p.el.dataset.page=p.id
+ p.el.innerHTML=`<button class="close" data-do="close">Close full screen</button><div class="scr ${p.editing?'editing':''}" ${s.hero?'':'data-flat'}><div class="bar">${bar}</div>${s.hero&&p.q===null?`<div class="hero ${s.views?'tap':''}">${s.hero}</div>`:''}${f.size?`<div class="act-f"><span>Showing: ${[...f].join(', ')}</span><button class="lnk" data-do="clear">Clear</button></div>`:''}<div class="found act-f" hidden aria-live="polite"></div>${s.txt?`<p class="txt">${s.txt}</p>`:''}${s.btn?`<div class="save"><button class="btn on" data-say="${s.btn} started">${s.btn}</button></div>`:''}<div class="list">${list||(s.groups.length?'<p class="none">Nothing matches.</p>':'')}</div>${s.end?`<p class="txt">${s.end}</p>`:''}<div style="height:28px"></div></div><nav class="tabs" aria-label="Pages in the mockup">${TABS().map(t=>`<button data-go="${t}" ${t===(TABS().includes(p.id)?p.id:PARENT[p.id]||'more')?'aria-current="page"':''}>${ic(t)}${t==='cash'?'Cash Flow':PAGE[t]}</button>`).join('')}</nav>`
+ const sc=$('.scr',p.el);sc.addEventListener('scroll',()=>{clearTimeout(p.hold);shrink(p)},{passive:true});if(at)sc.scrollTop=at;shrink(p);fit(p)
+ $('.strip [aria-pressed=true]',p.el)?.scrollIntoView({block:'nearest',inline:'center'})
  if(p.q!==null){const inp=$('.bar input',p.el);inp.addEventListener('input',()=>{p.q=inp.value;find(p)});find(p)}}
+/* The choice next to the title, or below it if there is no room. */
+const fit=p=>{const x=$('.bar .t .sel span',p.el);if(!x||p.acct)return;const b=x.closest('.sel').parentElement;b.classList.remove('stack');b.classList.toggle('stack',x.scrollWidth>x.clientWidth)}
 const shrink=p=>{const s=$('.scr',p.el),h=$('.hero',s);s.classList.toggle('min',s.scrollTop>(h?Math.max(h.offsetHeight-14,30):40))}
-function find(p){const q=p.q.trim().toLowerCase();let n=0,t=0;$$('.list section',p.el).forEach(s=>{let any=false;$$('.line',s).forEach(l=>{const ok=!q||l.dataset.q.includes(q);l.hidden=!ok;if(l.nextElementSibling?.className==='det')l.nextElementSibling.hidden=!ok;if(ok){any=true;n++;t=sum([t,+l.dataset.k])}});const h=$('.gh',s);if(h)h.hidden=!!q&&!any;s.hidden=!!q&&!any});$('.scr',p.el).classList.toggle('q',!!q);const f=$('.found',p.el);f.hidden=!q;f.innerHTML=`<span style="padding:12px 0">${n} found${p.s.total?`, together CAD ${amt(t,1)}`:''}</span>`}
+function find(p){const q=p.q.trim().toLowerCase();let n=0;const t={};$$('.list section',p.el).forEach(s=>{let any=false;$$('.line',s).forEach(l=>{const ok=!q||l.dataset.q.includes(q);l.hidden=!ok;if(l.nextElementSibling?.className==='det')l.nextElementSibling.hidden=!ok;if(ok){any=true;const c=l.dataset.cc;if(!l.classList.contains('part')&&+l.dataset.k){n++;t[c]=sum([t[c]||0,+l.dataset.k])}else if(!p.s.total)n++}});const h=$('.gh',s);if(h)h.hidden=!!q&&!any;s.hidden=!!q&&!any});$('.scr',p.el).classList.toggle('q',!!q);const f=$('.found',p.el);f.hidden=!q;f.innerHTML=`<span style="padding:12px 0">${n} found${p.s.total?(n?': ':'')+Object.entries(t).map(([c,x])=>`${c} ${amt(x,1)}`).join(', '):''}</span>`}
 
 /* Sheets from below: menus, filters, months, forms */
-function sheet(p,html,label){shut(p,true);$('.toast',p.el)?.remove();p.back=document.activeElement;p.el.insertAdjacentHTML('beforeend',`<div class="scrim" data-do="shut"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`);p.el.classList.add('has');$('.scr',p.el).inert=$('.tabs',p.el).inert=true;$('.sheet button,.sheet input',p.el)?.focus({preventScroll:true})}
+function sheet(p,html,label){shut(p,true);$('.toast',p.el)?.remove();if(document.activeElement!==document.body)p.back=document.activeElement;p.el.insertAdjacentHTML('beforeend',`<div class="scrim" data-do="shut"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`);p.el.classList.add('has');$('.scr',p.el).inert=$('.tabs',p.el).inert=true;$('.sheet button,.sheet input',p.el)?.focus({preventScroll:true})}
 function shut(p,quiet){const o=$('.sheet',p.el);if(!o)return;o.remove();$('.scrim',p.el).remove();$('.scr',p.el).inert=$('.tabs',p.el).inert=false;if(!quiet&&p.back?.isConnected)p.back.focus({preventScroll:true})}
 function say(p,t){$('.toast',p.el)?.remove();p.el.insertAdjacentHTML('beforeend',`<div class="toast" role="status">${esc(t)}</div>`);clearTimeout(p.tt);p.tt=setTimeout(()=>$('.toast',p.el)?.remove(),2600)}
-function menu(p,r){if(!r.acts?.length)return;sheet(p,`<h5>${esc(r.n)}${r.v?`<small>${r.cc||p.cur} ${r.v} ${r.u||''}</small>`:''}</h5>${r.acts.map(a=>`<button class="mi ${a==='del'||a[0]==='-'?'bad':''}" data-i="${[...p.rows].find(([,x])=>x===r)[0]}" data-a="${esc(a)}">${ic(A[a]?.[1]||'go')}${name(a,r)}</button>`).join('')}`,'Actions for '+r.n)}
+function menu(p,r){if(!r.acts?.length)return;sheet(p,`<h5>${esc(r.n)}${r.v?`<small>${r.cc||p.cur} ${r.v} ${r.u||''}${r.of?`, part of ${esc(r.of)}`:''}</small>`:''}</h5>${r.acts.map(a=>`<button class="mi ${a==='del'||a[0]==='-'?'bad':''}" data-i="${[...p.rows].find(([,x])=>x===r)[0]}" data-a="${esc(a)}">${ic(A[a]?.[1]||'go')}${name(a,r)}</button>`).join('')}`,'Actions for '+r.n)}
 function form(p,r){const b=p.id==='budgets'||p.id==='home'&&r,t=r?`Edit ${r.n}`:p.id==='budgets'?'Add budget':p.id==='notes'?'Add note':p.id==='categories'?'Add category':p.id==='sharing'?'Add account':/project/.test(p.id)?'Add entry':'Add transaction'
  const f=(l,h)=>`<label class="f"><span>${l}</span>${h}</label>`,inp=(v='')=>`<input value="${esc(v)}">`,sel=(...o)=>`<select>${o.map(x=>`<option>${x}</option>`).join('')}</select>`
- const amount=`<label class="f a"><span>Amount in ${r?.cc||p.cur||'CAD'}</span><input inputmode="decimal" placeholder="0.00" value="${r&&!b&&/^[−+]?[\d,.]+$/.test(r.v||'')?r.v.replace(/[−+]/,''):''}"></label>`
- const fields=p.id==='categories'?f('Item',inp(r?.n))+f('Category',sel('Food','Housing','Transport'))+f('Type',sel('Spending','Income')):p.id==='sharing'?f('Name',inp(r?.n))+f('Currency',sel('CAD','PHP','USD')):b?amount+(r?'':f('Category',sel('Clothing','Household')))+f('Type',sel('Monthly','Yearly')):amount+f('What for',inp(r?.n))+f('Category',sel(r?.g||'Choose','Groceries','Dining out','Transit'))+f('Account',sel('Everyday Chequing','Travel Card'))+f('Date',inp('17 Dec 2026'))
+ const amount=`<label class="f a"><span>Amount in ${r?.cc||p.s.cur||p.cur||'CAD'}</span><input inputmode="decimal" placeholder="0.00" value="${r&&!b&&/^[−+]?[\d,.]+$/.test(r.v||'')?r.v.replace(/[−+]/,''):''}"></label>`
+ const fields=p.id==='categories'?f('Item',inp(r?.n))+f('Category',sel('Food','Housing','Transport'))+f('Type',sel('Spending','Income')):p.id==='sharing'?f('Name',inp(r?.n))+f('Currency',sel('CAD','PHP','USD')):b?amount+(r?'':f('Category',sel('Clothing','Household')))+f('Type',sel('Monthly','Yearly')):amount+f('What for',inp(r?.n))+f('Category',sel(r?.g||'Choose','Groceries','Dining out','Transit'))+f('Account',sel(...(a=>[a,...ACC.map(x=>x[0]).filter(x=>x!==a)])(r?.tx?accOf(r.tx):p.acct||EC)))+f('Date',inp('17 Dec 2026'))
  sheet(p,`<h5>${esc(t)}</h5>${fields}<div class="save"><button class="btn" data-do="shut">Cancel</button><button class="btn on" data-say="Saved. This is a mockup, so nothing is kept.">Save</button></div>`,t)}
 const chips=(p,l,on)=>`<div class="chips">${l.map(c=>`<button data-f="${c}" aria-pressed="${on(c)}">${c}</button>`).join('')}</div>`
-const DO={cur(p){sheet(p,`<h5>Currency<small>Currencies are never added up.</small></h5>${['CAD','PHP','USD'].map(c=>`<button class="mi" data-c="${c}" aria-pressed="${c===p.cur}">${S[p.id]({...p,cur:c}).mini[1]}</button>`).join('')}`,'Choose a currency')},search(p){p.q='';render(p);$('.bar input',p.el).focus({preventScroll:true})},unsearch(p){p.q=null;render(p)},clear(p){p.f.clear();render(p)},shut(p){shut(p)},top(p){$('.scr',p.el).scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})},add(p){form(p)},
+/* Splitting: the parts have to add up to the bank line exactly, in cents. Until then, Save is off. */
+const read=x=>{const t=x.trim();return/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)?cents(+t.replace(/,/g,'')):null}
+function check(e){const v=e.l.map(x=>x.a.trim()?read(x.a):0),bad=v.indexOf(null),none=v.indexOf(0),left=Math.abs(cents(e.t[2]))-v.reduce((s,x)=>s+(x||0),0);return{v,bad,none,left,ok:bad<0&&none<0&&left===0&&v.length>1}}
+function ptsHtml(e){const c=curOf(e.t),names=(e.t[2]<0?B:INC)[c].map(x=>x[0]);return e.l.map((x,i)=>`<div class="pt ${e.l.length>2?'':'two-p'}"><select data-pc="${i}" aria-label="Category of part ${i+1}"><option value="">No category</option>${names.map(n=>`<option ${n===x.c?'selected':''}>${n}</option>`).join('')}</select><input data-pa="${i}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount of part ${i+1} in ${c}" value="${esc(x.a)}">${e.l.length>2?`<button class="ib" data-ed="rm" data-n="${i}" aria-label="Remove part ${i+1}">${ic('del')}</button>`:''}</div>`).join('')}
+function total(p){const e=p.ed,c=check(e),cc=curOf(e.t),m=x=>`<b><small>${cc}</small> ${amt(x/100)}</b>`,msg=$('.left p',p.el),to=c.none<0?e.l.length-1:c.none
+ const h=c.bad>=0?`<span class="over">Part ${c.bad+1}: write an amount like 12.50</span>`:c.left>0?`<span class="low">${m(c.left)} still unassigned</span>`:c.left<0?`<span class="over">${m(-c.left)} too much</span>`:c.none>=0?`Part ${c.none+1} has no amount yet`:`${m(Math.abs(cents(e.t[2])))} adds up`
+ if(msg.innerHTML!==h)msg.innerHTML=h
+ const b=$('[data-ed=rest]',p.el);b.hidden=c.bad>=0||c.left<=0;b.textContent=`Put it in part ${to+1}`;b.dataset.n=to;$('[data-ed=save]',p.el).disabled=!c.ok}
+function splitter(p,t){const l=partsOf(p,t),d=TX.find(x=>x[1].includes(t))[0];p.ed={t,l:l.length>1?l.map(([c,v])=>({c,a:amt(Math.abs(v))})):[{c:l[0][0],a:''},{c:'',a:''}]}
+ sheet(p,`<h5>Split ${esc(t[0])}<small>${d}, ${accOf(t)}</small></h5><div class="real"><span>${t[2]<0?'Paid':'Received'}, one line at the bank</span><b><small>${curOf(t)}</small> ${amt(Math.abs(t[2]))}</b></div><div class="pts">${ptsHtml(p.ed)}</div><button class="lnk" style="padding-left:42px" data-ed="add">Add a part</button><div class="foot"><div class="left"><p role="status"></p><button class="lnk" data-ed="rest"></button></div><div class="save"><button class="btn" data-do="shut">Cancel</button><button class="btn on" data-ed="save">Save</button></div></div>`,'Split '+t[0]);total(p)}
+function edit(p,a,n){const e=p.ed,redo=()=>{$('.pts',p.el).innerHTML=ptsHtml(e);total(p)}
+ if(a==='add'){e.l.push({c:'',a:''});redo();$(`[data-pa="${e.l.length-1}"]`,p.el).focus()}
+ else if(a==='rm'){e.l.splice(n,1);redo();$('[data-ed=add]',p.el).focus()}
+ else if(a==='rest'){const c=check(e);e.l[n].a=amt((c.v[n]+c.left)/100);redo();$(`[data-pa="${n}"]`,p.el).focus()}
+ else if(a==='save'&&check(e).ok){const s=e.t[2]<0?-1:1;p.split.set(e.t,check(e).v.map((v,i)=>[e.l[i].c,s*v/100]));shut(p,true);p.open=null;render(p,1);refocus(p,{n:e.t[0],tx:e.t});say(p,`Split into ${e.l.length} parts. In this mockup, budgets stay as they are.`)}}
+const DO={acct(p){sheet(p,`<h5>Which account?<small>With the balance each should have now. Currencies are never added up.</small></h5><button class="mi" data-acct="" aria-pressed="${!p.acct}">All accounts</button>${ACC.map(([n,c,v])=>`<button class="mi" data-acct="${n}" aria-pressed="${n===p.acct}"><span>${n}</span><span class="mv"><small>${c}</small> ${amt(v)}</span></button>`).join('')}`,'Choose an account')},
+ join(p){const t=p.ed.t,l=partsOf(p,t),c=l.every(x=>x[0]===l[0][0])?l[0][0]:'';p.split.set(t,[[c,t[2]]]);shut(p,true);p.open=null;render(p,1);refocus(p,{n:t[0],tx:t});say(p,'One payment again')},
+ cur(p){sheet(p,`<h5>Currency<small>Currencies are never added up.</small></h5>${['CAD','PHP','USD'].map(c=>`<button class="mi" data-c="${c}" aria-pressed="${c===p.cur}">${S[p.id]({...p,cur:c}).mini[1]}</button>`).join('')}`,'Choose a currency')},search(p){p.q='';render(p);$('.bar input',p.el).focus({preventScroll:true})},unsearch(p){p.q=null;render(p)},clear(p){p.f.clear();render(p)},shut(p){shut(p)},top(p){$('.scr',p.el).scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})},add(p){form(p)},
  editing(p){p.editing=!p.editing;render(p,1)},close(p){full(p,false)},
  filter(p){const[a,b,c,d]=p.s.filters,g=(l,o)=>o?`<p class="lab">${l}</p>${chips(p,o,x=>p.f.has(x))}`:'';sheet(p,`<h5>Show only</h5>${g(a,b)}${g(c,d)}<div class="save"><button class="btn on" data-do="shut">Done</button></div>`,'Filter')},
  month(p){sheet(p,`<h5>2026<small>What was kept, in CAD</small></h5><div class="mon">${MON.map((m,i)=>{const[a,b]=flowOf('CAD',i);return`<button data-m="${i}" aria-pressed="${i===p.month}">${m}<small>${amt(sum([a,-b]),1)}</small></button>`}).join('')}</div>`,'Choose a month')},
  view(p){sheet(p,`<h5>Reports</h5>${[['By month','What was kept each month?'],['Forecast','Where does the year end?'],['Year on year','What changed since last year?'],['Cost ratios','What takes the largest share?'],['3-month trend','What is going up or down?']].map(([a,b])=>`<button class="mi" data-v="${a}"><span>${a}<small>${b}</small></span></button>`).join('')}`,'Choose a report')}}
+/* After a list is sorted again, the focus goes back to the row that was acted on. */
+const refocus=(p,r)=>{for(const[i,x]of p.rows)if(x.n===r.n&&(!r.tx||x.tx===r.tx))return $(`.r[data-i="${i}"]`,p.el)?.focus({preventScroll:true})}
 function act(p,a,r){shut(p,true)
- if(a==='star'){p.stars.has(r.n)?p.stars.delete(r.n):p.stars.add(r.n);if(p.id==='budgets')render(p,1);say(p,p.stars.has(r.n)?`${r.n} is a favourite, at the top`:`${r.n} is no longer a favourite`)}
- else if(a==='up'){const l=[...p.stars],i=l.indexOf(r.n);if(i>0)[l[i-1],l[i]]=[l[i],l[i-1]];p.stars=new Set(l);render(p,1);say(p,i>0?`${r.n} moved up`:`${r.n} is at the top already`)}
- else if(a==='see'){const inTx=!['budgets','cash'].includes(p.id)||p.cur==='CAD'&&p.month===11
-  if(inTx&&[...CATS,...ACCS].includes(r.n)){go(p,'tx');p.f.add(r.n);render(p)}else say(p,'Not in this mockup: it only has the CAD transactions of December')}
+ if(a==='star'){p.stars.has(r.n)?p.stars.delete(r.n):p.stars.add(r.n);if(p.id==='budgets'){render(p,1);refocus(p,r)}say(p,p.stars.has(r.n)?`${r.n} is a favourite, at the top`:`${r.n} is no longer a favourite`)}
+ else if(a==='up'){const l=[...p.stars],i=l.indexOf(r.n);if(i>0)[l[i-1],l[i]]=[l[i],l[i-1]];p.stars=new Set(l);render(p,1);refocus(p,r);say(p,i>0?`${r.n} moved up`:`${r.n} is at the top already`)}
+ else if(a==='see'){const money=['budgets','cash'].includes(p.id),c=p.cur
+  if(p.id!=='import'&&(!money||p.month===11)){go(p,'tx');p.f.add(r.n);if(money)p.f.add(c);render(p)}else say(p,'Not in this mockup: it only has the transactions of December')}
+ else if(a==='split')splitter(p,r.tx)
+ else if(a==='join'){p.ed={t:r.tx};sheet(p,`<h5>Join the parts of ${esc(r.n)}?<small>It is one payment of ${r.cc} ${r.v} again. It keeps a category only if all parts have the same one.</small></h5><div class="save"><button class="btn" data-do="shut">Keep the parts</button><button class="btn on" data-do="join">Join</button></div>`,'Join the parts')}
+ else if(a==='pair'&&r.tx&&isMove(p,r.tx)){p.gone.add(r.tx[3]);p.open=null;render(p,1);refocus(p,r);say(p,'Paired. It no longer counts as spending.')}
  else if(a==='mon'){p.month=MON.indexOf(r.n);go(p,'cash',1)}
  else if(a==='edit'||a==='ren')form(p,r)
- else if(a==='cat')sheet(p,`<h5>Category for ${esc(r.n)}</h5><div class="chips">${['Groceries','Dining out','Coffee','Transit','Fuel','Gifts','Hobbies','Pharmacy'].map(c=>`<button data-say="Category set to ${c}" aria-pressed="${c===r.g}">${c}</button>`).join('')}</div>`,'Set category')
+ else if(a==='cat'){const all=['Groceries','Dining out','Coffee','Transit','Fuel','Gifts','Hobbies','Pharmacy'],like=r.warn?['Dining out','Groceries','Gifts']:[],g=l=>`<div class="chips">${l.map(c=>`<button data-say="Category set to ${c}" aria-pressed="${c===r.g}">${c}</button>`).join('')}</div>`
+  sheet(p,`<h5>Category for ${r.of?'this part of '+esc(r.of):esc(r.n)}</h5>${like.length?`<p class="lab">Likely</p>${g(like)}<p class="lab">Others</p>`:''}${g(all.filter(c=>!like.includes(c)))}`,'Set category')}
  else if(a==='share')sheet(p,`<h5>Who sees ${esc(r.n)}?<small>They can set categories and add notes, nothing else.</small></h5><div class="chips"><button data-t aria-pressed="${/Sam/.test(r.s||'')}">Sam</button></div><div class="save"><button class="btn on" data-do="shut">Done</button></div>`,'Share')
  else if(a==='del')sheet(p,`<h5>Delete ${esc(r.n)}?<small>This cannot be undone.</small></h5><div class="save"><button class="btn" data-do="shut">Keep</button><button class="btn on" style="background:var(--over);border-color:var(--over);color:var(--bg)" data-say="Deleted. This is a mockup, so it is still there.">Delete</button></div>`,'Delete')
- else if(/^[+-]/.test(a)&&r.id){p.gone.add(r.id);p.open=undefined;render(p,1);say(p,{'+Pair as transfer':'Paired. It no longer counts as spending.','-Not a transfer':'Kept as two transactions','+Add rule':'Rule added','-Dismiss':'Suggestion dismissed'}[a])}
+ else if(/^[+-]/.test(a)&&r.id){p.gone.add(r.id);if(a==='-Not a transfer')p.no.add(r.id);p.open=undefined;render(p,1);say(p,{'+Pair as transfer':'Paired. It no longer counts as spending.','-Not a transfer':'Kept as two transactions','+Add rule':'Rule added','-Dismiss':'Suggestion dismissed'}[a])}
  else say(p,`${name(a,r)}: not part of this mockup`)}
-function go(p,id,keepMonth){if(id[0]==='!')return say(p,'Not part of this mockup');shut(p,true);p.id=id;p.f=new Set();p.q=null;p.open=undefined;p.editing=false;p.cur=p.cur||'CAD';if(!keepMonth)p.month=11;render(p);const u=p.el.parentElement.querySelector('[data-home]');if(u)u.hidden=id===p.first}
-function full(p,on){p.el.classList.toggle('full',on);document.documentElement.style.overflow=on?'hidden':'';if(on)$('.close',p.el).focus();else $('[data-full]',p.el.parentElement)?.focus();shrink(p)}
+function go(p,id,keepMonth){if(id[0]==='!')return say(p,'Not part of this mockup');shut(p,true);p.id=id;p.f=new Set();p.q=null;p.open=undefined;p.editing=false;p.cur=p.cur||'CAD';if(!keepMonth)p.month=11;p.acct=null;render(p);const u=p.el.parentElement.querySelector('[data-home]');if(u)u.hidden=id===p.first}
+function full(p,on){p.el.classList.toggle('full',on);document.documentElement.style.overflow=on?'hidden':'';fit(p);if(on)$('.close',p.el).focus();else $('[data-full]',p.el.parentElement)?.focus();shrink(p)}
 
 const phones=[]
-function phone(el,id){const p={el,id,first:id,cur:'CAD',month:11,q:null,f:new Set(),stars:new Set(['Groceries','Dining out']),folds:new Set(),gone:new Set(),rows:new Map()};phones.push(p)
- el.addEventListener('pointerdown',e=>{p.held=false;const b=e.target.closest('.r[data-i]');p.sx=e.clientX;p.sy=e.clientY;p.sw=!!e.target.closest('.hero')&&!e.target.closest('.chart');clearTimeout(p.hold)
+function phone(el,id){const p={el,id,first:id,cur:'CAD',month:11,q:null,f:new Set(),stars:new Set(['Groceries','Dining out']),folds:new Set(),gone:new Set(),no:new Set(),split:new Map(),acct:null,rows:new Map()};phones.push(p)
+ el.addEventListener('pointerdown',e=>{p.held=p.moved=false;const b=e.target.closest('.r[data-i]');p.sx=e.clientX;p.sy=e.clientY;p.sw=!!e.target.closest('.hero')&&!e.target.closest('.chart');clearTimeout(p.hold)
   if(b&&e.button===0&&pick('act')!=='edit'&&!$('.sheet',el)){p.hold=setTimeout(()=>{const r=p.rows.get(b.dataset.i);if(r?.acts?.length){p.held=true;navigator.vibrate?.(8);b.focus({preventScroll:true});menu(p,r)}},450)}})
- el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>10)clearTimeout(p.hold);const c=e.target.closest('.chart');if(c)point(p,c,e.clientX)})
+ el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>10){clearTimeout(p.hold);p.moved=true}const c=e.target.closest('.chart');if(c)point(p,c,e.clientX)})
  for(const t of['pointerup','pointercancel','pointerleave'])el.addEventListener(t,e=>{clearTimeout(p.hold);if(t==='pointerup'&&p.sw&&p.s.swipe){const d=e.clientX-p.sx;if(Math.abs(d)>50){p.month=Math.min(11,Math.max(0,p.month+(d>0?-1:1)));render(p)}}p.sw=false})
  el.addEventListener('contextmenu',e=>{const b=e.target.closest('.r[data-i]');if(!b)return;e.preventDefault();clearTimeout(p.hold);if(p.held||pick('act')==='edit'||$('.sheet',el))return;b.focus({preventScroll:true});menu(p,p.rows.get(b.dataset.i))})
- el.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('.sheet',el))shut(p);else if(el.classList.contains('full'))full(p,false)}})
+ el.addEventListener('keydown',e=>{const k=e.key==='Enter'&&e.shiftKey&&pick('act')!=='edit'&&e.target.closest('.r[data-i]');if(k&&p.rows.get(k.dataset.i)?.acts?.length){e.preventDefault();return menu(p,p.rows.get(k.dataset.i))}
+  if(e.key==='Escape'){if($('.sheet',el))shut(p);else if(el.classList.contains('full'))full(p,false)}})
  el.addEventListener('click',e=>{if(p.held){p.held=false;e.preventDefault();return}
-  const b=e.target.closest('button,.scrim');if(!b)return;const d=b.dataset
-  if(d.do)return DO[d.do](p);if(d.a)return act(p,d.a,p.rows.get(d.i));if(d.go)return go(p,d.go)
+  const b=e.target.closest('button,.scrim'),hero=e.target.closest('.hero.tap')
+  /* A drag is a swipe, never a tap. e.detail is 0 for a keyboard or a screen reader, which have not dragged anything. */
+  if(hero&&p.moved&&e.detail)return
+  if(hero&&!b){p.gv=p.gv==='mom'?'flow':'mom';return render(p,1)}
+  if(!b)return;const d=b.dataset
+  if(d.ed)return edit(p,d.ed,+d.n)
+  if('acct' in d){p.acct=d.acct||null;p.open=undefined;shut(p,true);render(p);return $('.strip [aria-pressed=true],.bar .t .sel',el)?.focus({preventScroll:true})}
+  if(d.gv){p.gv=d.gv;render(p,1);return $(`[data-gv="${d.gv}"]`,el).focus({preventScroll:true})}
+  if(d.menu)return menu(p,p.rows.get(d.menu));if(d.do)return DO[d.do](p);if(d.a)return act(p,d.a,p.rows.get(d.i));if(d.go)return go(p,d.go)
   if(d.say){shut(p);return say(p,d.say)}
-  if(d.chip)return d.chip==='All categories'?act(p,'cat',p.rows.get(d.i)):say(p,`Category set to ${d.chip}`)
   if('t' in d)return b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')
   if(d.c){p.cur=d.c;shut(p,true);return render(p)}
   if(d.f){p.f.has(d.f)?p.f.delete(d.f):p.f.add(d.f);const k=[$('.scrim',el),$('.sheet',el)];b.setAttribute('aria-pressed',p.f.has(d.f));render(p);el.append(...k);$('.scr',el).inert=$('.tabs',el).inert=true;return b.focus({preventScroll:true})}
-  if(d.m){p.month=+d.m;shut(p,true);return render(p)}
+  if(d.m){p.month=+d.m;shut(p,true);render(p);return $('.bar .t .sel',el)?.focus({preventScroll:true})}
   if(d.v){p.view=d.v;shut(p,true);return render(p)}
   if(d.fold){p.folds.has(d.fold)?p.folds.delete(d.fold):p.folds.add(d.fold);render(p,1);return $(`[data-fold="${d.fold}"]`,el).focus({preventScroll:true})}
-  if(b.matches('.r[data-i]')){const r=p.rows.get(d.i);if(r.go){go(p,r.go);if(r.f){p.f.add(r.f);render(p)}return}
-   p.open=b.getAttribute('aria-expanded')==='true'?null:r.key;render(p,1);$(`.r[data-i="${d.i}"]`,el)?.focus({preventScroll:true})}})
+  if(b.matches('.r[data-i]')){const r=p.rows.get(d.i);if(r.go){go(p,r.go);if(r.f){p.f.add(r.f);render(p)}if(r.ask&&pick('acct')!=='strip')DO.acct(p);return}
+   if(p.editing&&r.acts?.length)return menu(p,r)
+   p.open=b.getAttribute('aria-expanded')==='true'?null:r.key;render(p,1);$(`.r[data-i="${d.i}"]`,el)?.focus({preventScroll:true})
+   if(p.open&&!p.told&&r.acts?.length&&pick('act')!=='edit'){p.told=true;say(p,e.detail?'Hold a row for its actions':'Shift + Enter on a row opens its actions')}}})
+ el.addEventListener('input',e=>{const d=e.target.dataset;if(d.pa){p.ed.l[d.pa].a=e.target.value;total(p)}else if(d.pc)p.ed.l[d.pc].c=e.target.value})
  render(p);return p}
 function point(p,c,x){const v=c.dataset.pts.split(',').map(Number),b=c.getBoundingClientRect(),i=Math.min(v.length-1,Math.max(0,Math.round((x-b.left)/b.width*(v.length-1)))),l=$('.cx',c),X=8+i*374/(v.length-1);l.setAttribute('x1',X);l.setAttribute('x2',X);$('.cap',p.el).textContent=i===11?`CAD ${amt(v[i])} now`:`CAD ${amt(v[i])} at the end of ${MON[i]}`}
 /* The document around the mockups */
 const D=[
 {id:'look',q:'Which look?',why:'you asked for better fonts and are not happy with the design.',ch:'every page. All three stay green, and all three fonts line amounts up in columns. The font V1 uses, DM Sans, cannot do that.',risk:'low. Colours and fonts live in one file and can be swapped later.',wait:'the building steps cannot start.',o:[['a','Moss','Deep green header, narrow strong figures. Long peso amounts fit on one line.'],['b','Account book','White paper with green lines and round letters, like a Japanese household book and the cat in the logo.'],['c','V1, refined','The cream and olive you know, with a book serif for figures.']]},
 {id:'font',q:'May the font files go into the app?',why:'V2 uses only the fonts of the phone, and a new package or outside request needs your yes.',ch:'one or two font files are added to the app, about 30 KB for Moss. No package, no request to another company, and they work offline.',risk:'low. All are free to use under the Open Font License.',wait:'the layout can be built, but with the phone’s own font.',o:[['files','Yes, as files in the app',''],['no','No, keep the phone’s font','']]},
-{id:'act',q:'Where do the buttons of a row go?',why:'you named two ways, and every list depends on it.',ch:'the star, edit and delete buttons leave the rows.',risk:'holding is invisible. So the same buttons also stand, with their names, in the opened row.',wait:'step 3 waits, and with it all lists.',o:[['hold','Hold for a menu, tap to open','One hand, nothing to switch on, all actions of a row.'],['edit','An Edit button on the page','Easy to find, and quick for many rows. But it is one more tap each time, and the crowded rows come back while it is on.']]},
-{id:'row',q:'How does a budget show what is left?',why:'this is the most used screen and the boldest idea here.',ch:'the row itself is the bar. The shade is what is left, the line is today. Shade past the line: you have more left than days.',risk:'the shade has to be learned once. The amount and “left” or “over” always say it in words.',wait:'step 4 waits.',o:[['fill','Shaded row with today line',''],['bar','Thin bar under the row','Closer to V1.'],['num','Only the amount','Calmest. You no longer see who runs low.']]},
+{id:'act',q:'Where do the buttons of a row go?',why:'you wrote that we have click and hold, so I marked it as your pick. Change it only if you want to.',ch:'star, edit and delete leave the rows. A tap shows information only, holding shows the actions.',risk:'holding is invisible. The app says it once, when you first open a row. Screen readers and keyboards have their own way to the menu, see section 2.',wait:'nothing waits, unless you change it.',o:[['hold','Hold for the actions, tap for information','One hand, nothing to switch on, each action in one place.'],['edit','An Edit button on the page','Easy to find, and quick for many rows. While it is on, a tap opens the actions. But it is one more tap each time, and the crowded rows come back.']]},
+{id:'row',q:'How does a budget show its state?',why:'the shade put a lot of colour on the page. You suggested the colour of the amount, and I agree.',ch:'rows stay plain. The amount is in the normal colour with 25% or more left, amber with less than 25% left, red when over. A tap shows the exact percentage.',risk:'in December a yearly budget is often amber although it is on plan. Colour is never the only sign: “left”, “Running low” and “over” are written.',wait:'step 4 waits.',o:[['color','Colour of the amount','Calm. Only what needs a look stands out.'],['fill','Shaded row','To compare. The shade is the share that is left. You see it at a glance, but it fills the page with colour.']]},
 {id:'cash',q:'Does Cash Flow open with categories or with every item?',why:'today it lists all items of the month, one after the other.',ch:'the categories come first, the largest on top. A tap shows the items inside.',risk:'an item is one tap further away. Search still finds it directly.',wait:'step 5 waits.',o:[['fold','Categories first',''],['all','Every item, as now','']]},
-{id:'home',q:'What comes first on Home?',why:'only you know which question you open the app with.',ch:'the order of the new page, and the app opens on it instead of on Budgets.',risk:'low, the parts are the same.',wait:'step 7 waits, nothing else.',o:[['have','What we have','Then December, budgets running low, things to look at.'],['month','What is left this month','Then budgets running low, what we have, things to look at.']]},
+{id:'acct',q:'One Transactions page instead of Ledgers: where do you choose the account?',why:'you suggested combining them. Both pages list the same lines, Ledgers only adds the balance.',ch:'Ledgers leaves More, and its address leads to Transactions. All accounts are shown first, without a running balance, because the lines mix accounts and currencies. With one account chosen, its expected balance is the main figure, and each line shows the balance after it. On bigger screens, that is a column.',risk:'low, both balances exist in the app today. The total in and out of an account no longer stands at the top.',wait:'step 6 waits, and Ledgers stays as it is.',o:[['title','Next to the title','The list starts at the top. One tap shows every account with its balance.'],['strip','In a row under the title','Every balance is in view at once, sideways. It takes the place of one row.']]},
+{id:'home',q:'What comes first on Home?',why:'only you know which question you open the app with.',ch:'the order of the new page, and the app opens on it instead of on Budgets.',risk:'low, the parts are the same.',wait:'step 7 waits, nothing else.',o:[['have','What we have','Then December, budgets low or over, things to look at.'],['month','What is left this month','Then budgets low or over, what we have, things to look at.']]},
 {id:'bar',q:'What leaves the bar at the bottom?',why:'Home is a sixth entry, and there is room for five.',ch:'one page moves behind More.',risk:'the moved page takes one tap more.',wait:'step 7 waits, nothing else.',o:[['notes','Notes moves to More',''],['cash','Cash Flow moves to More','Home already shows what was kept this month.'],['six','Keep all six','Smaller targets, and the names get tight.']]},
-{id:'cur',q:'May the currency stand once at the top?',why:'your rule for V2 says that every amount is shown with its currency.',ch:'on pages that show one currency at a time, CAD stands in the header, which always stays visible. Pages that mix currencies, like Notes, keep it on each row.',risk:'someone could misread a row in a cropped screenshot. Currencies are still never added up.',wait:'every row keeps its code, as now.',o:[['once','Once, in the header',''],['row','On every row','']]},
+{id:'cur',q:'May the currency stand once at the top?',why:'your rule for V2 says that every amount is shown with its currency.',ch:'on pages that show one currency at a time, CAD stands in the header, which always stays visible. Pages that mix currencies, like Notes or Transactions with all accounts, keep it on each row.',risk:'someone could misread a row in a cropped screenshot. Currencies are still never added up.',wait:'every row keeps its code, as now.',o:[['once','Once, in the header',''],['row','On every row','']]},
 {id:'dark',q:'Add a dark version of the app?',why:'the app has only a light one today, and you did not ask for this.',ch:'the app follows the phone’s setting. “Light or dark” at the top of this page shows it.',risk:'each page needs a check in both.',wait:'nothing waits. It is the last step.',o:[['yes','Yes, as the last step',''],['no','No, light only','']]}]
-const REC={look:'a',font:'files',act:'hold',row:'fill',cash:'fold',home:'have',bar:'notes',cur:'once',dark:'yes'}
+const REC={look:'a',font:'files',act:'hold',row:'color',cash:'fold',home:'have',bar:'notes',cur:'once',acct:'title',dark:'yes'}
 const WIDE=[['Choosing and checking a bank file','Every row has to be compared with what is there.',1],['Undoing an import','It deletes many lines at once.',1],['Writing and changing category rules','They only act on imports. Accepting a suggested rule stays on the phone.',1],['Full report table, every item by month','Up to 18 columns. The phone gets months, one by one.',1],['Exporting a spreadsheet','One tap, and it works on a phone today.',0],['Inviting and removing people','A short form, fine on a phone.',0]]
-const PUR=[['In the bar',[['home','See in ten seconds where we stand, and what needs a look.','new'],['budgets','See how much can still be spent this month, and on what.'],['cash','See whether more came in than went out, and where it went.'],['tx','Find a payment, then check or fix it.']]],
-['Behind More',[['notes','Remember money that is in no account yet: lent, owed, paid ahead.','guess'],['reports','See how the year is going and where it ends.'],['ledgers','See what is in each account, and which lines led to it.','guess'],['projects','Compare what the two-currency projects cost.'],['project','See what is left for this project, whichever currency was paid.'],['categories','Keep the list that budgets and Cash Flow are sorted by.'],['sharing','See who can see which account, and change it.'],['export','Take a copy of the books away.'],['import','Bring in a bank file after checking it.','wide'],['rules','Teach the import which category a shop belongs to.','wide']]],
+const PUR=[['In the bar',[['home','See in ten seconds where we stand, and what needs a look.','new'],['budgets','See how much can still be spent this month, and on what.'],['cash','See whether more came in than went out, and where it went.'],['tx','Find a payment, then check or fix it. Choose an account to see what should be in it now.']]],
+['Behind More',[['notes','Remember money that is in no account yet: lent, owed, paid ahead.','guess'],['reports','See how the year is going and where it ends.'],['projects','Compare what the two-currency projects cost.'],['project','See what is left for this project, whichever currency was paid.'],['categories','Keep the list that budgets and Cash Flow are sorted by.'],['sharing','See who can see which account, and change it.'],['export','Take a copy of the books away.'],['import','Bring in a bank file after checking it.','wide'],['rules','Teach the import which category a shop belongs to.','wide']]],
 ['Reached from another page',[['transfers','Decide which pairs were only money moved between own accounts.'],['signin','Let in the people on the list. Nothing changes but font and colour.']]]]
 const T={new:'New',guess:'I am least sure here',wide:'Bigger screen'}
 const NOTES={
-home:['New. In this order: what we have, December so far, the three budgets that run low first, things to look at, the end of the year.','It answers from the most lasting to the most urgent. Each currency keeps its own figure, none are added up. Slide over the line to read a month. Every row leads to its page.'],
-budgets:['Only what is left. Tap a row for what was spent, a sum per day and the actions. The three summary boxes became one figure, with the currency as a switch.','Yearly budgets have their own today line, further left. Paid in full, like rent, is quiet now instead of red. Income moved to the end, because it is not something left to spend.'],
-cash:['The month sits next to the title. Tap it for the whole year, or swipe across the figure. One figure says what was kept, two bars show why.','The month, search, category and “hide zero” took three rows under the title. Items without any amount are now always left out.'],
-tx:['Search and filter are in the header. Days are headings, so no row repeats its date. Account, balance and actions are one tap away.','The sums over all years are gone: they answered nothing. A total appears when you search. Try “corner”. A payment without a category offers likely ones when tapped.'],
-notes:['One line for the note, one for day and category. Delete is behind tap or hold.','The bin on every row was the loudest thing on the page.'],
+home:['New. The main figure comes first and is by far the largest. Then separate groups, each with a large heading and wide space above it:  December so far, the monthly budgets that are low or over, things to look at, the end of the year.','With even spacing, nothing looked more important than the rest. Rows of one group now stand close together, and no boxes are needed. It answers from the most lasting to the most urgent. Each currency keeps its own figure, none are added up. Slide over the line to read a month. Every row leads to its page.'],
+budgets:['Only what is left, and the colour of the amount says how it stands. Tap a row for the exact percentage, what was spent and a sum per day. Hold it for the actions. The three summary boxes became one figure, with the currency as a switch.','The upright line marked “Today” is gone. It showed where spending would be today at an even pace. The opened row says that in words, and the thin lines that remain only separate rows. Income moved to the end, because it is not something left to spend.',`<ul class="states"><li><b>358.20 left</b><span>Normal: 25% or more is left</span></li><li><b style="color:var(--low)">148.20 left</b><span>Amber, “Running low”: less than 25% is left</span></li><li><b style="color:var(--over)">8.65 over</b><span>Red: more was spent than planned</span></li><li><b style="color:var(--mut);font-weight:500!important">0.00 left</b><span>Grey: used exactly, like paid rent</span></li></ul>`],
+cash:['The month sits next to the title. Tap the month for the whole year, or swipe across the header. One figure says what was kept. Tap the header to change the graph under it: this month’s in and out, or what was kept month by month, with the step from the month before. The graph you see is underlined.','The month, search, category and “hide zero” took three rows under the title. Items without any amount are now always left out. A drag is always a swipe and never switches the graph. The two names under the graph are buttons, for keyboards and screen readers.'],
+tx:['It replaces Ledgers. “All accounts” next to the title lets you choose one. Then its expected balance is the main figure, and each line shows the balance after it. Each day is a heading in its own band, with the sum of the day for each currency.','Both pages listed the same lines. The balance answers “does this match my bank?”, and only one account can answer it. With all accounts there is no running balance, and currencies are never added up. The sums over all years are gone; a total appears when you search. Try “corner”.','',`<div class="sub-n"><h4>Splitting a payment</h4><p>The bank line stays one row, with the real amount. Its parts hang below it on a rail, each with its own category. The balance counts the bank line once.</p><p><button class="btn" data-show="split">Show a split payment</button><button class="btn" data-show="editor">Open the split editor</button></p><p><b>The app does this already:</b> split into parts with a category each, show what is left while you type, refuse to save unless the parts add up, and change or join them later. Budgets and Cash Flow count each part in its category.</p><p><b>This would change:</b></p><ul class="news"><li>Today each part is a separate line that says “Part of a split”. The real amount is not shown, and other payments of that day can stand between the parts.</li><li>Today the balance moves with every part. Then it moves once.</li><li>Today Save can always be tapped, and then complains. Then it stays off until the parts add up to the cent, and what is unassigned stands right above it.</li><li>New: one tap puts the rest into a part. The amounts start empty; today the first part starts with all of it.</li></ul></div>`],
+notes:['One line for the note, one for day and category. Delete is behind holding.','The bin on every row was the loudest thing on the page.'],
 more:['One list without boxes, each entry with a word on what is behind it.','The name and “Accounts and sharing” link above every page moves here and frees a row everywhere.'],
 reports:['Five round tabs became one menu next to the title, each with its question. Each report opens with its answer.','On a phone, the report by month lists months instead of a table that scrolls sideways. Try the menu.'],
-ledgers:['Accounts and balances first, then the lines with the balance after each.','Here the balance is the large figure and the payment the small one. On Transactions it is the other way round.'],
-projects:['What is left is the large figure, and the shade works as in Budgets. Without a budget, it shows what was spent.','The same idea in both places has to be learned only once.'],
+projects:['What is left is the large figure, and the colour of the amount works as in Budgets. Without a budget, it shows what was spent.','The same idea in both places has to be learned only once.'],
 project:['Three summary boxes became one figure and one line. The amount that was paid stands without ≈, the rate is one tap away.','What is left is the reason to open a project.'],
 categories:['Name and how often it is used. Type and code open on tap.','The code only matters for the export.'],
-sharing:['Who sees an account stands under its name. Share, edit and delete are behind tap or hold.','Up to three buttons beside every account pushed the names into narrow columns.'],
+sharing:['Who sees an account stands under its name. Tap shows who may do what. Share, edit and delete are behind holding.','Up to three buttons beside every account pushed the names into narrow columns.'],
 export:['Nothing but the choice and the button.','The long explanation about spreadsheets moves behind a help link.'],
 import:['On a phone, it says where to do it and lists earlier imports.','See section 5.'],
-rules:['Suggestions can be accepted here. The rest is for reading.','Rules only act when a file is imported.'],
-transfers:['One pair is open at a time. Answer it, and the next one opens.','Here the buttons are the point of the page, so they stay visible.']}
-const OPT={budgets:'row',cash:'cash',home:'home',more:'bar',tx:'cur'}
+rules:['Hold a suggestion to accept or dismiss it. The rest is for reading.','Rules only act when a file is imported.'],
+transfers:['One pair is open at a time and shows both payments. Hold it to answer, and the next one opens.','It works like every other list, and the line at the top says so.']}
+const OPT={budgets:'row',cash:'cash',home:'home',more:'bar',tx:'acct'}
 
 let mem={};try{mem=JSON.parse(localStorage.getItem('ek-redesign')||'{}')}catch{}
 mem.picks??={};mem.pur??={};mem.wide??={}
+/* Ledgers is part of Transactions now. What was written about it is kept there. */
+if(mem.pur.ledgers){mem.pur.tx=[mem.pur.tx,'Ledgers: '+mem.pur.ledgers].filter(Boolean).join('\n')}delete mem.pur.ledgers
+/* Second version: holding is the owner's choice, and the budget row is asked again with other options. */
+if(mem.v!==2){mem.v=2;delete mem.picks.row;mem.picks.act='hold'}
+for(const k in mem.picks)if(!D.find(d=>d.id===k)?.o.some(o=>o[0]===mem.picks[k]))delete mem.picks[k]
 const pick=k=>mem.picks[k]??REC[k]
 const keep=()=>{try{localStorage.setItem('ek-redesign',JSON.stringify(mem))}catch{}}
 const optName=(d,v)=>d.o.find(o=>o[0]===v)[1]
@@ -565,7 +729,7 @@ $('#pur').innerHTML=PUR.map(([h,l])=>`<h3>${h}</h3><ul>${l.map(([k,t,g])=>`<li d
 $('#demo').innerHTML=stage('budgets','Budgets')
 $('#actpick').innerHTML=picker(D[2])
 $('#dirs').innerHTML=D[0].o.map(([v,n],i)=>`<div class="dir" data-dir="${v}"><div class="phone" data-s="budgets" role="group" aria-label="${n}, sample"></div><div><h3>${n}${v==='a'?' <span class="tag">Recommended</span>':''}</h3><p>${['Archivo. Its narrow figures keep long amounts large. The green header makes the app easy to recognise and marks what stays put. My pick, because the figures carry it.','M PLUS Rounded 1c, a Japanese round font. Friendly and closest to the logo. Wider letters, so long names wrap sooner.','Instrument Sans with Literata for figures. Safest and warmest, but also the closest to what you did not like.'][i]}</p><button class="btn" data-d="look" data-p="${v}">Use ${n}</button></div></div>`).join('')
-$('#pages').innerHTML=PUR.flatMap(x=>x[1]).filter(x=>NOTES[x[0]]).concat([['more','The way to everything that is used less often.']]).map(([k,t])=>`<section class="pg" id="p-${k}"><div class="two"><div class="pgh"><h3>${PAGE[k]==='Lake cabin'?'One project':PAGE[k]}</h3><p>${t}</p></div>${stage(k,PAGE[k])}<div class="note"><p><b>What changed:</b> ${NOTES[k][0]}</p><p><b>Why:</b> ${NOTES[k][1]}</p>${OPT[k]?`<p style="margin-top:16px"><b>Your choice:</b> ${D.find(d=>d.id===OPT[k]).q}</p>${picker(D.find(d=>d.id===OPT[k]))}`:''}</div></div></section>`).join('')
+$('#pages').innerHTML=PUR.flatMap(x=>x[1]).filter(x=>NOTES[x[0]]).concat([['more','The way to everything that is used less often.']]).map(([k,t])=>`<section class="pg" id="p-${k}"><div class="two"><div class="pgh"><h3>${PAGE[k]==='Lake cabin'?'One project':PAGE[k]}</h3><p>${t}</p></div>${stage(k,PAGE[k])}<div class="note"><p><b>What changed:</b> ${NOTES[k][0]}</p>${NOTES[k][2]||''}<p><b>Why:</b> ${NOTES[k][1]}</p>${NOTES[k][3]||''}${OPT[k]?`<p style="margin-top:16px"><b>Your choice:</b> ${D.find(d=>d.id===OPT[k]).q}</p>${picker(D.find(d=>d.id===OPT[k]))}`:''}</div></div></section>`).join('')
 $('#wide').innerHTML=WIDE.map(([n,t],i)=>`<li><div><b>${n}</b><p>${t}</p></div><button class="btn" data-w="${i}"></button></li>`).join('')
 $('#dec').innerHTML=D.map(d=>`<li id="d-${d.id}"><h3>${d.q}</h3><dl><div><dt>Why I ask:</dt> <dd>${d.why}</dd></div><div><dt>What changes:</dt> <dd>${d.ch}</dd></div><div><dt>Risk:</dt> <dd>${d.risk}</dd></div><div><dt>If you wait:</dt> <dd>${d.wait}</dd></div></dl>${picker(d)}</li>`).join('')
 const wideOn=i=>mem.wide[i]??!!WIDE[i][2]
@@ -578,6 +742,7 @@ function sync(re){const r=document.documentElement;r.dataset.dir=pick('look');r.
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset
  if(d.p){const y=b.getBoundingClientRect().top;mem.picks[d.d]=d.p;sync(true);scrollBy(0,b.getBoundingClientRect().top-y)}
  else if(d.w){mem.wide[d.w]=!wideOn(d.w);sync()}
+ else if(d.show){const p=phones.find(p=>p.el===$('#p-tx .phone'));shut(p,true);go(p,'tx');const t=TX.flatMap(x=>x[1]).find(t=>t[0]===(d.show==='split'?'Bulk store':'Farm market'));refocus(p,{n:t[0],tx:t});const s=$('.scr',p.el);s.scrollTop=document.activeElement.getBoundingClientRect().top-s.getBoundingClientRect().top-140;p.el.scrollIntoView({block:'center'});if(d.show==='editor')splitter(p,t)}
  else if('full' in d||'home' in d){const p=phones.find(p=>p.el===$('.phone',b.closest('.under').parentElement));'full' in d?full(p,true):go(p,p.first)}
  else if(b.closest('.pur')){const li=b.closest('li'),k=li.dataset.k;let t=$('textarea',li);if(!t){t=document.createElement('textarea');t.setAttribute('aria-label','What is this page for?');t.placeholder='What is this page for?';t.value=mem.pur[k]||'';t.oninput=()=>{mem.pur[k]=t.value;sync()};li.append(t)}else t.hidden=!t.hidden;b.setAttribute('aria-expanded',!t.hidden);if(!t.hidden)t.focus()}})
 $('#recs').onclick=()=>{D.forEach(d=>mem.picks[d.id]??=REC[d.id]);sync(true)}
@@ -585,6 +750,7 @@ $('#copy').onclick=async e=>{const o=$('#out'),b=e.currentTarget;let ok=false;tr
 $('#mode').onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=dark?'light':'dark'}
 document.documentElement.dataset.dir=pick('look')
 $$('.phone').forEach(el=>phone(el,el.dataset.s))
+const refit=()=>phones.forEach(fit);document.fonts.ready.then(refit);addEventListener('resize',refit)
 $$('.pur li').forEach(li=>{if(mem.pur[li.dataset.k])$('button',li).click()});document.activeElement?.blur();sync()
 </script>
 </body>
