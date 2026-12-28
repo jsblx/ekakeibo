@@ -52,7 +52,7 @@ test('the books of one currency are downloaded as a spreadsheet file', async ({ 
   expect(Object.keys(cad.book)).toEqual(['BudgetItemized', 'Itemization', 'Categories', 'Notes'])
   for (const rows of Object.values(cad.book)) expect(rows.length).toBeGreaterThan(1)
 
-  await page.getByLabel('Currency').selectOption('PHP')
+  await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: 'PHP' }).click()
   const php = await downloadFrom(page, 'Download PHP file')
   expect(php.name).toBe(`ekakeibo-PHP-${today()}.xlsx`)
   expect(php.book.Itemization!.length).toBeGreaterThan(1)
