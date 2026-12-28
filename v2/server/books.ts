@@ -1,12 +1,13 @@
 import type { Context, Hono } from 'hono'
-import { budgetFigures, budgetPeriod } from '../app/data/budget-figures.ts'
+import { budgetFigures, budgetOfMonth, budgetPeriod } from '../app/data/budget-figures.ts'
 import type { CategoryDetails } from '../app/data/books-types.ts'
-import { isDate, monthEnd } from '../app/data/dates.ts'
-import { negate } from '../app/data/money.ts'
+import { isDate, monthEnd, monthsBetween } from '../app/data/dates.ts'
+import { decimalsOf, negate, scaleAmount } from '../app/data/money.ts'
 import { budgetTotals, cashFlowTotals } from '../app/data/totals.ts'
 import type {
   BudgetLine,
   BudgetList,
+  BudgetMonths,
   CashFlow,
   CashFlowLine,
   Favourite,
@@ -39,6 +40,8 @@ export const PAGE_SIZE = 100
 /** Categories are read all at once, to choose from. V1 read no more than 1000 rows of them. */
 const MOST_CATEGORIES = 1000
 const MOST_FAVOURITES = 200
+/** Ten years of budgets at once. */
+const MOST_MONTHS = 120
 
 /** The ids of the accounts that the person $1 sees: their own and those shared with them. */
 export const VISIBLE_ACCOUNTS = `
@@ -125,6 +128,64 @@ export async function readBudgetLines(
     ...line,
     ...budgetFigures(line, line.kind === 'spending' ? negate(line.used) : line.used, today),
   }))
+}
+
+/**
+ * What the person $1 spent in each month from `from` to `until`, both "YYYY-MM", against the budgets
+ * as they were then. Only their own books, as for the budgets themselves.
+ */
+async function readBudgetMonths(query: Query, personId: string, from: string, until: string): Promise<BudgetMonths[]> {
+  const { rows } = await query<{
+    currency: string
+    month: string
+    spent: string
+    isKept: boolean
+    monthly: string
+    yearly: string
+  }>(
+    `with months as (
+       select generate_series($2::date, $3::date, interval '1 month')::date as month
+     ), spent as (
+       -- As in Cash Flow: without a category, what went out is spending. Transfers are not.
+       select a.currency, date_trunc('month', t.date)::date as month, -sum(t.amount) as amount
+       from ekakeibo.transactions t
+       join ekakeibo.accounts a on a.id = t.account_id
+       left join ekakeibo.categories c on c.id = t.category_id
+       where t.owner_id = $1 and t.transfer_id is null
+         and t.date >= $2::date and t.date < $3::date + interval '1 month'
+         and (c.kind = 'spending' or (t.category_id is null and t.amount < 0))
+       group by 1, 2
+     ), kept as (
+       select k.currency, k.amount, k.period, k.month as from_month,
+         lead(k.month) over (partition by k.budget_id order by k.month) as next_month
+       from ekakeibo.budget_months k where k.owner_id = $1 and k.kind = 'spending'
+     ), planned as (
+       select k.currency, m.month,
+         coalesce(sum(k.amount) filter (where k.period = 'monthly'), 0) as monthly,
+         coalesce(sum(k.amount) filter (where k.period = 'yearly'), 0) as yearly
+       from months m join kept k on k.from_month <= m.month and (k.next_month is null or k.next_month > m.month)
+       group by 1, 2
+     )
+     select c.currency, to_char(m.month, 'YYYY-MM') as month, coalesce(s.amount, 0)::text as spent,
+       p.month is not null as "isKept", coalesce(p.monthly, 0)::text as monthly, coalesce(p.yearly, 0)::text as yearly
+     from (select currency from spent union select currency from planned) c
+     cross join months m
+     left join spent s on s.currency = c.currency and s.month = m.month
+     left join planned p on p.currency = c.currency and p.month = m.month
+     order by c.currency, m.month`,
+    [personId, `${from}-01`, `${until}-01`],
+  )
+  const byCurrency = new Map<string, BudgetMonths>()
+  for (const { currency, month, spent, isKept, monthly, yearly } of rows) {
+    const line: BudgetMonths = byCurrency.get(currency) ?? { currency, months: [] }
+    line.months.push({
+      month,
+      spent: scaleAmount(spent, 1, 1, decimalsOf(currency)),
+      budget: isKept ? budgetOfMonth({ monthly, yearly }, currency) : null,
+    })
+    byCurrency.set(currency, line)
+  }
+  return [...byCurrency.values()]
 }
 
 export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) {
@@ -392,6 +453,13 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       readBudgetLines(query, personId, today, { search, categoryIds: ids }),
     )
     return c.json({ lines, totals: budgetTotals(lines) } satisfies BudgetList)
+  })
+
+  app.get('/api/budgets/months', async (c) => {
+    const [from, until] = [requireMonth(c.req.query('from')), requireMonth(c.req.query('until'))]
+    const count = monthsBetween(from, until) + 1
+    if (count < 1 || count > MOST_MONTHS) throw new Refusal(400, 'invalid_date')
+    return c.json(await asPerson(c, ({ personId, query }) => readBudgetMonths(query, personId, from, until)))
   })
 
   const PERIODS = ['monthly', 'yearly'] as const

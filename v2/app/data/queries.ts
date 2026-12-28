@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
-import type { DataSource, Favourite, FavouriteList, LineFilter, NewNote, TransactionFilter } from './types.ts'
+import type { DataSource, Favourite, FavouriteList, LineFilter, MonthRange, NewNote, TransactionFilter } from './types.ts'
 
 /** The hooks that the pages use for every read and save. */
 
@@ -33,6 +33,16 @@ export function useCategories() {
 export function useBudgets(filter: LineFilter) {
   const source = useSource()
   return useQuery({ ...read, queryKey: ['data', 'budgets', filter], queryFn: () => source.listBudgets(filter) })
+}
+
+/** Spent and planned in each month, for each currency apart. */
+export function useBudgetMonths(range: MonthRange) {
+  const source = useSource()
+  return useQuery({
+    ...read,
+    queryKey: ['data', 'budgets', 'months', range],
+    queryFn: () => source.listBudgetMonths(range),
+  })
 }
 
 export function useCashFlow(filter: LineFilter & { month: string; hideZero: boolean }) {

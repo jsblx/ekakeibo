@@ -1,7 +1,17 @@
 import { api, ApiError } from './api.ts'
 import { today } from './dates.ts'
 import type { AccountDetails } from './sharing-types.ts'
-import type { BudgetList, CashFlow, Category, DataSource, Favourite, Note, Page, TransactionPage } from './types.ts'
+import type {
+  BudgetList,
+  BudgetMonths,
+  CashFlow,
+  Category,
+  DataSource,
+  Favourite,
+  Note,
+  Page,
+  TransactionPage,
+} from './types.ts'
 
 /** Makes "path?a=1&b=2&b=3". Leaves out what is empty. */
 export function withQuery(path: string, values: Record<string, string | string[] | boolean | undefined>) {
@@ -21,6 +31,7 @@ export function createServerSource(): DataSource {
     listCategories: () => api<Category[]>('GET', 'categories'),
     listBudgets: ({ search, categoryIds }) =>
       api<BudgetList>('GET', withQuery('budgets', { today: today(), search, category: categoryIds })),
+    listBudgetMonths: ({ from, until }) => api<BudgetMonths[]>('GET', withQuery('budgets/months', { from, until })),
     getCashFlow: ({ month, search, categoryIds, hideZero }) =>
       api<CashFlow>('GET', withQuery('cash-flow', { month, search, category: categoryIds, hideZero })),
     listTransactions: ({ search, accountIds, categoryIds, currency, cursor }) =>
@@ -45,6 +56,7 @@ export function createUnavailableSource(): DataSource {
     listAccounts: fail,
     listCategories: fail,
     listBudgets: fail,
+    listBudgetMonths: fail,
     getCashFlow: fail,
     listTransactions: fail,
     listNotes: fail,

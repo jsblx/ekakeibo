@@ -1,9 +1,9 @@
-import { budgetFigures } from '../budget-figures.ts'
-import { isDate, today as todayHere } from '../dates.ts'
+import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
+import { isDate, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
 import { addAmounts, CURRENCIES, decimalsOf, fromMinorUnits, isAmount, negate, signOf, totalsByCurrency } from '../money.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
-import type { BudgetLine, CashFlowLine, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
-import { ACCOUNTS, makeRecords, OPENING, RULES } from './records.ts'
+import type { BudgetLine, BudgetMonth, CashFlowLine, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
+import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES } from './records.ts'
 
 export const PAGE_SIZE = 100
 
@@ -111,6 +111,42 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
         ]
       }).sort(byCategory)
       return Promise.resolve({ lines, totals: budgetTotals(lines) })
+    },
+
+    listBudgetMonths({ from, until }) {
+      const firstMonth = transactions.at(-1)!.date.slice(0, 7)
+      const spending = RULES.filter((rule) => rule.kind === 'spending').map((rule) => ({
+        ...rule,
+        currency: currencyOf.get(rule.accountId)!,
+        steps: budgetSteps(rule, today, firstMonth),
+      }))
+      const months = monthsFrom(from, monthsBetween(from, until) + 1)
+      return Promise.resolve(
+        [...new Set(spending.map((rule) => rule.currency))].sort().map((currency) => {
+          const rules = spending.filter((rule) => rule.currency === currency)
+          return {
+            currency,
+            months: months.map((month): BudgetMonth => {
+              const sums = sumsFor(month)
+              const planned = (period: 'monthly' | 'yearly') =>
+                addAmounts(
+                  '0',
+                  ...rules
+                    .filter((rule) => rule.budget?.period === period)
+                    .map((rule) => fromMinorUnits(rule.steps.findLast((step) => step.from <= month)?.cents ?? 0n, 2)),
+                )
+              return {
+                month,
+                spent: negate(addAmounts('0.00', ...rules.map(({ item }) => sums.get(`${currency}:${item}`) ?? '0.00'))),
+                budget:
+                  month < firstMonth
+                    ? null
+                    : budgetOfMonth({ monthly: planned('monthly'), yearly: planned('yearly') }, currency),
+              }
+            }),
+          }
+        }),
+      )
     },
 
     getCashFlow({ month, search, categoryIds, hideZero }) {

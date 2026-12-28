@@ -5,7 +5,7 @@ import { addBookRoutes } from './books.ts'
 import { hashToken, type PersonScope } from './database.ts'
 import { addExportRoutes } from './export.ts'
 import { addImportRoutes } from './imports.ts'
-import { normalizeEmail, readBody, requireAmount, requireCurrency, requireId, requireName } from './input.ts'
+import { normalizeEmail, readBody, requireAmount, requireCurrency, requireDate, requireId, requireName } from './input.ts'
 import { addProjectRoutes } from './projects.ts'
 import { addReportRoutes } from './reports.ts'
 import { addSplitRoutes } from './splits.ts'
@@ -43,7 +43,14 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
 
   async function asPerson<T>(c: Context, work: (scope: PersonScope) => Promise<T>): Promise<T> {
     const token = sessionToken(c)
-    const done = token ? await database.asPerson(token, work) : null
+    const today = c.req.method === 'GET' ? undefined : c.req.header('X-Today')
+    const done = token
+      ? await database.asPerson(token, async (scope) => {
+          // For the triggers that keep the budget of each month. Without it, the day in UTC counts.
+          if (today !== undefined) await scope.query(`select set_config('ekakeibo.today', $1, true)`, [requireDate(today)])
+          return work(scope)
+        })
+      : null
     if (!done) throw new Refusal(401, 'signed_out')
     return done.result
   }

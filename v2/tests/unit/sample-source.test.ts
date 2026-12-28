@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addAmounts, totalsByCurrency } from '../../app/data/money.ts'
+import { addAmounts, negate, totalsByCurrency } from '../../app/data/money.ts'
 import { createSampleSource, PAGE_SIZE } from '../../app/data/sample/source.ts'
 import type { DataSource, NewNote, Transaction, TransactionFilter } from '../../app/data/types.ts'
 
@@ -52,6 +52,22 @@ describe('transactions', () => {
     const data = source()
     const currencyOf = new Map((await data.listAccounts()).map((a) => [a.id, a.currency]))
     for (const t of await allTransactions(data)) expect(t.money.currency).toBe(currencyOf.get(t.accountId))
+  })
+})
+
+describe('the budget of each month', () => {
+  test('is lower in the past, and stands against what Cash Flow has as spending', async () => {
+    const data = source()
+    const found = await data.listBudgetMonths({ from: '2028-06', until: '2030-06' })
+    expect(found.map(({ currency }) => currency)).toEqual(['CAD', 'PHP', 'USD'])
+    for (const { currency, months } of found) {
+      expect(months).toHaveLength(25)
+      expect(months[0]).toEqual({ month: '2028-06', spent: '0.00', budget: null })
+      const { totals } = await data.getCashFlow({ month: '2030-05' })
+      expect(months.at(-2)!.spent).toBe(negate(totals.find((total) => total.currency === currency)!.spending))
+    }
+    const budgetIn = (month: string) => found[0]!.months.find((one) => one.month === month)!.budget
+    expect(['2028-07', '2029-10', '2030-01', '2030-06'].map(budgetIn)).toEqual(['3211.73', '3310.03', '3408.33', '3408.33'])
   })
 })
 

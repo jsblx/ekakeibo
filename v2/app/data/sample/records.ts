@@ -70,6 +70,26 @@ export const RULES: Rule[] = [
   rule('travel', 'Leisure', 'Software', 2, [500, 2_200], ['Photo storage', 'Editing app'], monthly(3_500n)),
 ]
 
+/** So many months ago, budgets went up to this many percent of what they are now. */
+const RAISES = [
+  { monthsAgo: 8, percent: 94n },
+  { monthsAgo: 5, percent: 100n },
+]
+
+/** What the budget of a rule was: each amount in cents counts from its month on. The first one is from `firstMonth`. */
+export function budgetSteps({ budget, range }: Rule, today: string, firstMonth: string): { from: string; cents: bigint }[] {
+  if (!budget) return []
+  // What costs the same every month was always planned at that.
+  if (range[0] === range[1]) return [{ from: firstMonth, cents: budget.cents }]
+  return [
+    { from: firstMonth, cents: (budget.cents * 88n) / 100n },
+    ...RAISES.map(({ monthsAgo, percent }) => ({
+      from: addMonths(today.slice(0, 7), -monthsAgo),
+      cents: (budget.cents * percent) / 100n,
+    })),
+  ]
+}
+
 const NOTE_TEXTS = [
   'Split the dinner bill',
   'Lent cash for the bus',
