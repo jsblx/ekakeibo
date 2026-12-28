@@ -2,7 +2,8 @@
   white-space: nowrap;
 }
 
-.unit {
+.unit,
+.quiet {
   color: var(--color-text-muted);
   font-family: var(--font-body);
   font-size: var(--text-small);
