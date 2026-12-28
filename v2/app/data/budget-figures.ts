@@ -1,5 +1,5 @@
 import { addMonths, daysBetween, monthEnd } from './dates.ts'
-import { decimalsOf, scaleAmount, subtract } from './money.ts'
+import { addAmounts, decimalsOf, scaleAmount, subtract } from './money.ts'
 import type { BudgetFigures, Period } from './types.ts'
 
 /** Which transactions count for a budget on this day: from `from` up to, but without, `to`. */
@@ -25,4 +25,10 @@ export function budgetFigures(
       ? scaleAmount(budget, 1, 1, decimals)
       : scaleAmount(budget, Number(today.slice(5, 7)), 12, decimals)
   return { accrued, budgetToDate, used, remaining: subtract(budgetToDate, used) }
+}
+
+/** What budgets are for one month together: the sum of the monthly ones and a twelfth of the yearly ones. */
+export function budgetOfMonth({ monthly, yearly }: Record<Period, string>, currency: string): string {
+  const decimals = decimalsOf(currency)
+  return addAmounts(scaleAmount(monthly, 1, 1, decimals), scaleAmount(yearly, 1, 12, decimals))
 }

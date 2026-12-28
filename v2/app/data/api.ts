@@ -1,3 +1,5 @@
+import { today } from './dates.ts'
+
 /** Requests to our own server. */
 
 const MESSAGES: Record<string, string> = {
@@ -52,7 +54,11 @@ const refusal = (status: number, answer: unknown) => new ApiError(status, (answe
 export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object) {
   const response = await request(path, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      // Only this device knows the day where the person is. The budget of a month is kept by it.
+      ...(method === 'GET' ? {} : { 'X-Today': today() }),
+    },
     body: body ? JSON.stringify(body) : undefined,
   })
   if (response.status === 204) return undefined as T

@@ -178,6 +178,7 @@ describe.each([
     ['DELETE', `transactions/${sharedTransaction}`],
     ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: null }],
     ['GET', `budgets?today=${TODAY}`],
+    ['GET', 'budgets/months?from=2030-06&until=2030-06'],
     ['POST', 'budgets', { categoryId: category, currency: 'PHP', amount: '1', period: 'monthly' }],
     ['PATCH', `budgets/${budget}`, { amount: '1', period: 'monthly' }],
     ['DELETE', `budgets/${budget}`],
@@ -249,6 +250,8 @@ describe.each([
       `transactions?account=${sharedAccount}&account=${privateAccount}`,
       `transactions?category=${category}`,
       `budgets?today=${TODAY}`,
+      'budgets/months?from=2020-01&until=2020-12',
+      'budgets/months?from=2030-06&until=2030-07',
       'cash-flow?month=2030-06',
       'notes',
       'favourites/budgets',
@@ -297,6 +300,7 @@ describe.each([
 
     // Budgets, projects and how often a category is used stay with the owner.
     expect((await shared.get<BudgetList>(`budgets?today=${TODAY}`)).lines).toEqual([])
+    expect(await shared.get('budgets/months?from=2030-06&until=2030-06')).toEqual([])
     expect(await shared.get('projects')).toEqual([])
     expect(await shared.get('favourites/budgets')).toEqual([])
     expect(await shared.get('category-rules')).toEqual([])

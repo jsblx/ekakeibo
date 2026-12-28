@@ -88,6 +88,30 @@ export interface BudgetList {
   totals: BudgetTotal[]
 }
 
+/** All that was spent in one month against all that was planned for it, in one currency. */
+export interface BudgetMonth {
+  month: string
+  /** Everything spent from one's own accounts, also without a budget. Below zero if more came back. */
+  spent: string
+  /**
+   * All budgets for spending, as they were in that month; a yearly one counts with a twelfth. Null for
+   * the months before the first budget that was kept: what was planned then is not known.
+   */
+  budget: string | null
+}
+
+export interface BudgetMonths {
+  currency: Currency
+  /** Every month that was asked for, oldest first. */
+  months: BudgetMonth[]
+}
+
+/** Months as "YYYY-MM", both included. */
+export interface MonthRange {
+  from: string
+  until: string
+}
+
 export interface CashFlowLine extends Item {
   id: string
   /** Null for transactions without a category. */
@@ -191,6 +215,8 @@ export interface DataSource {
   listAccounts(): Promise<Account[]>
   listCategories(): Promise<Category[]>
   listBudgets(query: LineFilter): Promise<BudgetList>
+  /** For each currency with spending or a budget in these months, or a budget before them. */
+  listBudgetMonths(range: MonthRange): Promise<BudgetMonths[]>
   /** Without `hideZero`, also the categories in which nothing happened that month. */
   getCashFlow(query: LineFilter & { month: string; hideZero?: boolean }): Promise<CashFlow>
   /** Newest first. */

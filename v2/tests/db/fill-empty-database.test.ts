@@ -61,6 +61,10 @@ test.each([
     `with made as (insert into ekakeibo.groups (name) values ('Ours') returning id)
      insert into ekakeibo.group_members (group_id, person_id, role) select id, $1, 'manager' from made`,
   ],
+  [
+    'a budget of an earlier month',
+    `insert into ekakeibo.budget_months (budget_id, month, owner_id, category_id, kind, currency, amount, period) values (gen_random_uuid(), '2030-01-01', $1, gen_random_uuid(), 'spending', 'CAD', 1, 'monthly')`,
+  ],
   ['a dismissed suggestion', `insert into ekakeibo.dismissed_suggestions (owner_id, kind, key) values ($1, 'rule', 'x')`],
 ])('nothing changes if anybody has only %s', async (_, insert) => {
   const somebody = await t.person('somebody')

@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 import { addMonths } from '../app/data/dates.ts'
 import { fromMinorUnits } from '../app/data/money.ts'
-import { ACCOUNTS, makeRecords, OPENING, RULES } from '../app/data/sample/records.ts'
+import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES } from '../app/data/sample/records.ts'
 
 /** Five years, which is more than V1 could read from its sheet. */
 const MONTHS = 60
@@ -27,7 +27,7 @@ export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { t
 }
 
 /** Every other record belongs to one of these. */
-const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'groups', 'dismissed_suggestions'].map(
+const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'groups', 'dismissed_suggestions', 'budget_months'].map(
   (table) => `ekakeibo.${table}`,
 )
 
@@ -79,6 +79,8 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     ['categories', 'owner_id'],
     ['projects', 'owner_id'],
     ['notes', 'author_id'],
+    // After the categories: deleting a budget still adds to it.
+    ['budget_months', 'owner_id'],
   ] as const
   for (const [table, column] of owned) {
     const values = [[owner, member]]
@@ -143,11 +145,22 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
   )
 
   const currencyOf = new Map(ACCOUNTS.map(({ id, currency }) => [id, currency]))
-  for (const { accountId, item, budget } of RULES) {
+  const firstMonth = addMonths(today.slice(0, 7), 1 - MONTHS)
+  for (const rule of RULES) {
+    const { accountId, item, budget } = rule
     if (!budget) continue
-    await client.query(
-      'insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, $3, $4, $5)',
+    const { rows } = await client.query<{ id: string }>(
+      'insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, $3, $4, $5) returning id',
       [owner, categories.get(item), currencyOf.get(accountId), fromMinorUnits(budget.cents, 2), budget.period],
+    )
+    // A past in which budgets were raised, in place of the one row that has just been kept.
+    const steps = budgetSteps(rule, today, firstMonth)
+    await client.query(
+      `with kept as (delete from ekakeibo.budget_months where budget_id = $1 returning *)
+       insert into ekakeibo.budget_months (budget_id, month, owner_id, category_id, kind, currency, amount, period)
+       select k.budget_id, s.month, k.owner_id, k.category_id, k.kind, k.currency, s.amount, k.period
+       from kept k cross join unnest($2::date[], $3::numeric[]) as s (month, amount)`,
+      [rows[0]!.id, steps.map((step) => `${step.from}-01`), steps.map((step) => fromMinorUnits(step.cents, 2))],
     )
   }
   for (const [list, items] of [

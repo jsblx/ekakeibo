@@ -82,7 +82,9 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
 const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
 // Apart from the books: the server may add to it and read it, and nothing else.
 const DISMISSED = 'dismissed_suggestions'
-const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS, DISMISSED]
+// Written by triggers. The server may read it, and nothing else.
+const KEPT = 'budget_months'
+const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS, DISMISSED, KEPT]
 const INTERNAL = ['allowed_emails', 'sessions', 'sign_in_log', 'rate_limits']
 
 test('every table has row level security, and is known here', async () => {
@@ -127,6 +129,13 @@ describe('reading without any condition', () => {
       await expect(
         run(visitor, `insert into ekakeibo.${DISMISSED} (owner_id, kind, key) values ($1, 'rule', 'x')`, [owner.id]),
       ).rejects.toThrow('row-level security')
+    }
+  })
+
+  test('what was planned in each month is for the owner of the budget alone', async () => {
+    expect((await run(owner, `select * from ekakeibo.${KEPT}`)).rows).toHaveLength(1)
+    for (const visitor of [shared, member]) {
+      expect((await run(visitor, `select * from ekakeibo.${KEPT}`)).rows).toEqual([])
     }
   })
 
@@ -303,6 +312,10 @@ describe('changing without any condition', () => {
     'update ekakeibo.categories set owner_id = ekakeibo.current_person()',
     `update ekakeibo.notes set description = 'X'`,
     `update ekakeibo.budgets set currency = 'USD'`,
+    'update ekakeibo.budget_months set amount = 1',
+    'delete from ekakeibo.budget_months',
+    `insert into ekakeibo.budget_months (budget_id, month, owner_id, category_id, kind, currency, amount, period)
+     values (gen_random_uuid(), '2020-01-01', ekakeibo.current_person(), gen_random_uuid(), 'spending', 'CAD', 1, 'monthly')`,
     'update ekakeibo.transactions set import_id = null',
     'update ekakeibo.transactions set corrected_at = now()',
     `update ekakeibo.dismissed_suggestions set key = 'X'`,
