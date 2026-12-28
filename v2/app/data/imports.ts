@@ -37,9 +37,11 @@ export function useCategoryRules() {
   })
 }
 
-export function useRuleSuggestions() {
+/** `enabled` false where there is no server to ask, as with the sample data. */
+export function useRuleSuggestions({ enabled = true } = {}) {
   return useQuery({
     networkMode: 'always',
+    enabled,
     queryKey: ['data', 'rule-suggestions'],
     queryFn: () => api<RuleSuggestion[]>('GET', 'rule-suggestions'),
   })

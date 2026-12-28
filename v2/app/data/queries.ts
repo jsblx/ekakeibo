@@ -116,12 +116,6 @@ export function useForecast(currency: Currency | undefined) {
   })
 }
 
-/** How many pairs and category rules are suggested. */
-export function useSuggestionCounts() {
-  const source = useSource()
-  return useQuery({ ...read, queryKey: ['data', 'suggestion-counts'], queryFn: () => source.countSuggestions() })
-}
-
 /** What is in no account. */
 export function useLooseEntries(filter: LooseEntryFilter, { enabled = true } = {}) {
   const source = useSource()

@@ -25,11 +25,12 @@ import {
   useCashFlowMonths,
   useForecast,
   useSavesBooks,
-  useSuggestionCounts,
   useTransactions,
 } from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
+import { useRuleSuggestions } from '../data/imports.ts'
 import { MOST_SUGGESTED_PAIRS } from '../data/transfer-types.ts'
+import { useTransferSuggestions } from '../data/transfers.ts'
 import type { BudgetLine, CashFlowMonth, CurrencySummary } from '../data/types.ts'
 import styles from './home.module.css'
 
@@ -376,7 +377,9 @@ export default function Home() {
   const cash = have?.find((one) => one.currency === currency)?.cash
   const balance = cash?.months.at(-1)
   const forecast = useForecast(currency)
-  const suggestions = useSuggestionCounts()
+  // Only the server suggests anything. Each is asked for on its own, so that one can fail alone.
+  const pairSuggestions = useTransferSuggestions({ enabled: savesBooks })
+  const ruleSuggestions = useRuleSuggestions({ enabled: savesBooks })
   const uncategorized = useTransactions(WITHOUT_CATEGORY)
 
   // Another currency or graph starts again at the present.
@@ -411,14 +414,16 @@ export default function Home() {
   const days = daysBetween(day, monthEnd(month)) - 1
 
   const to = (page: string) => `${page}?${new URLSearchParams({ currency: currency ?? '' })}`
-  // Reports and the pages of the suggestions need the server, which the sample data does not have.
+  // Reports needs the server, which the sample data does not have.
   const toServerPage = (page: string) => (savesBooks ? page : undefined)
   const year = month.slice(0, 4)
-  const counts = suggestions.data
+  // Undefined while on its way and after a failure, which is not the same as none.
+  const pairs = pairSuggestions.data?.length
+  const rules = ruleSuggestions.data?.length
   // Of all currencies, and counted by whatever serves the data: the list behind it comes in pages.
   const withoutCategory = uncategorized.data?.pages[0]?.payments ?? 0
-  const toLookAt = withoutCategory > 0 || (counts !== undefined && counts.pairs + counts.rules > 0)
-  const lookFailed = suggestions.isError || uncategorized.isError
+  const toLookAt = withoutCategory > 0 || !!pairs || !!rules
+  const lookFailed = pairSuggestions.isError || ruleSuggestions.isError || uncategorized.isError
   // Only a figure of the currency and the year that are asked for is shown under their names. The sample
   // data is not asked for a year: it answers for its own day.
   const answer = forecast.data
@@ -581,8 +586,9 @@ export default function Home() {
               title="To look at"
               failed={lookFailed}
               onRetry={() => {
-                void suggestions.refetch()
-                void uncategorized.refetch()
+                for (const query of [uncategorized, pairSuggestions, ruleSuggestions]) {
+                  if (query.isError) void query.refetch()
+                }
               }}
             >
               {toLookAt && (
@@ -596,22 +602,20 @@ export default function Home() {
                       ])}
                     />
                   )}
-                  {counts && counts.pairs > 0 && (
+                  {!!pairs && (
                     <Row
-                      to={toServerPage('/transfers')}
+                      to="/transfers"
                       name={
-                        counts.pairs === 1
+                        pairs === 1
                           ? '1 pair that looks like a transfer'
-                          : `${counts.pairs}${counts.pairs === MOST_SUGGESTED_PAIRS ? ' or more' : ''} pairs that look like transfers`
+                          : `${pairs}${pairs === MOST_SUGGESTED_PAIRS ? ' or more' : ''} pairs that look like transfers`
                       }
                     />
                   )}
-                  {counts && counts.rules > 0 && (
+                  {!!rules && (
                     <Row
-                      to={toServerPage('/category-rules')}
-                      name={
-                        counts.rules === 1 ? '1 category rule suggested' : `${counts.rules} category rules suggested`
-                      }
+                      to="/category-rules"
+                      name={rules === 1 ? '1 category rule suggested' : `${rules} category rules suggested`}
                     />
                   )}
                 </>

@@ -152,8 +152,8 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
     / so far$/,
     'Budgets low or over',
     'Where this is going',
-    'To look at',
   ])
+  // Only the server suggests pairs and rules, and the sample payments all have a category: nothing to look at.
   await expect(page.locator('main')).not.toContainText('$')
   // Which budgets these are depends on the day. Where there are some, a tap or buttons show more.
   const budgets = page.getByRole('region', { name: 'Budgets low or over' })
