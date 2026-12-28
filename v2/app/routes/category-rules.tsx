@@ -6,10 +6,22 @@ import { CategoryField, RecordDialog, TextField } from '../components/Fields.tsx
 import { SuggestedRules } from '../components/SuggestedRules.tsx'
 import styles from '../components/ImportReview.module.css'
 import { LoadState, PageHeader } from '../components/Page.tsx'
-import listStyles from '../components/PagedList.module.css'
 import { useIsPhone } from '../components/useIsPhone.ts'
 import type { CategoryRule } from '../data/import-types.ts'
 import { useCategoryRules, useRuleSuggestions } from '../data/imports.ts'
+
+/** What a rule says, to read. A wide screen adds what can be done with it. */
+const READING: Column<CategoryRule>[] = [
+  { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
+  { header: 'Category', width: '320px', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
+  {
+    header: 'What it does',
+    width: '0',
+    phone: 'detail',
+    stackedOnly: true,
+    cell: (rule) => `Becomes ${rule.item}`,
+  },
+]
 
 export default function CategoryRules() {
   const { data, isError, refetch } = useCategoryRules()
@@ -18,36 +30,26 @@ export default function CategoryRules() {
   const phone = useIsPhone()
   const suggested = useRuleSuggestions().data?.length ?? 0
   const entries = useMemo(() => toEntries(data ?? [], { labelOf: () => 'Rules' }), [data])
-  const columns = useMemo(
-    (): Column<CategoryRule>[] => [
-      { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
-      { header: 'Category', width: '320px', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
-      {
-        header: 'What it does',
-        width: '0',
-        phone: 'detail',
-        stackedOnly: true,
-        cell: (rule) => `Becomes ${rule.item}`,
-      },
-      {
-        header: 'Actions',
-        hideHeader: true,
-        width: '44px',
-        phone: 'action',
-        cell: (rule) => (
-          <button
-            type="button"
-            className={controls.iconButton}
-            aria-label={`Edit rule: ${rule.words}`}
-            onClick={() => setOpen({ rule })}
-          >
-            <EditIcon />
-          </button>
-        ),
-      },
-    ],
-    [],
-  )
+  const columns = useMemo((): Column<CategoryRule>[] => {
+    if (phone) return READING
+    const actions: Column<CategoryRule> = {
+      header: 'Actions',
+      hideHeader: true,
+      width: '44px',
+      phone: 'action',
+      cell: (rule) => (
+        <button
+          type="button"
+          className={controls.iconButton}
+          aria-label={`Edit rule: ${rule.words}`}
+          onClick={() => setOpen({ rule })}
+        >
+          <EditIcon />
+        </button>
+      ),
+    }
+    return [...READING, actions]
+  }, [phone])
 
   // On a phone a rule is only for reading: its row already says all there is.
   const rowOf = (rule: CategoryRule): RowDetails => ({
@@ -68,19 +70,28 @@ export default function CategoryRules() {
         add={phone ? undefined : { label: 'Add rule', onClick: () => setOpen({}) }}
         short={data && `${data.length.toLocaleString('en-CA')} ${data.length === 1 ? 'rule' : 'rules'}`}
       />
-      <p className={`${styles.text} ${listStyles.wideOnly}`}>
-        When you import a bank file, a row whose description has all the words of a rule gets its category. Only whole
-        words count, in any order. If several rules fit, the one with the most words is used. A row without a rule gets
-        the category that the same merchant had last time. When you have given two transactions of one merchant the same
-        category by hand, a rule is suggested here.
-      </p>
-      <p className={`${styles.text} ${styles.after} ${listStyles.phoneOnly}`}>
-        {suggested > 0 && <strong>Hold a suggestion to add or dismiss it. </strong>}
-        Rules sort the rows of a bank file, so they are written and changed on a bigger screen, next to Import.
-      </p>
-      <SuggestedRules />
+      {phone ? (
+        <p className={`${styles.text} ${styles.after}`}>
+          {suggested > 0 && <strong>Hold {suggested === 1 ? 'the' : 'a'} suggestion to add or dismiss it. </strong>}
+          Rules sort the rows of a bank file, so they are written and changed on a bigger screen, next to Import.
+        </p>
+      ) : (
+        <p className={styles.text}>
+          When you import a bank file, a row whose description has all the words of a rule gets its category. Only whole
+          words count, in any order. If several rules fit, the one with the most words is used. A row without a rule gets
+          the category that the same merchant had last time. When you have given two transactions of one merchant the
+          same category by hand, a rule is suggested here.
+        </p>
+      )}
+      <SuggestedRules phone={phone} />
       {data ? (
-        <DataList label="Category rules" columns={columns} entries={entries} rowOf={rowOf} emptyText="No rules yet." />
+        <DataList
+          label="Category rules"
+          columns={columns}
+          entries={entries}
+          rowOf={rowOf}
+          emptyText="No rules yet."
+        />
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />
       )}

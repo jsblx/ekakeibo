@@ -1,17 +1,18 @@
 import { useIsMutating } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { SelectField, TickField, Toolbar } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import type { Column } from '../components/DataList.tsx'
+import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { ImportReview } from '../components/ImportReview.tsx'
 import styles from '../components/ImportReview.module.css'
 import form from '../components/NoteDialogs.module.css'
 import notice from '../components/Notice.module.css'
 import { headerLink, LoadState, PageHeader } from '../components/Page.tsx'
-import { PagedList } from '../components/PagedList.tsx'
+import { PagedList, useNextPage } from '../components/PagedList.tsx'
 import list from '../components/PagedList.module.css'
 import { ConfirmDialog } from '../components/SharingDialogs.tsx'
+import { useIsPhone } from '../components/useIsPhone.ts'
 import { decodeText } from '../data/bank-files/csv.ts'
 import type { DateOrder } from '../data/bank-files/formats.ts'
 import { readBankFile } from '../data/bank-files/read.ts'
@@ -40,6 +41,9 @@ export default function Import() {
   const [problem, setProblem] = useState('')
   const [saved, setSaved] = useState('')
   const opened = useRef(0)
+  const [undoing, setUndoing] = useState<SavedImport | null>(null)
+  // A file is chosen and checked on a bigger screen. One that is open already stays open on a phone.
+  const phone = useIsPhone()
   // What is being saved must stay on the screen until it is known how that went.
   const saving = useIsMutating() > 0
 
@@ -71,13 +75,19 @@ export default function Import() {
     <>
       <PageHeader
         title="Import"
+        back={phone ? { to: '/more', label: 'Back to More' } : undefined}
+        short={phone && !file ? 'On a bigger screen' : undefined}
         actions={
-          <Link to="/category-rules" className={headerLink}>
-            Category rules
-          </Link>
+          phone ? undefined : (
+            <Link to="/category-rules" className={headerLink}>
+              Category rules
+            </Link>
+          )
         }
       />
-      {!mine ? (
+      {phone && !file ? (
+        <PhoneImport problem={problem} saved={saved} />
+      ) : !mine ? (
         <LoadState failed={accounts.isError} onRetry={() => void accounts.refetch()} />
       ) : !account ? (
         <div className={notice.notice}>
@@ -124,23 +134,64 @@ export default function Import() {
             </p>
           )}
           {file ? (
-            <FileReview key={file.number} account={account} file={file} saving={saving} onClose={close} />
+            <FileReview
+              key={file.number}
+              account={account}
+              file={file}
+              saving={saving}
+              // A phone has no place to choose another one.
+              closeLabel={phone ? 'Close' : 'Choose another file'}
+              onClose={close}
+            />
           ) : (
             <>
-              {saved && (
-                <div className={notice.notice} role="status">
-                  <p>{saved}</p>
-                  <Link to="/transactions" className={`${controls.quietButton} ${form.link}`}>
-                    See transactions
-                  </Link>
-                </div>
-              )}
-              <EarlierImports />
+              <SavedNotice message={saved} />
+              <EarlierImports onUndo={setUndoing} />
             </>
           )}
         </>
       )}
+      {/* Asked here, so that the question stays when the width changes. */}
+      {undoing && (
+        <ConfirmDialog
+          title="Undo import?"
+          text={`${undoing.fileName}: ${undoing.transactions.toLocaleString('en-CA')} ${undoing.transactions === 1 ? 'transaction is' : 'transactions are'} deleted, also what you changed in them since. Everything else stays. This cannot be undone, but you can import the file again.`}
+          action="Undo import"
+          change={{ method: 'DELETE', path: `imports/${undoing.id}` }}
+          onClose={() => setUndoing(null)}
+        />
+      )}
     </>
+  )
+}
+
+function PhoneImport({ problem, saved }: { problem: string; saved: string }) {
+  return (
+    <>
+      <p className={`${styles.text} ${styles.after}`}>
+        <strong>Open eKakeibo on a computer to import a bank file.</strong> You check every row before it is saved, and
+        that needs the width.
+      </p>
+      {problem && (
+        <p className={`${controls.error} ${styles.text}`} role="alert">
+          {problem}
+        </p>
+      )}
+      <SavedNotice message={saved} />
+      <EarlierImports />
+    </>
+  )
+}
+
+function SavedNotice({ message }: { message: string }) {
+  if (!message) return null
+  return (
+    <div className={notice.notice} role="status">
+      <p>{message}</p>
+      <Link to="/transactions" className={`${controls.quietButton} ${form.link}`}>
+        See transactions
+      </Link>
+    </div>
   )
 }
 
@@ -148,11 +199,13 @@ function FileReview({
   account,
   file,
   saving,
+  closeLabel,
   onClose,
 }: {
   account: AccountDetails
   file: OpenFile
   saving: boolean
+  closeLabel: string
   onClose: (message?: string) => void
 }) {
   const [dateOrder, setDateOrder] = useState<DateOrder>()
@@ -163,7 +216,7 @@ function FileReview({
   )
   const closeButton = (
     <button type="button" className={controls.quietButton} onClick={() => onClose()}>
-      Choose another file
+      {closeLabel}
     </button>
   )
 
@@ -251,73 +304,119 @@ function FileReview({
   )
 }
 
-function EarlierImports() {
+const PHONE_COLUMNS: Column<SavedImport>[] = [
+  { header: 'File', width: 'minmax(0, 1fr)', phone: 'title', cell: (saved) => saved.fileName },
+  {
+    header: 'Saved',
+    width: '270px',
+    phone: 'detail',
+    cell: (saved) => `${formatDay(today(new Date(saved.savedAt)))}, ${saved.accountName}`,
+  },
+  {
+    header: 'Lines',
+    width: '110px',
+    phone: 'value',
+    end: true,
+    cell: (saved) => (
+      <>
+        {saved.transactions.toLocaleString('en-CA')}{' '}
+        <span className={list.small}>{saved.transactions === 1 ? 'line' : 'lines'}</span>
+      </>
+    ),
+  },
+]
+
+/** Without `onUndo`, as on a phone, they are only for looking at: undoing one is for a bigger screen. */
+function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
   const query = useImports()
-  const [undoing, setUndoing] = useState<SavedImport | null>(null)
+  const navigate = useNavigate()
   const columns = useMemo(
-    (): Column<SavedImport>[] => [
-      { header: 'File', width: 'minmax(0, 1fr)', phone: 'title', cell: (saved) => saved.fileName },
-      {
-        header: 'Saved',
-        width: '110px',
-        phone: 'detail',
-        cell: (saved) => formatDay(today(new Date(saved.savedAt))),
-      },
-      { header: 'Account', width: '160px', phone: 'detail', cell: (saved) => saved.accountName },
-      {
-        header: 'Transactions',
-        width: '110px',
-        phone: 'value',
-        end: true,
-        cell: (saved) => (
-          <>
-            {saved.transactions.toLocaleString('en-CA')}{' '}
-            <span className={list.small}>{saved.transactions === 1 ? 'transaction' : 'transactions'}</span>
-          </>
-        ),
-      },
-      {
-        header: 'Actions',
-        hideHeader: true,
-        width: '90px',
-        phone: 'action',
-        cell: (saved) => (
-          <button
-            type="button"
-            className={controls.quietButton}
-            aria-label={`Undo import of ${saved.fileName}`}
-            onClick={() => setUndoing(saved)}
-          >
-            Undo
-          </button>
-        ),
-      },
-    ],
-    [],
+    (): Column<SavedImport>[] =>
+      !onUndo
+        ? PHONE_COLUMNS
+        : [
+            { header: 'File', width: 'minmax(0, 1fr)', phone: 'title', cell: (saved) => saved.fileName },
+            {
+              header: 'Saved',
+              width: '110px',
+              phone: 'detail',
+              cell: (saved) => formatDay(today(new Date(saved.savedAt))),
+            },
+            { header: 'Account', width: '160px', phone: 'detail', cell: (saved) => saved.accountName },
+            {
+              header: 'Transactions',
+              width: '110px',
+              phone: 'value',
+              end: true,
+              cell: (saved) => (
+                <>
+                  {saved.transactions.toLocaleString('en-CA')}{' '}
+                  <span className={list.small}>{saved.transactions === 1 ? 'transaction' : 'transactions'}</span>
+                </>
+              ),
+            },
+            {
+              header: 'Actions',
+              hideHeader: true,
+              width: '90px',
+              phone: 'action',
+              cell: (saved) => (
+                <button
+                  type="button"
+                  className={controls.quietButton}
+                  aria-label={`Undo import of ${saved.fileName}`}
+                  onClick={() => onUndo(saved)}
+                >
+                  Undo
+                </button>
+              ),
+            },
+          ],
+    [onUndo],
   )
+  const rowOf = (saved: SavedImport): RowDetails => {
+    const see = { label: 'See transactions', onSelect: () => void navigate('/transactions') }
+    if (onUndo) {
+      return {
+        name: saved.fileName,
+        actions: [see, { label: 'Undo import…', danger: true, onSelect: () => onUndo(saved) }],
+      }
+    }
+    return {
+      name: saved.fileName,
+      about: `${saved.transactions.toLocaleString('en-CA')} ${saved.transactions === 1 ? 'line' : 'lines'}`,
+      facts: [['Undo', 'on a bigger screen']],
+      actions: [see],
+    }
+  }
+  const shared = { label: 'Earlier imports', columns, emptyText: 'Nothing imported yet.', rowOf }
   return (
     <>
       <h2 className={styles.heading}>Earlier imports</h2>
-      {query.data ? (
-        <PagedList
-          label="Earlier imports"
-          noun={['import', 'imports']}
-          columns={columns}
-          query={query}
-          emptyText="Nothing imported yet."
-        />
-      ) : (
+      {!query.data ? (
         <LoadState failed={query.isError} onRetry={() => void query.refetch()} />
+      ) : onUndo ? (
+        <PagedList {...shared} noun={['import', 'imports']} query={query} />
+      ) : (
+        // As the design shows it on a phone: no number of records over the list.
+        <UncountedImports {...shared} query={query} />
       )}
-      {undoing && (
-        <ConfirmDialog
-          title="Undo import?"
-          text={`${undoing.fileName}: ${undoing.transactions.toLocaleString('en-CA')} ${undoing.transactions === 1 ? 'transaction is' : 'transactions are'} deleted, also what you changed in them since. Everything else stays. This cannot be undone, but you can import the file again.`}
-          action="Undo import"
-          change={{ method: 'DELETE', path: `imports/${undoing.id}` }}
-          onClose={() => setUndoing(null)}
-        />
-      )}
+    </>
+  )
+}
+
+function UncountedImports({
+  query,
+  ...rest
+}: Pick<ComponentProps<typeof DataList<SavedImport>>, 'label' | 'columns' | 'emptyText' | 'rowOf'> & {
+  query: ReturnType<typeof useImports>
+}) {
+  const entries = useMemo(() => toEntries(query.data?.pages.flatMap((page) => page.items) ?? []), [query.data])
+  const { onEndReached, failed } = useNextPage(query)
+  return (
+    <>
+      <DataList {...rest} entries={entries} onEndReached={onEndReached} />
+      {failed}
     </>
   )
 }
