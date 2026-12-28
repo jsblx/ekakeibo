@@ -126,7 +126,7 @@ test('home shows what there is in each currency, and leads to the pages behind i
   else await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeVisible()
 })
 
-test('each report shows its figures', async ({ page }) => {
+test('each report shows its figures', async ({ page, isMobile }) => {
   await open(page, 'Reports')
   for (const [tab, table] of [
     ['By month', 'Actual by month'],
@@ -136,7 +136,9 @@ test('each report shows its figures', async ({ page }) => {
     ['3-month trend', 'Three-month trend'],
   ] as const) {
     await openReport(page, tab)
-    await expect(page.getByRole('table', { name: table }).getByRole('cell').first()).toBeVisible()
+    // On a phone, the report by month lists its months instead of the table.
+    const name = tab === 'By month' && isMobile ? 'Kept each month' : table
+    await expect(page.getByRole('table', { name }).getByRole('cell').first()).toBeVisible()
     await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
     await expectGoodLayout(page)
     await screenshot(page, `report-${table.toLowerCase().replaceAll(' ', '-')}`, { fullPage: false })
@@ -144,7 +146,16 @@ test('each report shows its figures', async ({ page }) => {
 
   // This year is never over, also in December.
   await openReport(page, 'By month')
-  await expect(page.getByText('Year to date')).toBeVisible()
+  const thisYear = Number(today().slice(0, 4))
+  const months = page.getByRole('table', { name: 'Kept each month' })
+  if (isMobile) {
+    // Only the months that have begun.
+    await expect(months.locator('[data-row-button]')).toHaveCount(Number(today().slice(5, 7)))
+    await expect(months).toContainText('so far')
+    await expect(page.getByText('opens on a bigger screen')).toBeVisible()
+  } else {
+    await expect(page.getByText('Year to date')).toBeVisible()
+  }
   await expect(page.getByText('Cash now')).toBeVisible()
 
   // The choice stays when moving to another report.
@@ -152,20 +163,41 @@ test('each report shows its figures', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'PHP' }).click()
   await openReport(page, 'By month')
   await page.getByRole('button', { name: 'Filter' }).click()
-  await page.getByLabel('Year').selectOption(String(Number(today().slice(0, 4)) - 1))
+  await page.getByLabel('Year').selectOption(String(thisYear - 1))
   await page.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByText('Whole year')).toBeVisible()
+  await expect(page.getByText(isMobile ? `Cash after ${thisYear - 1}` : 'Whole year')).toBeVisible()
   await expect(page.getByRole('table')).toContainText(/PHP\s[\d,]+\.\d\d/)
   await expect(page.getByRole('table')).not.toContainText('CAD')
-  const matrix = page.getByRole('table')
-  const before = (await matrix.getByRole('rowheader').first().boundingBox())!.x
-  await matrix.evaluate((element) => element.scrollTo(700, 150))
-  await expect.poll(async () => (await matrix.getByRole('rowheader').first().boundingBox())!.x).toBe(before)
-  const cut = await matrix
-    .getByRole('cell')
-    .evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent))
-  expect(cut).toEqual([])
-  await screenshot(page, 'report-scrolled', { fullPage: false })
+  if (isMobile) {
+    await expect(months.locator('[data-row-button]')).toHaveCount(12)
+    await expect(months).not.toContainText('so far')
+    await expectGoodLayout(page)
+    await screenshot(page, 'report-months')
+
+    // A tap shows the figures, and holding leads to the month in Cash Flow.
+    const march = months.getByRole('button', { name: 'Mar', exact: true })
+    await march.click()
+    await expect(months).toContainText('Money at the end')
+    // On its name: the middle of an open row is taken by its figures.
+    await march.click({ delay: 600, position: { x: 30, y: 20 } })
+    await page.getByRole('dialog').getByRole('button', { name: 'See this month' }).click()
+    await expect(page).toHaveURL(new RegExp(`/cash-flow\\?month=${thisYear - 1}-03&currency=PHP$`))
+    await expect(page.locator('[data-hero]')).toContainText('PHP')
+    await expect(page.getByRole('button', { name: /^Month: / })).toContainText(`March ${thisYear - 1}`)
+    await open(page, 'Cash Flow')
+    await expect(page).toHaveURL(/\/cash-flow$/)
+    await expect(page.getByRole('button', { name: /^Month: / })).not.toContainText(String(thisYear - 1))
+  } else {
+    const matrix = page.getByRole('table')
+    const before = (await matrix.getByRole('rowheader').first().boundingBox())!.x
+    await matrix.evaluate((element) => element.scrollTo(700, 150))
+    await expect.poll(async () => (await matrix.getByRole('rowheader').first().boundingBox())!.x).toBe(before)
+    const cut = await matrix
+      .getByRole('cell')
+      .evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent))
+    expect(cut).toEqual([])
+    await screenshot(page, 'report-scrolled', { fullPage: false })
+  }
 })
 
 test('a transaction can be added, changed and deleted, and the balance follows', async ({ page }) => {

@@ -17,6 +17,7 @@ import { DataList, toEntries, type Column } from './DataList.tsx'
 import { kindAndCategory } from './headings.ts'
 import { MatrixTable, type MatrixColumn, type MatrixRow } from './MatrixTable.tsx'
 import { Money } from './Money.tsx'
+import { MonthList } from './MonthList.tsx'
 import { Figure, Hero, HeroNote } from './Page.tsx'
 import styles from './PagedList.module.css'
 import reportStyles from './ReportViews.module.css'
@@ -261,6 +262,7 @@ function TotalsAfter({ headline }: { headline: Headline }) {
 
 export function MonthlyView({ report, currency, currencies, onCurrency }: ViewProps<'monthly'>) {
   const headline = HEADLINES.monthly(report)
+  const phone = useIsPhone()
   // In December every month has figures, but the year is not over.
   const isDone = report.year < Number(today().slice(0, 4))
   const columns = useMemo((): MatrixColumn[] => {
@@ -321,12 +323,19 @@ export function MonthlyView({ report, currency, currencies, onCurrency }: ViewPr
   return (
     <>
       <Answer headline={headline} currencies={currencies} onCurrency={onCurrency} />
-      <p className={styles.count}>
-        The average is over {report.averageOver} {report.averageOver === 1 ? 'month' : 'months'}
-        {isDone ? '' : ', this one included'}. Scroll sideways for more months.
-      </p>
-      <MatrixTable label="Actual by month" columns={columns} rows={rows} />
+      {phone ? (
+        <MonthList report={report} currency={currency} />
+      ) : (
+        <>
+          <p className={styles.count}>
+            The average is over {report.averageOver} {report.averageOver === 1 ? 'month' : 'months'}
+            {isDone ? '' : ', this one included'}. Scroll sideways for more months.
+          </p>
+          <MatrixTable label="Actual by month" columns={columns} rows={rows} />
+        </>
+      )}
       <TotalsAfter headline={headline} />
+      {phone && <p className={styles.count}>The full table, every item by every month, opens on a bigger screen.</p>}
     </>
   )
 }
