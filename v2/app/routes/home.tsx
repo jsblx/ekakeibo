@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { BalanceLine, balancePoints } from '../components/BalanceGraph.tsx'
+import graphNames from '../components/BudgetGraph.module.css'
 import { LEFT_COLUMN, STATE_COLUMN, USAGE_COLUMN, USED_COLUMN, useBudgetActions } from '../components/budgetRows.tsx'
 import { keptOf, KeptBars } from '../components/CashFlowGraph.tsx'
 import { useCurrencyChoice } from '../components/currency.ts'
@@ -14,9 +16,19 @@ import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
 import { absolute, compareShares, formatMoney, negate, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
-import { useAccountSummary, useAccounts, useBudgets, useCashFlow, useCashFlowMonths, useSavesBooks } from '../data/queries.ts'
+import {
+  useAccountSummary,
+  useAccounts,
+  useBudgets,
+  useCashFlow,
+  useCashFlowMonths,
+  useForecast,
+  useSavesBooks,
+  useSuggestionCounts,
+} from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
-import type { BudgetLine, CashFlowMonth } from '../data/types.ts'
+import { MOST_SUGGESTED_PAIRS } from '../data/transfer-types.ts'
+import type { BudgetLine, CashFlowMonth, CurrencySummary } from '../data/types.ts'
 import styles from './home.module.css'
 
 /** How many budgets that are low or over Home names. */
@@ -153,11 +165,20 @@ function Retry({ onClick }: { onClick: () => void }) {
   )
 }
 
+/** The graphs under the large figure: the line of what was in the accounts, and what was kept. */
+type GraphView = 'accounts' | 'kept'
+
 /**
- * What was kept in each month of the year, and the last two in figures. It is named in words, so that
- * nobody takes the bars for what is in the accounts.
+ * Under the large figure: what explains it, the graph, and the two names that change the graph. While
+ * the line is read, what was in the accounts then stands where the explanation was.
  */
-function MonthByMonth({
+function History({
+  view,
+  onView,
+  reading,
+  onRead,
+  cash,
+  accountCount,
   currency,
   currencies,
   month,
@@ -166,6 +187,14 @@ function MonthByMonth({
   failed,
   onRetry,
 }: {
+  view: GraphView
+  onView: (view: GraphView) => void
+  /** The place on the line that was read last, if any. */
+  reading: number | null
+  onRead: (at: number) => void
+  cash: CurrencySummary['cash']
+  /** Undefined until the accounts are there. */
+  accountCount: number | undefined
   currency: Currency
   currencies: Currency[]
   /** This one. */
@@ -173,18 +202,42 @@ function MonthByMonth({
   /** Undefined, as `months`, until it is there. */
   firstMonth: string | undefined
   months: CashFlowMonth[] | undefined
+  /** Of what was kept. The line comes with the figure itself. */
   failed: boolean
   onRetry: () => void
 }) {
+  const points = balancePoints(cash, month)
+  const last = points.length - 1
+  const at = Math.min(reading ?? last, last)
+  // By how much what is in the accounts changed, exchanges included: what the last step of the line is.
+  const change = subtract(cash.months.at(-1)!, cash.months.at(-2) ?? cash.before)
   const before = addMonths(month, -1)
   const kept = (of: CashFlowMonth[], one: string) => (
     <Money once signed money={{ amount: keptOf(of, currency)(one), currency }} />
   )
+  const names: [GraphView, string][] = [
+    ['accounts', 'In the accounts'],
+    ['kept', 'Month by month'],
+  ]
 
   return (
     <>
+      <HeroNote>
+        {view === 'accounts' && reading !== null ? (
+          <>
+            <Money once money={{ amount: points[at]!.amount, currency }} /> {points[at]!.when}
+          </>
+        ) : (
+          <>
+            {accountCount !== undefined && `in ${accountCount === 1 ? '1 account' : `${accountCount} accounts`}, `}
+            <Money once signed money={{ amount: change, currency }} /> this month
+          </>
+        )}
+      </HeroNote>
       <div className={styles.graph}>
-        {months && firstMonth ? (
+        {view === 'accounts' ? (
+          <BalanceLine points={points} currency={currency} year={month.slice(0, 4)} at={at} onRead={onRead} />
+        ) : months && firstMonth ? (
           <>
             <KeptBars currency={currency} month={month} thisMonth={month} firstMonth={firstMonth} months={months} />
             <p>
@@ -204,32 +257,51 @@ function MonthByMonth({
           <p className={styles.graphState}>Loading…</p>
         )}
       </div>
-      <p className={styles.graphName}>
-        Month by month
-        {currencies.length > 1 && <Dots all={currencies} current={currency} />}
-      </p>
+      <div className={graphNames.names} role="group" aria-label="Graph">
+        {names.map(([id, name]) => (
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
+            {name}
+          </button>
+        ))}
+        <span className={graphNames.end}>
+          {currencies.length > 1 ? (
+            <Dots all={currencies} current={currency} />
+          ) : (
+            <span aria-hidden="true">Tap to switch</span>
+          )}
+        </span>
+      </div>
     </>
   )
 }
 
-/** A row that leads to the page with more about it. */
-function Row({ to, name, about, children }: { to: string; name: string; about?: ReactNode; children?: ReactNode }) {
+/** A row that leads to the page with more about it. Without `to`, there is no such page to lead to. */
+function Row({ to, name, about, children }: { to?: string; name: string; about?: ReactNode; children?: ReactNode }) {
+  const content = (
+    <>
+      <span className={styles.name}>
+        {name}
+        {about && <small>{about}</small>}
+      </span>
+      {children && <span className={styles.value}>{children}</span>}
+    </>
+  )
   return (
     <li>
-      <Link to={to} className={styles.row}>
-        <span className={styles.name}>
-          {name}
-          {about && <small>{about}</small>}
-        </span>
-        {children && <span className={styles.value}>{children}</span>}
-        <Icon name="next" />
-      </Link>
+      {to ? (
+        <Link to={to} className={styles.row}>
+          {content}
+          <Icon name="next" />
+        </Link>
+      ) : (
+        <div className={styles.row}>{content}</div>
+      )}
     </li>
   )
 }
 
 /**
- * A heading with its rows: links as `children`, or anything else as `body`. With neither it waits for
+ * A heading with its rows: lines of a list as `children`, or anything else as `body`. With neither it waits for
  * them, or says that they did not come.
  */
 function Group({
@@ -276,6 +348,8 @@ export default function Home() {
   const savesBooks = useSavesBooks()
   // The currency that was on the screen when the drawer was opened, as long as it is open.
   const [adding, setAdding] = useState<Currency | null>(null)
+  const [view, setView] = useState<GraphView>('accounts')
+  const [reading, setReading] = useState<number | null>(null)
 
   const accounts = useAccounts()
   const summary = useAccountSummary({ month })
@@ -293,8 +367,25 @@ export default function Home() {
   const firstMonth = flow.isPlaceholderData ? undefined : flow.data?.firstMonth
   const allLines = budgets.isPlaceholderData ? undefined : budgets.data?.lines
   const { currency, currencies, setCurrency, turn } = useCurrencyChoice(have?.map((one) => one.currency) ?? [])
-  // The balance as the other pages have it, with every payment entered, also one dated later.
-  const balance = have?.find((one) => one.currency === currency)?.balance
+  // What is in the accounts at the end of this month: a payment dated later is not in it yet.
+  const cash = have?.find((one) => one.currency === currency)?.cash
+  const balance = cash?.months.at(-1)
+  const forecast = useForecast(currency)
+  const suggestions = useSuggestionCounts()
+
+  // Another currency or graph starts again at the present.
+  const chooseCurrency = (next: Currency) => {
+    setReading(null)
+    setCurrency(next)
+  }
+  const show = (next: GraphView) => {
+    setReading(null)
+    setView(next)
+  }
+  const swipe = (by: -1 | 1) => {
+    setReading(null)
+    turn(by)
+  }
 
   const accountCount = accounts.data?.filter((account) => account.currency === currency).length
   const amount = (value: string) => currency && <Money once money={{ amount: value, currency }} />
@@ -314,6 +405,10 @@ export default function Home() {
   const days = daysBetween(day, monthEnd(month)) - 1
 
   const to = (page: string) => `${page}?${new URLSearchParams({ currency: currency ?? '' })}`
+  // Reports and the pages of the suggestions need the server, which the sample data does not have.
+  const toServerPage = (page: string) => (savesBooks ? page : undefined)
+  const year = month.slice(0, 4)
+  const counts = suggestions.data
   const retry = () => {
     void summary.refetch()
     void accounts.refetch()
@@ -327,27 +422,29 @@ export default function Home() {
         short={balance !== undefined && currency ? formatMoney({ amount: balance, currency }) : undefined}
         add={savesBooks && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
       >
-        {have && balance !== undefined && currency && (
-          <Hero onSwipe={turn}>
+        {have && cash && balance !== undefined && currency && (
+          <Hero onSwipe={swipe} onTap={() => show(view === 'accounts' ? 'kept' : 'accounts')}>
             <Figure
               currencies={currencies}
-              onCurrency={setCurrency}
+              onCurrency={chooseCurrency}
               figures={[{ money: { amount: balance, currency }, words: 'in the accounts', wordsUnseen: true }]}
-              // Beside the name of the graph instead.
+              // Beside the names of the graphs instead.
               dots={false}
             />
-            {accountCount !== undefined ? (
-              <HeroNote>in {accountCount === 1 ? '1 account' : `${accountCount} accounts`}</HeroNote>
-            ) : (
-              accounts.isError && (
-                <div role="alert">
-                  <HeroNote>
-                    The accounts could not be counted. <Retry onClick={() => void accounts.refetch()} />
-                  </HeroNote>
-                </div>
-              )
+            {accountCount === undefined && accounts.isError && (
+              <div role="alert">
+                <HeroNote>
+                  The accounts could not be counted. <Retry onClick={() => void accounts.refetch()} />
+                </HeroNote>
+              </div>
             )}
-            <MonthByMonth
+            <History
+              view={view}
+              onView={show}
+              reading={reading}
+              onRead={setReading}
+              cash={cash}
+              accountCount={accountCount}
               currency={currency}
               currencies={currencies}
               month={month}
@@ -365,7 +462,7 @@ export default function Home() {
                   .filter((one) => one.currency !== currency)
                   .sort((a, b) => currencies.indexOf(a.currency) - currencies.indexOf(b.currency))
                   .map((one) => {
-                    const [sign, code, number] = splitMoney({ amount: one.balance, currency: one.currency })
+                    const [sign, code, number] = splitMoney({ amount: one.cash.months.at(-1)!, currency: one.currency })
                     return (
                       <li key={one.currency}>
                         <small>{code.trim()}</small> {sign}
@@ -443,6 +540,53 @@ export default function Home() {
             onRetry={() => void budgets.refetch()}
             body={low && <LowOrOver lines={low} currency={currency} />}
           />
+
+          <Group title="Where this is going" failed={forecast.isError} onRetry={() => void forecast.refetch()}>
+            {forecast.data && (
+              <Row
+                to={toServerPage(to('/reports/forecast'))}
+                name={`${currency} at the end of ${year}`}
+                about={
+                  !forecast.data.basedOn
+                    ? 'No complete month to go by yet'
+                    : month.endsWith('-12')
+                      ? 'If December goes on like the months before'
+                      : 'If the rest of the year goes like the months before'
+                }
+              >
+                {/* Without a month to go by, it would only say what is there now once more. */}
+                {forecast.data.basedOn > 0 && <RowAmount money={{ amount: forecast.data.cashAtYearEnd, currency }} />}
+              </Row>
+            )}
+          </Group>
+
+          {/* Nothing to look at: no group at all. */}
+          {(suggestions.isError || (counts && counts.pairs + counts.rules > 0)) && (
+            <Group title="To look at" failed={suggestions.isError} onRetry={() => void suggestions.refetch()}>
+              {counts && counts.pairs + counts.rules > 0 && (
+                <>
+                  {counts.pairs > 0 && (
+                    <Row
+                      to={toServerPage('/transfers')}
+                      name={
+                        counts.pairs === 1
+                          ? '1 pair that looks like a transfer'
+                          : `${counts.pairs}${counts.pairs === MOST_SUGGESTED_PAIRS ? ' or more' : ''} pairs that look like transfers`
+                      }
+                    />
+                  )}
+                  {counts.rules > 0 && (
+                    <Row
+                      to={toServerPage('/category-rules')}
+                      name={
+                        counts.rules === 1 ? '1 category rule suggested' : `${counts.rules} category rules suggested`
+                      }
+                    />
+                  )}
+                </>
+              )}
+            </Group>
+          )}
         </div>
       )}
       {adding && <PaymentDrawer currency={adding} onClose={() => setAdding(null)} />}

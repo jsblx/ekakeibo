@@ -1,6 +1,9 @@
 import { api, ApiError } from './api.ts'
 import { today } from './dates.ts'
+import type { RuleSuggestion } from './import-types.ts'
+import type { ForecastReport, ReportFrame } from './report-types.ts'
 import type { AccountDetails } from './sharing-types.ts'
+import type { TransferSuggestion } from './transfer-types.ts'
 import type {
   AccountSummary,
   BudgetList,
@@ -43,6 +46,16 @@ export function createServerSource(): DataSource {
       ),
     getAccountSummary: ({ accountId, month }) =>
       api<AccountSummary>('GET', withQuery('account-summary', { account: accountId, month })),
+    getForecast: (currency) =>
+      api<ForecastReport & ReportFrame>('GET', withQuery('reports/forecast', { currency, today: today() })),
+    // From the same answers as the lists of them.
+    countSuggestions: async () => {
+      const [pairs, rules] = await Promise.all([
+        api<TransferSuggestion[]>('GET', 'transfer-suggestions'),
+        api<RuleSuggestion[]>('GET', 'rule-suggestions'),
+      ])
+      return { pairs: pairs.length, rules: rules.length }
+    },
     listLooseEntries: ({ search, categoryIds, currency, month, cursor }) =>
       api<LooseEntryPage>(
         'GET',
@@ -66,6 +79,8 @@ export function createUnavailableSource(): DataSource {
     listCashFlowMonths: fail,
     listTransactions: fail,
     getAccountSummary: fail,
+    getForecast: fail,
+    countSuggestions: fail,
     listLooseEntries: fail,
     listFavourites: fail,
     saveFavourites: fail,

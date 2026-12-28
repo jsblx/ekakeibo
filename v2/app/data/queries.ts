@@ -1,5 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
+import { today } from './dates.ts'
+import type { Currency } from './money.ts'
 import type { DataSource, Favourite, FavouriteList, LineFilter, LooseEntryFilter, MonthRange, TransactionFilter } from './types.ts'
 
 /** The hooks that the pages use for every read and save. */
@@ -99,6 +101,25 @@ export function useAccountSummary(query: { accountId?: string; month: string }) 
     queryKey: ['data', 'account-summary', query],
     queryFn: () => source.getAccountSummary(query),
   })
+}
+
+/** Where this year is going in one currency. */
+export function useForecast(currency: Currency | undefined) {
+  const source = useSource()
+  // The day is in the question, so that the answer of another day is not taken for that of this one.
+  const day = today()
+  return useQuery({
+    networkMode: 'always',
+    queryKey: ['data', 'forecast', currency, day],
+    queryFn: () => source.getForecast(currency!),
+    enabled: currency !== undefined,
+  })
+}
+
+/** How many pairs and category rules are suggested. */
+export function useSuggestionCounts() {
+  const source = useSource()
+  return useQuery({ ...read, queryKey: ['data', 'suggestion-counts'], queryFn: () => source.countSuggestions() })
 }
 
 /** What is in no account. */

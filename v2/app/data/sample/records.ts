@@ -102,6 +102,12 @@ const LOOSE_TEXTS = [
 /** How many months of transactions there are, the current one included. */
 const MONTHS = 24
 
+/**
+ * How many pairs that look like transfers and suggested category rules Home names. Made up as numbers
+ * alone: the pages that would list them need the server.
+ */
+export const SUGGESTIONS = { pairs: 1, rules: 1 }
+
 /** What was on each account before the first transaction, in cents. */
 export const OPENING: Record<string, bigint> = {
   chequing: 180_000n,

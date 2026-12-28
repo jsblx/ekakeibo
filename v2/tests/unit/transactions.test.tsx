@@ -60,8 +60,8 @@ const ITEMS = [
 ]
 
 const summaryOf = (accountId?: string): AccountSummary => {
-  const cad = { currency: 'CAD', balance: '2443.00', in: '30.00', out: '112.50', months: ['0.00', '0.00', '0.00', '0.00', '8.00', '-82.50'] }
-  const php = { currency: 'PHP', balance: '950.00', in: '0.00', out: '415.00', months: ['0.00', '0.00', '0.00', '0.00', '0.00', '-415.00'] }
+  const cad = { currency: 'CAD', balance: '2443.00', in: '30.00', out: '112.50', months: ['0.00', '0.00', '0.00', '0.00', '8.00', '-82.50'], cash: { before: '2517.50', months: ['2517.50', '2517.50', '2517.50', '2517.50', '2525.50', '2443.00'] } }
+  const php = { currency: 'PHP', balance: '950.00', in: '0.00', out: '415.00', months: ['0.00', '0.00', '0.00', '0.00', '0.00', '-415.00'], cash: { before: '1365.00', months: ['1365.00', '1365.00', '1365.00', '1365.00', '1365.00', '950.00'] } }
   return {
     balances: [
       { accountId: 'daily', balance: '2443.00' },

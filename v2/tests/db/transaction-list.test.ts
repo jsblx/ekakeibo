@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import type { Reports } from '../../app/data/report-types.ts'
 import type { AccountSummary, TransactionPage } from '../../app/data/types.ts'
 import { addOldNote, createTestApp, type TestApp, type Visitor } from './test-app.ts'
 
@@ -225,11 +226,11 @@ describe('days and the figures of accounts', () => {
       ]),
     )
     expect(all.currencies).toEqual([
-      { currency: 'CAD', balance: '2493.00', in: '3.00', out: '10.00', months: ['0.00', '0.00', '0.00', '0.00', '500.00', '-7.00'] },
-      { currency: 'PHP', balance: '950.00', in: '0.00', out: '50.00', months: ['0.00', '0.00', '0.00', '0.00', '0.00', '-50.00'] },
+      { currency: 'CAD', balance: '2493.00', in: '3.00', out: '10.00', months: ['0.00', '0.00', '0.00', '0.00', '500.00', '-7.00'], cash: { before: '2000.00', months: ['2000.00', '2000.00', '2000.00', '2000.00', '2500.00', '2493.00'] } },
+      { currency: 'PHP', balance: '950.00', in: '0.00', out: '50.00', months: ['0.00', '0.00', '0.00', '0.00', '0.00', '-50.00'], cash: { before: '1000.00', months: ['1000.00', '1000.00', '1000.00', '1000.00', '1000.00', '950.00'] } },
     ])
     expect((await summary(`&account=${chequing}`)).currencies).toEqual([
-      { currency: 'CAD', balance: '1290.00', in: '0.00', out: '210.00', months: ['0.00', '0.00', '0.00', '0.00', '500.00', '-210.00'] },
+      { currency: 'CAD', balance: '1290.00', in: '0.00', out: '210.00', months: ['0.00', '0.00', '0.00', '0.00', '500.00', '-210.00'], cash: { before: '1000.00', months: ['1000.00', '1000.00', '1000.00', '1000.00', '1500.00', '1290.00'] } },
     ])
   })
 
@@ -239,6 +240,34 @@ describe('days and the figures of accounts', () => {
     await add(chequing, '-4.00', { date: '2030-07-01' })
     const { currencies } = await summary(`&account=${chequing}`)
     expect(currencies[0]).toMatchObject({ balance: '993.00', months: ['-2.00', '0.00', '0.00', '0.00', '0.00', '0.00'] })
+    // What is dated after that month is in the balance, but not yet at its end.
+    expect(currencies[0]!.cash).toEqual({ before: '999.00', months: Array(6).fill('997.00') })
+  })
+
+  test('what was on the accounts at the end of each month is the cash of Reports, exchanges included', async () => {
+    await add(chequing, '-40.00', { date: '2029-11-05' })
+    await add(chequing, '500.00', { date: '2030-03-03' })
+    // Money on its way from one account to the other over the end of a month.
+    const out = await add(chequing, '-200.00', { date: '2030-04-30' })
+    await pair(out, await add(savings, '200.00', { date: '2030-05-02' }))
+    // Out of the CAD accounts and into the PHP one.
+    const sold = await add(savings, '-100.00', { date: '2030-05-20' })
+    await pair(sold, await add(peso, '4100.00', { date: '2030-05-20' }))
+    await add(chequing, '-25.00', { date: '2030-07-01' })
+
+    for (const currency of ['CAD', 'PHP']) {
+      const line = (await summary()).currencies.find((one) => one.currency === currency)!
+      const report = await me.get<Reports['monthly']>(`reports/monthly?currency=${currency}&today=2030-06-15`)
+      expect(line.cash).toEqual({ before: report.cash.before, months: report.cash.months.slice(0, 6) })
+    }
+    const [cad, php] = (await summary()).currencies
+    expect(cad!.cash).toEqual({
+      before: '1960.00',
+      months: ['1960.00', '1960.00', '2460.00', '2260.00', '2360.00', '2360.00'],
+    })
+    expect(php!.cash.months.slice(3)).toEqual(['1000.00', '5100.00', '5100.00'])
+    // The changes of the months leave out what only moved, as before.
+    expect(cad!.months).toEqual(['0.00', '0.00', '500.00', '0.00', '0.00', '0.00'])
   })
 
   test('a month and an account must be ones', async () => {

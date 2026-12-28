@@ -5,8 +5,9 @@ import type { ComponentType } from 'react'
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Nav } from '../../app/components/Nav.tsx'
+import { READ_MS } from '../../app/components/Page.tsx'
 import { HOLD_MS } from '../../app/components/useHold.ts'
-import { addAmounts, compareShares } from '../../app/data/money.ts'
+import { addAmounts, compareShares, subtract } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import { createServerSource } from '../../app/data/server-source.ts'
@@ -93,12 +94,38 @@ function Where() {
   return <p data-testid="where">{`${pathname}${search}`}</p>
 }
 
-const currency = (name: string, balance: string) => ({ currency: name, balance, in: '0', out: '0', months: [] })
+/** `ends` is what was in the accounts at the end of each month, `balance` also has what is dated later. */
+const currency = (name: string, ends: string[], balance = ends.at(-1)!) => ({
+  currency: name,
+  balance,
+  in: '0',
+  out: '0',
+  months: [],
+  cash: { before: ends[0]!, months: ends },
+})
+/** A year in which nothing moved. */
 const summaryOf = (...currencies: [name: string, balance: string][]): AccountSummary => ({
   balances: [],
-  currencies: currencies.map(([name, balance]) => currency(name, balance)),
+  currencies: currencies.map(([name, balance]) => currency(name, Array<string>(12).fill(balance))),
 })
-const SUMMARY = summaryOf(['CAD', '1000.00'], ['PHP', '-5.50'])
+/** `count` months, of which the last ones are these; before them it was as at the first of these. */
+const ending = (...last: string[]) => [...Array<string>(12 - last.length).fill(last[0]!), ...last]
+/** The CAD balance has a rent of next January in it, which the end of December has not. */
+const SUMMARY: AccountSummary = {
+  balances: [],
+  currencies: [
+    currency('CAD', ending('900.00', '850.00', '975.00', '1000.00'), '-800.00'),
+    currency('PHP', ending('4.50', '-5.50')),
+  ],
+}
+
+const forecast = (name: string, cashAtYearEnd: string, basedOn = 12) =>
+  ({ currency: name, year: 2030, basedOn, cashAtYearEnd }) as Awaited<ReturnType<DataSource['getForecast']>>
+/** For sources of which a test is about something else. */
+const QUIET = {
+  getForecast: (name: string) => Promise.resolve(forecast(name, '1234.00')),
+  countSuggestions: () => Promise.resolve({ pairs: 0, rules: 0 }),
+}
 
 const kept = (month: string, income: string, spending: string, net: string, of = 'CAD'): CashFlowMonth => ({
   month,
@@ -123,6 +150,8 @@ type Answers = Partial<
     | 'listBudgets'
     | 'listFavourites'
     | 'saveFavourites'
+    | 'getForecast'
+    | 'countSuggestions'
   >
 >
 
@@ -163,6 +192,7 @@ function show({
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
     listCashFlowMonths: () => Promise.resolve(MONTHS),
     listBudgets: () => Promise.resolve({ lines, totals: [] }),
+    ...QUIET,
     ...answers,
   } as unknown as DataSource
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -189,7 +219,17 @@ const rowsOf = async (name: string | RegExp) =>
     .then((links) => links.map((link) => `${text(link)} > ${link.getAttribute('href')}`))
 const hero = () => document.querySelector<HTMLElement>('[data-hero]')!
 const figure = () => text(hero().querySelector('dd')!)
-const bars = () => screen.findByRole('img', { name: /^Kept in each month of / })
+/** The name under the graph that changes it. */
+const graphName = (name: 'In the accounts' | 'Month by month') =>
+  within(screen.getByRole('group', { name: 'Graph' })).getByRole('button', { name })
+const lineOfAccounts = () => screen.findByRole('img', { name: /^Money in [A-Z]{3} accounts at the end of each month/ })
+const lineSays = async () => (await lineOfAccounts()).getAttribute('aria-label')!.replaceAll('\u00a0', ' ')
+/** Changes to the bars, if they are not there, and finds them. */
+const bars = async () => {
+  await screen.findByRole('group', { name: 'Graph' })
+  fireEvent.click(graphName('Month by month'))
+  return screen.findByRole('img', { name: /^Kept in each month of / })
+}
 const barsSay = async () => (await bars()).getAttribute('aria-label')!.replaceAll('\u00a0', ' ')
 const others = () => text(screen.getByRole('list', { name: 'In other currencies' }))
 /** The rows of the budgets that are named, in their order. */
@@ -235,13 +275,15 @@ test('leads with what is in the accounts, then the month and the budgets low or 
   show()
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
   expect(figure()).toBe('CAD 1,000.00')
-  await waitFor(() => expect(text(hero())).toContain('in 2 accounts'))
+  // Beside the figure: by how much the money changed this month.
+  await waitFor(() => expect(text(hero())).toContain('in 2 accounts, +CAD 25.00 this month'))
   expect(others()).toBe('PHP -5.50')
+  // The line is the graph at first.
+  expect(graphName('In the accounts').getAttribute('aria-pressed')).toBe('true')
+  expect(await lineSays()).toContain('Sep 900.00, Oct 850.00, Nov 975.00, Dec 1,000.00')
+  expect(screen.queryByRole('img', { name: /^Kept/ })).toBeNull()
   expect(await barsSay()).toContain('Nov -40.00, Dec +25.00')
   expect(text(hero())).toContain('+CAD 25.00 in Dec so far, -CAD 40.00 in Nov')
-  expect(text(hero())).toContain('Month by month')
-  // Nothing says by how much the accounts changed: that is in the row "Kept" only, of what was kept.
-  expect(text(hero())).not.toContain('this month')
 
   // The code stands small before the amount, and is in the amount itself for a screen reader.
   await waitFor(async () =>
@@ -263,35 +305,165 @@ test('leads with what is in the accounts, then the month and the budgets low or 
   expect(tones()).toEqual(['over', 'over', 'low'])
   expect(text(group('Budgets low or over'))).toContain('monthly, 3 days to go')
   expect(screen.queryByRole('button', { name: 'Add transaction' })).toBeNull()
-  expect(screen.queryByText('Loading…')).toBeNull()
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
 })
 
 test.each([
   ['with the server', true],
   ['with sample data', false],
-])('%s, Home has exactly the two groups', async (_, savesBooks) => {
-  show({ savesBooks })
+])('%s, Home shows where the year is going and the suggested pairs and rules', async (_, savesBooks) => {
+  show({
+    savesBooks,
+    answers: {
+      getForecast: (name) => Promise.resolve(forecast(name, '1500.00')),
+      countSuggestions: () => Promise.resolve({ pairs: 2, rules: 1 }),
+    },
+  })
   await budgetsNamed()
-  expect(groups()).toEqual(['December so far', 'Budgets low or over'])
+  await screen.findByRole('region', { name: 'To look at' })
+  expect(groups()).toEqual(['December so far', 'Budgets low or over', 'Where this is going', 'To look at'])
+  const year = group('Where this is going')
+  await waitFor(() => expect(text(year)).toContain('CAD at the end of 2030'))
+  expect(text(year)).toContain('If December goes on like the months before')
+  expect(text(year)).toContain('1,500.00')
+  const look = group('To look at')
+  expect(text(look)).toContain('2 pairs that look like transfers')
+  expect(text(look)).toContain('1 category rule suggested')
+  // The pages behind these rows need the server: with sample data they lead nowhere.
+  const links = [...year.querySelectorAll('a'), ...look.querySelectorAll('a')].map((one) => one.getAttribute('href'))
+  expect(links).toEqual(savesBooks ? ['/reports/forecast?currency=CAD', '/transfers', '/category-rules'] : [])
 })
 
-test('a tap on the green area changes nothing, and there is no line to slide over nor a button for a graph', async () => {
+test('with nothing suggested there is nothing to look at, and with no month to go by no sum for the year', async () => {
+  show({ answers: { getForecast: (name) => Promise.resolve(forecast(name, '1000.00', 0)) } })
+  await budgetsNamed()
+  const year = group('Where this is going')
+  await waitFor(() => expect(text(year)).toContain('No complete month to go by yet'))
+  expect(text(year)).not.toContain('1,000.00')
+  expect(screen.queryByRole('region', { name: 'To look at' })).toBeNull()
+})
+
+test('the year and the suggestions each say when they could not be loaded, and try again', async () => {
+  const year = failing(() => Promise.resolve(forecast('CAD', '1500.00')))
+  const counts = failing(() => Promise.resolve({ pairs: 50, rules: 0 }))
+  show({ answers: { getForecast: year.ask, countSuggestions: counts.ask } })
+  const going = await screen.findByRole('region', { name: 'Where this is going' })
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  await within(going).findByRole('alert')
+  year.fails = false
+  fireEvent.click(within(going).getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(text(going)).toContain('1,500.00'))
+  counts.fails = false
+  fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
+  // The server suggests no more than fifty at a time.
+  await waitFor(() => expect(text(group('To look at'))).toContain('50 or more pairs that look like transfers'))
+})
+
+/** The line, 390 wide as it is drawn, with a finger or a mouse at `x`. */
+function slideTo(x: number) {
+  const reading = hero().querySelector<HTMLElement>('[data-reads]')!
+  vi.spyOn(reading, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 390 } as DOMRect)
+  pointer(reading, 'pointermove', x)
+}
+
+/** As a mouse event, which carries a position in jsdom for certain. */
+const pointer = (element: Element, type: 'pointerdown' | 'pointermove' | 'click', x: number) =>
+  fireEvent(element, new MouseEvent(type, { clientX: x, clientY: 100, detail: 1, bubbles: true }))
+
+test('a slide over the line reads an earlier month, and the arrow keys do too', async () => {
   show()
-  await bars()
-  await screen.findByText(/in 2 accounts/)
-  const before = hero().innerHTML
-  for (const element of [hero(), await bars(), within(hero()).getByText('Month by month')]) {
-    fireEvent.pointerDown(element, { clientX: 100, clientY: 100 })
-    fireEvent.click(element, { clientX: 100, clientY: 100, detail: 1 })
+  await lineOfAccounts()
+  await waitFor(() => expect(text(hero())).toContain('in 2 accounts'))
+
+  slideTo((390 * 9) / 11)
+  expect(text(hero())).toContain('CAD 850.00 at the end of Oct')
+  expect(text(hero())).not.toContain('this month')
+  // The large figure stays.
+  expect(figure()).toBe('CAD 1,000.00')
+  slideTo(-20)
+  expect(text(hero())).toContain('CAD 900.00 at the end of Jan')
+  slideTo(500)
+  expect(text(hero())).toContain('CAD 1,000.00 now')
+
+  const slider = screen.getByRole('slider', { name: 'Money in CAD accounts, choose a month' })
+  fireEvent.change(slider, { target: { value: '10' } })
+  expect(text(hero())).toContain('CAD 975.00 at the end of Nov')
+  expect(slider.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')).toBe('CAD 975.00 at the end of Nov')
+
+  // Another currency starts at the present again, and so does the other graph.
+  swipe(-120)
+  expect(text(hero())).toContain('in 1 account, -PHP 10.00 this month')
+  slideTo(0)
+  expect(text(hero())).toContain('PHP 4.50 at the end of Jan')
+  fireEvent.click(graphName('Month by month'))
+  expect(text(hero())).toContain('this month')
+  fireEvent.click(graphName('In the accounts'))
+  expect(text(hero())).toContain('this month')
+})
+
+test('a slow slide over the line reads and does not change the currency, a quick swipe does', async () => {
+  show()
+  await lineOfAccounts()
+  const finger = (held: number) => {
+    const reading = hero().querySelector<HTMLElement>('[data-reads]')!
+    const at = (type: string, x: number, time: number) => {
+      const event = new Event(type, { bubbles: true })
+      const touch = [{ clientX: x, clientY: 100 }]
+      Object.defineProperties(event, {
+        timeStamp: { value: time },
+        touches: { value: touch },
+        changedTouches: { value: touch },
+      })
+      fireEvent(reading, event)
+    }
+    at('touchstart', 300, 1000)
+    at('touchend', 100, 1000 + held)
   }
-  expect(hero().innerHTML).toBe(before)
-  expect(screen.queryByRole('slider')).toBeNull()
-  expect(screen.queryByRole('group', { name: 'Graph' })).toBeNull()
-  // Choosing the currency is all that the green area has to press.
-  expect(within(hero()).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-    'Currency: CAD. Change',
-  ])
-  expect(text(hero())).not.toContain('Tap to switch')
+  finger(READ_MS + 100)
+  expect(figure()).toBe('CAD 1,000.00')
+  finger(100)
+  expect(figure()).toBe('-PHP 5.50')
+})
+
+/** A tap, without moving. */
+function tap(element: Element) {
+  pointer(element, 'pointerdown', 100)
+  pointer(element, 'click', 100)
+}
+
+test('a tap on the green area or on a name below it switches between the two graphs', async () => {
+  show()
+  await lineOfAccounts()
+  const shows = async (graph: 'line' | 'bars') => {
+    expect(screen.queryByRole('img', { name: /^Money in / }) !== null).toBe(graph === 'line')
+    if (graph === 'bars') await screen.findByRole('img', { name: /^Kept in/ })
+    else expect(screen.queryByRole('img', { name: /^Kept in/ })).toBeNull()
+    expect(graphName('In the accounts').getAttribute('aria-pressed')).toBe(String(graph === 'line'))
+    expect(graphName('Month by month').getAttribute('aria-pressed')).toBe(String(graph === 'bars'))
+  }
+
+  tap(hero())
+  await shows('bars')
+  tap(await screen.findByRole('img', { name: /^Kept in/ }))
+  await shows('line')
+  tap(await lineOfAccounts())
+  await shows('bars')
+  fireEvent.click(graphName('In the accounts'))
+  await shows('line')
+  // The name of the graph that is shown leaves it there.
+  fireEvent.click(graphName('In the accounts'))
+  await shows('line')
+  fireEvent.click(graphName('Month by month'))
+  await shows('bars')
+
+  // A drag is not a tap.
+  pointer(hero(), 'pointerdown', 100)
+  pointer(hero(), 'click', 180)
+  await shows('bars')
+  // Nor does choosing the currency switch.
+  fireEvent.click(screen.getByRole('button', { name: 'Currency: CAD. Change' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
+  await shows('bars')
 })
 
 test.each([
@@ -471,19 +643,29 @@ test.each([
     expect(await barsSay()).toContain(`in ${name}: `)
     const outside = screen.getAllByRole('button').filter((button) => !group('Budgets low or over').contains(button))
     // Adding, where the books are saved. Every link leads to a page.
-    expect(outside.map(nameOf)).toEqual([...(savesBooks ? ['Add transaction'] : []), `Currency: ${name}. Change`])
+    expect(outside.map(nameOf)).toEqual([
+      ...(savesBooks ? ['Add transaction'] : []),
+      `Currency: ${name}. Change`,
+      'In the accounts',
+      'Month by month',
+    ])
     expect(screen.queryByRole('link', { name: /add|edit|delete|favourite/i })).toBeNull()
     swipe(-120)
   }
 })
 
-test('opening Home and changing its currency asks only for accounts, budgets, favourites and cash flow, and changes nothing', async () => {
+test('opening Home and changing its currency asks only for what it shows, and changes nothing', async () => {
   // The server's own source, so that every request that leaves the page is seen.
   const requests: string[] = []
+  const asked: string[] = []
   vi.stubGlobal('fetch', (url: string, request?: RequestInit) => {
     const path = url.replace(/\?.*/, '')
     requests.push(`${request?.method ?? 'GET'} ${path}`)
+    if (path === '/api/reports/forecast') asked.push(url.replace(/^[^?]*\?/, ''))
     const answers: Record<string, unknown> = {
+      '/api/reports/forecast': forecast(/currency=(\w+)/.exec(url)?.[1] ?? '', '1500.00'),
+      '/api/transfer-suggestions': [{}],
+      '/api/rule-suggestions': [{}, {}],
       '/api/accounts': ACCOUNTS,
       '/api/account-summary': SUMMARY,
       '/api/cash-flow': { lines: [], totals: [], firstMonth: '2029-05' },
@@ -503,15 +685,37 @@ test('opening Home and changing its currency asks only for accounts, budgets, fa
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
   await budgetsAreThere()
 
-  // Each one once: no report, no suggestion, no list of transactions.
-  expect(requests.sort()).toEqual([
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  expect(text(look)).toContain('1 pair that looks like a transfer')
+  expect(text(look)).toContain('2 category rules suggested')
+
+  // Each one once, but for the year, which is asked for in the currency that is shown. No other
+  // report and no list of transactions.
+  expect(requests.filter((one) => one !== 'GET /api/reports/forecast').sort()).toEqual([
     'GET /api/account-summary',
     'GET /api/accounts',
     'GET /api/budgets',
     'GET /api/cash-flow',
     'GET /api/cash-flow/months',
     'GET /api/favourites/budgets',
+    'GET /api/rule-suggestions',
+    'GET /api/transfer-suggestions',
   ])
+  expect(new Set(asked)).toEqual(new Set(['CAD', 'PHP'].map((name) => `currency=${name}&today=2030-12-28`)))
+})
+
+test('in January the line starts from what there was when the year began', async () => {
+  vi.setSystemTime(new Date(2031, 0, 3, 12))
+  const summary: AccountSummary = {
+    balances: [],
+    currencies: [{ ...currency('CAD', ['700.00']), cash: { before: '2500.00', months: ['700.00'] } }],
+  }
+  show({ accounts: CAD_ONLY.slice(0, 1), summary })
+  expect(await lineSays()).toBe('Money in CAD accounts at the end of each month of 2031: Start 2,500.00, Jan 700.00')
+  await waitFor(() => expect(text(hero())).toContain('in 1 account, -CAD 1,800.00 this month'))
+  expect(text(hero())).toContain('Tap to switch')
+  slideTo(0)
+  expect(text(hero())).toContain('CAD 2,500.00 when the year began')
 })
 
 test('one currency has nothing to choose, and January has no month before it', async () => {
@@ -583,6 +787,9 @@ test('the figure waits for nothing else, and says nothing of the accounts until 
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
   expect(figure()).toBe('CAD 1,000.00')
   expect(text(hero())).not.toMatch(/\d accounts?/)
+  // The line comes with the figure, the bars are still on their way.
+  expect(await lineSays()).toContain('Dec 1,000.00')
+  fireEvent.click(graphName('Month by month'))
   expect(text(hero())).toContain('Loading…')
   expect(screen.queryByRole('img', { name: /^Kept/ })).toBeNull()
   for (const name of ['December so far', 'Budgets low or over']) expect(text(group(name))).toContain('Loading…')
@@ -613,6 +820,7 @@ test.each([
   )
   show({ answers: { [name]: answer.ask } })
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
+  fireEvent.click(graphName('Month by month'))
   const alert = await within(hero()).findByRole('alert')
   expect(alert.textContent).toContain('The graph could not be loaded.')
   expect(figure()).toBe('CAD 1,000.00')
@@ -706,10 +914,8 @@ test('after a transaction is added on Transactions, Home shows the new figures',
     listCategories: () => Promise.resolve([]),
     listFavourites: () => Promise.resolve([]),
     getAccountSummary: () =>
-      Promise.resolve({
-        balances: [],
-        currencies: [{ currency: 'CAD', balance: data.balance, in: '0', out: '0', months: Array(12).fill('0') }],
-      }),
+      Promise.resolve({ balances: [], currencies: [currency('CAD', ending('975.00', data.balance))] }),
+    ...QUIET,
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
     listCashFlowMonths: () => Promise.resolve([kept('2030-12', '300.00', '-275.00', data.kept)]),
     listBudgets: () => Promise.resolve({ lines: [line('Food', data.used)], totals: [] }),
@@ -745,6 +951,9 @@ test('after a transaction is added on Transactions, Home shows the new figures',
 
   await act(() => router.navigate('/'))
   await waitFor(() => expect(figure()).toBe('CAD 900.00'))
+  await waitFor(() => expect(text(hero())).toContain('-CAD 75.00 this month'))
+  expect(await lineSays()).toContain('Nov 975.00, Dec 900.00')
+  fireEvent.click(graphName('Month by month'))
   await waitFor(() => expect(text(hero())).toContain('-CAD 75.00 in Dec so far'))
   await waitFor(async () =>
     expect((await rowsOf('December so far')).join()).toMatch(/-CAD 75\.00 > .*CAD 80\.00 over/),
@@ -770,6 +979,7 @@ test('after a budget is edited on Budgets, Home shows the new figures', async ()
     listCategories: () => Promise.resolve([]),
     listFavourites: () => Promise.resolve([]),
     getAccountSummary: () => Promise.resolve(summaryOf(['CAD', '1000.00'])),
+    ...QUIET,
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
     listCashFlowMonths: () => Promise.resolve(MONTHS),
     listBudgets: () => Promise.resolve({ lines: [line('Food', '95.00', data.budget)], totals: [] }),
@@ -901,6 +1111,11 @@ async function homeFigures(source: DataSource, name: string) {
   const otherBalances = within(screen.getByRole('list', { name: 'In other currencies' }))
     .getAllByRole('listitem')
     .map((item) => text(item).split(' '))
+  // The line, and the words beside the figure about this month.
+  const [, inNovember, atTheEnd] = /Nov (-?[\d,]+\.\d\d), Dec (-?[\d,]+\.\d\d)$/.exec(await lineSays())!
+  const change = await waitFor(() => /([+-]?)[A-Z]{3} ([\d,]+\.\d\d) this month/.exec(text(hero()))!.slice(1).join(''))
+  const year = await waitFor(() => amountsIn(text(group('Where this is going'))).at(-1)!)
+  fireEvent.click(graphName('Month by month'))
   const inDecember = amountsIn(text((await within(hero()).findByText(/in Dec so far/)).closest('p')!))[0]!
   const bar = /Dec ([+-]?[\d,]+\.\d\d)/.exec(await barsSay())![1]!
   const [keptRow, budgetRow] = await waitFor(async () => {
@@ -917,6 +1132,10 @@ async function homeFigures(source: DataSource, name: string) {
   vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0)
   return {
     balance,
+    inNovember: inNovember!,
+    atTheEnd: atTheEnd!,
+    change,
+    year,
     short,
     others: otherBalances,
     // The last amount of the row is the figure of the row; before it are what came in and went out.
@@ -957,6 +1176,13 @@ test.each(['CAD', 'PHP'])('the figures in %s are those of Transactions, Cash Flo
 
   expect(await balanceOnTransactions(source, name)).toBe(home.balance)
   expect(home.short).toContain(unsigned(home.balance))
+  // The line ends at the figure, its last step is what the words say, and the year goes on from there.
+  expect(home.atTheEnd).toBe(home.balance)
+  const plain = (amount: string) => amount.replace(/[+,]/g, '')
+  expect(plain(home.change)).toBe(subtract(plain(home.atTheEnd), plain(home.inNovember)))
+  const report = await source.getForecast(name)
+  expect(report.cashNow).toBe(plain(home.balance))
+  expect(plain(home.year)).toBe(report.cashAtYearEnd)
   for (const [code, amount] of home.others) expect(await balanceOnTransactions(source, code!)).toBe(amount)
 
   const flow = await figureOf(CashFlow, source, name)
@@ -968,7 +1194,7 @@ test.each(['CAD', 'PHP'])('the figures in %s are those of Transactions, Cash Flo
   expect((await figureOf(Budgets, source, name)).amount).toBe(home.budget)
 })
 
-test('a payment dated next January is in the large figure, as in the balance, but not in December', async () => {
+test('a payment dated next January is in the balance on Transactions, but not yet in the large figure', async () => {
   vi.setSystemTime(new Date(2026, 11, 28, 12))
   // Data that goes on into January, seen on 28 December. The budgets are those of December.
   const later = createSampleSource({ today: '2027-01-28' })
@@ -982,10 +1208,13 @@ test('a payment dated next January is in the large figure, as in the balance, bu
   }
   expect([...newest.values()].some(({ date }) => date >= '2027-01-01')).toBe(true)
   const balance = addAmounts(...[...newest.values()].map((one) => one.balance))
+  const inJanuary = (await later.listCashFlowMonths({ from: '2027-01', until: '2027-01' })).find(
+    (one) => one.currency === 'CAD',
+  )!
 
   const home = await homeFigures(source, 'CAD')
-  expect(home.balance.replaceAll(',', '')).toBe(balance)
-  expect(await balanceOnTransactions(source, 'CAD')).toBe(home.balance)
+  expect(home.balance.replaceAll(',', '')).toBe(subtract(balance, inJanuary.net))
+  expect((await balanceOnTransactions(source, 'CAD')).replaceAll(',', '')).toBe(balance)
   const december = (await later.listCashFlowMonths({ from: '2026-12', until: '2026-12' })).find(
     (one) => one.currency === 'CAD',
   )!
@@ -1040,6 +1269,7 @@ test.each([
       listCategories: () => Promise.resolve([]),
       listFavourites: () => Promise.resolve([{ categoryId: 'Over', currency: 'CAD' }]),
       getAccountSummary: () => Promise.resolve(SUMMARY),
+      ...QUIET,
       getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
       listCashFlowMonths: () => Promise.resolve(MONTHS),
       listBudgets: () => Promise.resolve({ lines, totals: [] }),
@@ -1077,6 +1307,7 @@ test('a currency without any budget still opens Budgets in it, and another can b
     listCategories: () => Promise.resolve([]),
     listFavourites: () => Promise.resolve([]),
     getAccountSummary: () => Promise.resolve(SUMMARY),
+    ...QUIET,
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
     listCashFlowMonths: () => Promise.resolve(MONTHS),
     listBudgets: () => Promise.resolve({ lines: LINES, totals: [] }),

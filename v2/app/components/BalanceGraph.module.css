@@ -1,0 +1,49 @@
+/*
+ * Stands on the green ground of the figure and reaches both of its edges. A slide across it reads it,
+ * a slide up or down scrolls the page.
+ */
+.reading {
+  position: relative;
+  margin-inline: calc(-1 * var(--space-4));
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+/* The slider lies over the line unseen, for keyboards and screen readers. */
+.reading input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reading input:focus-visible + svg {
+  outline: 2px solid var(--color-on-field);
+  outline-offset: -2px;
+}
+
+.reading svg {
+  display: block;
+  width: 100%;
+  height: 78px;
+}
+
+/* Of the same width however far the drawing is stretched. */
+.line,
+.at {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.line {
+  stroke: var(--color-graph);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.at {
+  stroke: var(--color-on-field-muted);
+}

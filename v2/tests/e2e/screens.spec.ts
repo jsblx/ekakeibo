@@ -145,10 +145,15 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await expect(figure).toContainText(/CAD\s[\d,]+\.\d\d/)
   await expect(hero).toContainText('in 2 accounts')
   await expect(hero.getByRole('list', { name: 'In other currencies' }).getByRole('listitem')).toHaveCount(2)
-  // The bars of what was kept, named in words.
-  await expect(hero.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
-  await expect(hero.getByText('Month by month')).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/ so far$/, 'Budgets low or over'])
+  await expect(hero).toContainText(/this month/)
+  // The line of what was in the accounts, named in words.
+  await expect(hero.getByRole('img', { name: /^Money in CAD accounts at the end of each month of \d{4}/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    / so far$/,
+    'Budgets low or over',
+    'Where this is going',
+    'To look at',
+  ])
   await expect(page.locator('main')).not.toContainText('$')
   // Which budgets these are depends on the day. Where there are some, a tap or buttons show more.
   const budgets = page.getByRole('region', { name: 'Budgets low or over' })
@@ -174,13 +179,24 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await expectTouchTargets(page)
   await screenshot(page, 'home')
 
-  // A tap on the green area changes nothing: there is one graph, and nothing to slide over.
-  const before = await hero.innerText()
-  await hero.getByRole('img', { name: /^Kept in/ }).click()
-  await hero.getByText('Month by month').click()
-  expect(await hero.innerText()).toBe(before)
-  await expect(hero.getByRole('slider')).toHaveCount(0)
-  await expect(hero.getByRole('button')).toHaveCount(1)
+  // A slide across the line reads a month, by the mouse as by a finger.
+  const reading = hero.locator('[data-reads]')
+  const box = (await reading.boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + 30)
+  await expect(hero).toContainText(/at the end of Jan|when the year began/)
+  // Switching moves nothing under the green area.
+  const rows = page.getByRole('heading', { level: 2 }).first()
+  const top = (await rows.boundingBox())!.y
+  // A tap on the graph switches to the other one, a name below it back.
+  await reading.click()
+  await expect(hero.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
+  expect((await rows.boundingBox())!.y).toBe(top)
+  await screenshot(page, 'home-month-by-month')
+  await hero.getByRole('button', { name: 'In the accounts' }).click()
+  await expect(reading).toBeVisible()
+  expect((await rows.boundingBox())!.y).toBe(top)
+  // The currency and the two names.
+  await expect(hero.getByRole('button')).toHaveCount(3)
 
   await hero.getByRole('button', { name: 'Currency: CAD. Change' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'USD' }).click()

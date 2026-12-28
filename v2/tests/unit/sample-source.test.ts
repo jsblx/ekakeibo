@@ -204,6 +204,18 @@ describe('the figures of accounts', () => {
       expect(subtract(line.in, line.out)).toBe(line.months.at(-1))
     }
 
+    // What was on them at the end of each month goes by the steps of `months`, and ends at the balance.
+    for (const line of currencies) {
+      let running = line.cash.before
+      expect(line.cash.months).toEqual(line.months.map((change) => (running = addAmounts(running, change))))
+      expect(running).toBe(line.balance)
+      // As the forecast has it, which Home shows under it.
+      const forecast = await data.getForecast(line.currency)
+      expect([forecast.year, forecast.currency, forecast.cashNow]).toEqual([2030, line.currency, line.balance])
+      expect(forecast.cashAtYearEnd).toBe(addAmounts(forecast.cashNow, forecast.net.rest))
+    }
+    expect(await data.countSuggestions()).toEqual({ pairs: 1, rules: 1 })
+
     const one = await data.getAccountSummary({ accountId: 'wallet', month: '2030-06' })
     expect(one.currencies.map((line) => [line.currency, line.balance])).toEqual([
       ['PHP', balances.find((b) => b.accountId === 'wallet')!.balance],
