@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { isChangedElsewhere } from '../data/api.ts'
 import type { AccountDetails, Group } from '../data/sharing-types.ts'
 import type { Retries } from '../data/retries.ts'
@@ -7,6 +7,7 @@ import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
 import form from './NoteDialogs.module.css'
+import { Sheet } from './Sheet.tsx'
 import styles from './SharingDialogs.module.css'
 
 export type Change = Parameters<ReturnType<typeof useChange>['mutate']>[0]
@@ -138,51 +139,64 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 /** Each box saves at once. A box shows what the server has, so it never claims an unsaved share. */
 export function ShareDialog({ account, groups, onClose }: { account: AccountDetails; groups: Group[]; onClose: () => void }) {
   const save = useChange()
+  // Until the save is through, another tick would replace its error. A ref, because two taps can come
+  // before the next render. The boxes are not disabled: that would take the focus away.
+  const saving = useRef(false)
   const { person } = usePerson()
   const others = groups
     .map((group) => ({ ...group, members: group.members.filter((member) => member.id !== person?.id) }))
     .filter((group) => group.members.length > 0)
 
+  function toggle(change: Change) {
+    if (saving.current) return
+    saving.current = true
+    save.mutate(change, { onSettled: () => (saving.current = false) })
+  }
+
   return (
-    <Dialog title={`Share ${account.name}`} onClose={onClose}>
-      <div className={form.form}>
-        <p>
-          Whoever you tick sees this account with its transactions and notes, and the names of your categories. They can
-          set the category of a transaction and add notes, and nothing else.
-        </p>
-        {others.length === 0 && <p>There is nobody to share with yet. First invite somebody to a group.</p>}
-        {others.map((group) => (
-          <fieldset key={group.id} className={styles.group}>
-            <legend>{group.name}</legend>
-            {group.members.map((member) => {
-              const shared = account.shares.some((share) => share.groupId === group.id && share.personId === member.id)
-              return (
-                <label key={member.id} className={styles.choice}>
-                  <input
-                    type="checkbox"
-                    checked={shared}
-                    onChange={() =>
-                      save.mutate({
-                        method: shared ? 'DELETE' : 'PUT',
-                        path: `accounts/${account.id}/shares/${group.id}/${member.id}`,
-                      })
-                    }
-                  />
-                  <span>
-                    {member.name} <small>{member.email}</small>
-                  </span>
-                </label>
-              )
-            })}
-          </fieldset>
-        ))}
-        <Problem error={save.error} />
-        <div className={form.actions}>
-          <button type="button" className={controls.button} onClick={onClose}>
-            Done
-          </button>
+    <Sheet
+      title={`Who sees ${account.name}?`}
+      about="Whoever you tick sees this account with its transactions and notes, and the names of your categories. They can set the category of a transaction and add notes, and nothing else."
+      onClose={onClose}
+    >
+      {others.length === 0 && (
+        <p className={styles.text}>There is nobody to share with yet. First invite somebody to a group.</p>
+      )}
+      {others.map((group) => (
+        <fieldset key={group.id} className={styles.group}>
+          <legend>{group.name}</legend>
+          {group.members.map((member) => {
+            const shared = account.shares.some((share) => share.groupId === group.id && share.personId === member.id)
+            return (
+              <label key={member.id} className={styles.choice}>
+                <input
+                  type="checkbox"
+                  checked={shared}
+                  onChange={() =>
+                    toggle({
+                      method: shared ? 'DELETE' : 'PUT',
+                      path: `accounts/${account.id}/shares/${group.id}/${member.id}`,
+                    })
+                  }
+                />
+                <span>
+                  {member.name} <small>{member.email}</small>
+                </span>
+              </label>
+            )
+          })}
+        </fieldset>
+      ))}
+      {save.error && (
+        <div className={styles.text}>
+          <Problem error={save.error} />
         </div>
+      )}
+      <div className={styles.done}>
+        <button type="button" className={controls.button} onClick={onClose}>
+          Done
+        </button>
       </div>
-    </Dialog>
+    </Sheet>
   )
 }

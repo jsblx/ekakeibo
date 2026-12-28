@@ -133,7 +133,7 @@ test('a tap shows the facts, with the email address of each person', async () =>
 test("holding one's own account offers exactly Share, Edit and Delete, which open the dialogs", async () => {
   await show([alone])
   for (const [action, dialog] of [
-    ['Share', 'Share Sample savings'],
+    ['Share', 'Who sees Sample savings?'],
     ['Edit', 'Edit account'],
     ['Delete…', 'Delete account?'],
   ] as const) {
@@ -315,4 +315,126 @@ test('says so when there are no groups, and still offers to add one and to renam
   fireEvent.click(within(screen.getByRole('region', { name: 'You' })).getByRole('button', { name: 'Alex' }))
   fireEvent.click(within(menu('Alex')!).getByRole('button', { name: 'Rename' }))
   expect(screen.getByRole('dialog', { name: 'Your name' })).toBeTruthy()
+})
+
+/** The sheet of the shared account, with a server that keeps the shares, or refuses every change. */
+async function showShare({ shares = [] as string[], groups = [household], refuse = false } = {}) {
+  const sent: string[] = []
+  const held = new Set(shares)
+  let release = () => {}
+  let wait = Promise.resolve()
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (method === 'GET') {
+      const accounts = [account({ shares: [...held].map((personId) => ({ groupId: 'g', personId })) })]
+      const answers: Record<string, unknown> = { '/api/accounts': accounts, '/api/groups': groups, '/api/invitations': [] }
+      return Response.json(answers[url] ?? [])
+    }
+    sent.push(`${method} ${url}`)
+    await wait
+    if (refuse) return Response.json({}, { status: 403 })
+    const personId = url.split('/').at(-1)!
+    if (method === 'PUT') held.add(personId)
+    else held.delete(personId)
+    return Response.json({})
+  })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
+        <MemoryRouter>
+          <Sharing />
+        </MemoryRouter>
+      </PersonContext>
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('region', { name: 'Accounts' })
+  holdRow('Sample chequing')
+  fireEvent.click(within(menu('Sample chequing')!).getByRole('button', { name: 'Share' }))
+  const sheet = within(screen.getByRole('dialog', { name: 'Who sees Sample chequing?' }))
+  return {
+    sent,
+    sheet,
+    box: (email: string) => sheet.getByRole<HTMLInputElement>('checkbox', { name: new RegExp(email) }),
+    /** Keeps the next changes unanswered until the returned function is called. */
+    holdBack: () => {
+      wait = new Promise<void>((resolve) => (release = resolve))
+      return () => release()
+    },
+  }
+}
+
+const one = '/api/accounts/a/shares/g/one'
+
+test('ticking sends exactly one PUT and unticking exactly one DELETE', async () => {
+  const { sent, box } = await showShare()
+  fireEvent.click(box('sam.one@'))
+  await settle()
+  expect(sent).toEqual([`PUT ${one}`])
+  expect(box('sam.one@').checked).toBe(true)
+  fireEvent.click(box('sam.one@'))
+  await settle()
+  expect(sent).toEqual([`PUT ${one}`, `DELETE ${one}`])
+  expect(box('sam.one@').checked).toBe(false)
+})
+
+test('unticking one of two leaves the other alone', async () => {
+  const { sent, box } = await showShare({ shares: ['one', 'two'] })
+  fireEvent.click(box('sam.one@'))
+  await settle()
+  expect(sent).toEqual([`DELETE ${one}`])
+  expect(box('sam.one@').checked).toBe(false)
+  expect(box('sam.two@').checked).toBe(true)
+})
+
+test('a tap during a save sends nothing, and the box keeps the focus', async () => {
+  const { sent, box, holdBack } = await showShare()
+  const answer = holdBack()
+  box('sam.one@').focus()
+  // Both in one go, before the page is drawn again, and once more after.
+  act(() => {
+    box('sam.one@').click()
+    box('sam.two@').click()
+  })
+  await settle()
+  fireEvent.click(box('sam.one@'))
+  fireEvent.click(box('sam.two@'))
+  await settle()
+  expect(sent).toEqual([`PUT ${one}`])
+  // Nothing is shown as shared that the server does not have.
+  expect(box('sam.one@').checked).toBe(false)
+  expect(box('sam.two@').checked).toBe(false)
+  expect(box('sam.one@').disabled).toBe(false)
+  expect(document.activeElement).toBe(box('sam.one@'))
+  answer()
+  await settle()
+  expect(box('sam.one@').checked).toBe(true)
+  fireEvent.click(box('sam.two@'))
+  await settle()
+  expect(sent).toEqual([`PUT ${one}`, 'PUT /api/accounts/a/shares/g/two'])
+})
+
+test('a failed save shows its message, the box shows what the server has, and another try is possible', async () => {
+  const { sent, sheet, box } = await showShare({ shares: ['one'], refuse: true })
+  fireEvent.click(box('sam.one@'))
+  await settle()
+  expect(sheet.getByRole('alert').textContent).toBe('That did not work. Check your connection and try again.')
+  expect(box('sam.one@').checked).toBe(true)
+  fireEvent.click(box('sam.one@'))
+  await settle()
+  expect(sent).toEqual([`DELETE ${one}`, `DELETE ${one}`])
+})
+
+test('the sheet names each other person with the address, and not oneself', async () => {
+  const { sheet, box } = await showShare()
+  expect(words(box('sam.one@').closest('label'))).toBe('Sam sam.one@example.com')
+  expect(words(box('sam.two@').closest('label'))).toBe('Sam sam.two@example.com')
+  expect(sheet.getAllByRole('checkbox')).toHaveLength(2)
+  expect(sheet.queryByText(/alex@example\.com/)).toBeNull()
+})
+
+test('the sheet says so when there is nobody to share with', async () => {
+  const { sheet } = await showShare({ groups: [] })
+  expect(sheet.getByText('There is nobody to share with yet. First invite somebody to a group.')).toBeTruthy()
+  expect(sheet.queryByRole('checkbox')).toBeNull()
+  expect(sheet.getByRole('button', { name: 'Done' })).toBeTruthy()
 })
