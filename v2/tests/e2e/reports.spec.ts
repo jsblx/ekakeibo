@@ -74,8 +74,10 @@ for (const [report, table, words] of [
   ['trend', 'Three-month trend', /spent a month/],
 ] as const) {
   test(`${report}: opens with its answer, and nothing is cut or wrapped`, async ({ page, isMobile }) => {
+    // On a phone, the report by month lists its months instead of the table.
+    const name = report === 'monthly' && isMobile ? 'Kept each month' : table
     await page.goto(`${app.origin}/reports/${report}`)
-    await expect(page.getByRole('table', { name: table }).getByRole('cell').first()).toBeVisible()
+    await expect(page.getByRole('table', { name }).getByRole('cell').first()).toBeVisible()
     const figure = page.locator('[data-hero]')
     await expect(figure).toContainText(words)
     // The currency is named at the figure.
@@ -85,7 +87,7 @@ for (const [report, table, words] of [
     if (isMobile) {
       await expect(figure.locator('dl > div')).toHaveCount(1)
       await expect(totals.locator('dt').first()).toBeVisible()
-      expect((await totals.boundingBox())!.y).toBeGreaterThan((await page.getByRole('table', { name: table }).boundingBox())!.y)
+      expect((await totals.boundingBox())!.y).toBeGreaterThan((await page.getByRole('table', { name }).boundingBox())!.y)
     } else {
       await expect(totals).toHaveCount(0)
       expect(await figure.locator('dl > div').count()).toBeGreaterThan(1)

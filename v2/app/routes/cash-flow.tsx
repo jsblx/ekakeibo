@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { CashFlowGraph, type GraphView } from '../components/CashFlowGraph.tsx'
 import { useSearch } from '../components/Controls.tsx'
 import { foundText, useCurrencyChoice } from '../components/currency.ts'
@@ -101,17 +101,28 @@ const largestFirst = (a: string, b: string) => signOf(subtract(b, a))
 /** How far a pointer may move between down and up and still have tapped. */
 const TAP_SLOP = 10
 
+/** The month that an address asks for, if it is one and has begun. */
+function askedMonth(asked: string | null, thisMonth: string) {
+  return asked && /^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(asked) && asked <= thisMonth ? asked : thisMonth
+}
+
 export default function CashFlow() {
+  // Another address starts the page anew, so the menu does not keep the month that a link asked for.
+  const { search } = useLocation()
+  return <CashFlowPage key={search} />
+}
+
+function CashFlowPage() {
   const thisMonth = today().slice(0, 7)
-  const [month, setMonth] = useState(thisMonth)
+  // Home leads here with the currency that it shows, the report by month also with a month.
+  const [asked] = useSearchParams()
+  const [month, setMonth] = useState(() => askedMonth(asked.get('month'), thisMonth))
   const [view, setView] = useState<GraphView>('flow')
   const { text, setText, search } = useSearch()
   // The filter is by category, and what it asks for are the items in them.
   const [chosen, setChosen] = useState<string[]>([])
   const [opened, setOpened] = useState<string[]>([])
   const navigate = useNavigate()
-  // Home leads here with the currency that it shows.
-  const [asked] = useSearchParams()
   const { data: categories } = useCategories()
   const names = useMemo(() => [...new Set(categories?.map((one) => one.category))].sort((a, b) => a.localeCompare(b)), [categories])
   const options = useMemo(

@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { Nav } from '../../app/components/Nav.tsx'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { DataContext } from '../../app/data/queries.ts'
 import { cashFlowTotals } from '../../app/data/totals.ts'
@@ -99,11 +100,12 @@ const sourceOf = (asked: { month: string; categoryIds?: string[]; hideZero?: boo
       Promise.resolve(['CAD', 'PHP'].map((currency) => ({ id: currency, name: currency, currency, ownerId: 'me', isMine: true }))),
   }) as Partial<DataSource> as DataSource
 
-function mount(source: DataSource) {
+function mount(source: DataSource, address = '/cash-flow', menu = false) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DataContext value={source}>
-        <MemoryRouter initialEntries={['/cash-flow']}>
+        <MemoryRouter initialEntries={[address]}>
+          {menu && <Nav />}
           <Routes>
             <Route path="/cash-flow" element={<CashFlow />} />
             <Route path="/transactions" element={<Where />} />
@@ -422,4 +424,35 @@ test('a search that is only spaces does not count currencies as items', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' ' } })
   expect(await screen.findByText(/^5 items in CAD/)).toBeTruthy()
+})
+
+/** The month and currency that the page opens with, at an address. */
+async function opensWith(address: string, month: string, currency: string) {
+  const asked: { month: string }[] = []
+  mount(sourceOf(asked), address)
+  await screen.findByRole('button', { name: `Currency: ${currency}. Change` })
+  expect(asked.map((query) => query.month)).toContain(month)
+  expect(new Set(asked.map((query) => query.month))).toEqual(new Set([month]))
+}
+
+test.each([
+  ['a valid month', '?month=2030-03&currency=PHP', '2030-03', 'PHP'],
+  ['a month of another year', '?month=2029-11', '2029-11', 'CAD'],
+  ['a malformed month', '?month=2030-13&currency=PHP', '2030-06', 'PHP'],
+  ['a month that is no month', '?month=March', '2030-06', 'CAD'],
+  ['a future month', '?month=2030-07', '2030-06', 'CAD'],
+  ['no month', '?currency=PHP', '2030-06', 'PHP'],
+  ['an unknown currency', '?month=2030-03&currency=XXX', '2030-03', 'CAD'],
+])('an address with %s', async (_, address, month, currency) => {
+  await opensWith(`/cash-flow${address}`, month, currency)
+})
+
+test('opened again from the menu, the page starts as it always does', async () => {
+  const asked: { month: string }[] = []
+  mount(sourceOf(asked), '/cash-flow?month=2030-03&currency=PHP', true)
+  await screen.findByRole('button', { name: 'Currency: PHP. Change' })
+  asked.length = 0
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Cash Flow' }))
+  await screen.findByRole('button', { name: 'Currency: CAD. Change' })
+  expect(new Set(asked.map((query) => query.month))).toEqual(new Set(['2030-06']))
 })
