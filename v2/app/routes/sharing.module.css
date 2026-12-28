@@ -1,4 +1,5 @@
-.section {
+.section,
+.accounts {
   margin-bottom: var(--space-6);
 }
 
@@ -39,6 +40,10 @@
   .section {
     margin-inline: calc(-1 * var(--space-4));
   }
+
+  .band {
+    margin-inline: calc(-1 * var(--space-4));
+  }
 }
 
 /* The buttons go below the text where there is no room beside it. */
@@ -48,12 +53,19 @@
   overflow-wrap: anywhere;
 }
 
-.balance {
-  display: block;
-  font-family: var(--font-figure);
-  font-size: var(--text-amount);
-  font-weight: var(--weight-figure);
-  font-stretch: var(--stretch-figure);
+/* The band over the list of accounts, as over a group in the lists. */
+.band {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  background-color: var(--color-band);
+  font-size: var(--text-group);
+  font-weight: 700;
+}
+
+/* The buttons of a row of the table. */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .detail {

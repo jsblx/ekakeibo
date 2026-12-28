@@ -3,6 +3,7 @@ import {
   anotherPage,
   expectGoodLayout,
   openAccounts,
+  rowAction,
   screenshot,
   signIn,
   startApp,
@@ -94,14 +95,15 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await expect(other.getByText('No accounts yet.')).toBeVisible()
 
   await page.reload()
-  await page.getByRole('button', { name: 'Share Everyday chequing' }).click()
+  const chequing = page.getByRole('row').filter({ hasText: 'Everyday chequing' })
+  await rowAction(page, chequing, 'Share Everyday chequing', 'Share')
   // Not check(): the box shows what the server has, so it changes a moment after the click.
   await page.getByRole('dialog').getByRole('checkbox', { name: /sam/ }).click()
   await expect(page.getByRole('dialog').getByRole('checkbox', { name: /sam/ })).toBeChecked()
   await expectGoodLayout(page)
   await screenshot(page, 'share')
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByText('Shared with sam')).toBeVisible()
+  await expect(page.getByText('You and sam')).toBeVisible()
   await expectGoodLayout(page)
   await screenshot(page, 'sharing')
 
@@ -110,7 +112,8 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await expect(accounts).toContainText('Everyday chequing')
   await expect(accounts).toContainText('Belongs to alex')
   await expect(other.getByText('Private savings')).toHaveCount(0)
-  await expect(accounts.getByRole('button', { name: /Delete|Edit|Share/ })).toHaveCount(0)
+  // No buttons in a table, and no menu for a screen reader or behind holding a stacked row.
+  await expect(accounts.getByRole('button', { name: /Delete|Edit|Share|Actions/ })).toHaveCount(0)
   await other.getByRole('link', { name: 'Transactions' }).click()
   await other.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   // All of them together, the one that is shared, and what is in none, of which others see nothing.
