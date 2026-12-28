@@ -81,7 +81,7 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   await page.getByRole('button', { name: 'Add group' }).click()
   await page.getByRole('dialog').getByLabel('Name').fill('Household')
   await page.getByRole('dialog').getByRole('button', { name: 'Add group' }).click()
-  await page.getByRole('button', { name: 'Invite to Household' }).click()
+  await page.getByRole('button', { name: 'Invite somebody to Household' }).click()
   await page.getByRole('dialog').getByLabel('Email address').fill('sam@example.com')
   await page.getByRole('dialog').getByRole('button', { name: 'Invite' }).click()
   await expect(page.getByText('Invited, not accepted yet')).toBeVisible()
