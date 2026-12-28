@@ -8,7 +8,8 @@ import { EditIcon, useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
 import { DataList, type Column, type RowDetails } from '../components/DataList.tsx'
 import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
-import { Amount, Money } from '../components/Money.tsx'
+import { LeftAmount } from '../components/LeftAmount.tsx'
+import { Money } from '../components/Money.tsx'
 import { Figure, Hero, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import listStyles from '../components/PagedList.module.css'
 import { Chips } from '../components/Sheet.tsx'
@@ -102,14 +103,7 @@ const COLUMNS: Column<BudgetLine>[] = [
     width: '0',
     phone: 'value',
     stackedOnly: true,
-    cell: (line) => (
-      <Amount
-        once
-        money={{ amount: absolute(line.remaining), currency: line.currency }}
-        tone={amountTone(line)}
-        unit={remainingWords(line.kind, line.remaining)}
-      />
-    ),
+    cell: (line) => <LeftAmount once line={line} />,
   },
 ]
 

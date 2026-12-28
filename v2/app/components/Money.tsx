@@ -13,15 +13,17 @@ interface Props {
   quiet?: boolean
   /** Only with `quiet`: what stands between the code and the number, such as "≈ ". */
   mark?: string
+  /** The code is shown smaller and greyer than its number, also where the number is in small text. */
+  smallCode?: boolean
 }
 
-export function Money({ money, signed, once, quiet, mark }: Props) {
-  if (!once && !quiet) return <>{formatMoney(money, { signed })}</>
+export function Money({ money, signed, once, quiet, mark, smallCode }: Props) {
+  if (!once && !quiet && !smallCode) return <>{formatMoney(money, { signed })}</>
   const [sign, code, number] = splitMoney(money, { signed })
   return (
     <>
       {!mark && sign}
-      <span className={once ? styles.unseen : styles.quiet}>{code}</span>
+      <span className={once ? styles.unseen : smallCode ? styles.code : styles.quiet}>{code}</span>
       {mark}
       {/* After a mark the sign stays with its number. */}
       {mark && sign}

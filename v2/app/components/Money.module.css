@@ -11,6 +11,15 @@
   font-stretch: 100%;
 }
 
+/* A code beside its number that is not the main thing. It stays grey where the number has a colour. */
+.code {
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: min(var(--text-small), 0.85em);
+  font-weight: 500;
+  font-stretch: 100%;
+}
+
 .over,
 .over .unit {
   color: var(--color-over);

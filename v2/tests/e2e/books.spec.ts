@@ -583,6 +583,15 @@ test('the list of projects shows what is left or was spent, and a tap on a row o
   await expect(page.getByRole('link', { name })).toHaveCount(0)
 })
 
+test('a medium-wide window adds the entries to a project row, and on a phone no empty cell stays', async ({ page }) => {
+  await open(page, 'Projects')
+  const cells = row(page, 'Garden shed').getByRole('cell')
+  await page.setViewportSize({ width: 769, height: 1000 })
+  await expect(cells).toHaveText(['Garden shed', 'no budget', /^0 entries · cost USD\s0\.00$/, /^CAD\s0\.00 spent$/])
+  await page.setViewportSize({ width: 768, height: 1000 })
+  await expect(cells).toHaveText(['Garden shed', 'no budget', /^CAD\s0\.00 spent$/])
+})
+
 test('a member sees the shared account only, and may set a category and add a note', async ({ page }) => {
   // Not by signing out, which would end the session that the other tests use.
   await page.context().clearCookies()
