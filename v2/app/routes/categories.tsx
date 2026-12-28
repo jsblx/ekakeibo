@@ -1,26 +1,34 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { CategoryDialog } from '../components/BookDialogs.tsx'
 import { EditIcon, useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
 import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
+import moneyStyles from '../components/Money.module.css'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import listStyles from '../components/PagedList.module.css'
 import type { CategoryDetails } from '../data/books-types.ts'
 import { useCategoryDetails } from '../data/books.ts'
+
+const headingOf = ({ kind, category }: CategoryDetails) => (kind === 'income' ? 'Income' : category)
+const countOf = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'item' : 'items'}`
 
 export default function Categories() {
   const { text, setText, search } = useSearch()
   const { data, isError, refetch } = useCategoryDetails()
   const [open, setOpen] = useState<{ category?: CategoryDetails; remove?: boolean } | null>(null)
 
+  const navigate = useNavigate()
+
+  const own = useMemo(() => data?.filter(({ isMine }) => isMine), [data])
+  // Income first, then spending under the categories it belongs to.
   const mine = useMemo(() => {
     const wanted = search.toLowerCase()
-    return data?.filter(
-      ({ isMine, item, code, category }) =>
-        isMine && [item, code, category].some((value) => value.toLowerCase().includes(wanted)),
-    )
-  }, [data, search])
-  const entries = useMemo(() => toEntries(mine ?? [], { labelOf: (category) => category.category }), [mine])
+    return own
+      ?.filter(({ item, code, category }) => [item, code, category].some((value) => value.toLowerCase().includes(wanted)))
+      .sort((a, b) => Number(b.kind === 'income') - Number(a.kind === 'income'))
+  }, [own, search])
+  const entries = useMemo(() => toEntries(mine ?? [], { labelOf: headingOf }), [mine])
 
   const columns = useMemo(
     (): Column<CategoryDetails>[] => [
@@ -39,7 +47,7 @@ export default function Categories() {
         end: true,
         cell: ({ uses }) => (
           <>
-            {(uses ?? 0).toLocaleString('en-CA')} <span className={listStyles.small}>used</span>
+            {(uses ?? 0).toLocaleString('en-CA')} <small className={moneyStyles.unit}>{uses === 1 ? 'use' : 'uses'}</small>
           </>
         ),
       },
@@ -68,8 +76,16 @@ export default function Categories() {
     facts: [
       ['Type', category.kind === 'income' ? 'Income' : 'Spending'],
       ['Code', category.code],
+      // Income is all under one heading, so it says here what it belongs to.
+      ...(category.kind === 'income' && category.category !== 'Income'
+        ? [['Category', category.category] as [string, string]]
+        : []),
     ],
     actions: [
+      {
+        label: 'See transactions',
+        onSelect: () => void navigate(`/transactions?${new URLSearchParams({ category: category.id })}`),
+      },
       { label: 'Edit category', onSelect: () => setOpen({ category }) },
       { label: 'Delete category…', danger: true, onSelect: () => setOpen({ category, remove: true }) },
     ],
@@ -81,12 +97,15 @@ export default function Categories() {
         title="Categories"
         search={{ label: 'Search items and codes', value: text, onChange: setText }}
         add={{ label: 'Add category', onClick: () => setOpen({}) }}
+        short={own && countOf(own.length)}
       />
       {mine ? (
         <>
-          <p className={listStyles.count} aria-live="polite">
-            {mine.length} {mine.length === 1 ? 'category' : 'categories'}
-          </p>
+          {search && (
+            <p className={listStyles.count} aria-live="polite">
+              {countOf(mine.length)}
+            </p>
+          )}
           <DataList
             label="Categories"
             columns={columns}

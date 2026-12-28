@@ -4,7 +4,6 @@ import { useRuleSuggestions } from '../data/imports.ts'
 import { useChange } from '../data/sharing.ts'
 import controls from './Controls.module.css'
 import { DataList, toEntries, type Column, type RowDetails } from './DataList.tsx'
-import styles from './ImportReview.module.css'
 import { Problem } from './Page.tsx'
 import buttons from './TransferDialogs.module.css'
 
@@ -15,7 +14,10 @@ export function SuggestedRules() {
   const { data } = useRuleSuggestions()
   const save = useChange()
   const { mutate, isPending } = save
-  const entries = useMemo(() => toEntries((data ?? []).map((one): Item => ({ ...one, id: one.words }))), [data])
+  const entries = useMemo(() => toEntries(
+    (data ?? []).map((one): Item => ({ ...one, id: one.words })),
+    { labelOf: () => 'Suggested from your corrections' },
+  ), [data])
   const dismiss = useCallback(
     ({ words, categoryId }: Item) =>
       mutate({ method: 'POST', path: 'rule-suggestions/dismiss', body: { words, categoryId } }),
@@ -33,11 +35,18 @@ export function SuggestedRules() {
   const columns = useMemo(
     (): Column<Item>[] => [
       { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
-      { header: 'Category', width: '180px', phone: 'detail', cell: (rule) => `${rule.category}: ${rule.item}` },
+      { header: 'Category', width: '180px', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
+      {
+        header: 'What it does',
+        width: '0',
+        phone: 'detail',
+        stackedOnly: true,
+        cell: (rule) => `Becomes ${rule.item}`,
+      },
       {
         header: 'Because of',
         width: '140px',
-        phone: 'detail',
+        phone: 'hidden',
         cell: (rule) => `${rule.count} corrections${rule.ruleId ? ', changes your rule' : ''}`,
       },
       {
@@ -78,6 +87,7 @@ export function SuggestedRules() {
     facts: [
       ['Becomes', `${rule.category}: ${rule.item}`],
       ['Comes from', `${rule.count} corrections`],
+      ['Would act on', 'the next import'],
       ...(rule.ruleId ? [['Changes', 'your rule'] as [string, string]] : []),
     ],
     actions: [
@@ -89,10 +99,8 @@ export function SuggestedRules() {
   if (!data?.length) return null
   return (
     <>
-      <h2 className={styles.heading}>Suggested rules</h2>
       <Problem error={save.error} />
       <DataList label="Suggested rules" columns={columns} entries={entries} rowOf={rowOf} emptyText="" />
-      <h2 className={styles.heading}>Your rules</h2>
     </>
   )
 }

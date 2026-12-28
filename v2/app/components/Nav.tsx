@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import styles from './Nav.module.css'
 
 interface NavItem {
@@ -63,6 +63,9 @@ export const MORE_ITEMS: NavItem[] = [
 
 const MORE: NavItem = { to: '/more', label: 'More', icon: <path d="M5 12h.01M12 12h.01M19 12h.01" /> }
 
+/** What a phone reaches through "More", which stays marked there. */
+const BEHIND_MORE = [...MORE_ITEMS.map(({ to }) => to), '/sharing', '/category-rules']
+
 export function NavIcon({ children }: { children: ReactNode }) {
   return (
     <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
@@ -73,14 +76,31 @@ export function NavIcon({ children }: { children: ReactNode }) {
 
 /** With `basic`, only the pages that also work with sample data. */
 export function Nav({ basic = false }: { basic?: boolean }) {
-  const link = ({ to, label, icon }: NavItem, only?: string) => (
-    <li key={to} className={only}>
-      <NavLink to={to} className={({ isActive }) => `${styles.item} ${isActive ? styles.active : ''}`}>
+  const { pathname } = useLocation()
+  const behindMore = BEHIND_MORE.some((page) => pathname === page || pathname.startsWith(`${page}/`))
+  const classOf = (isActive: boolean) => `${styles.item} ${isActive ? styles.active : ''}`
+  const link = ({ to, label, icon }: NavItem, only?: string) => {
+    const content = (
+      <>
         <NavIcon>{icon}</NavIcon>
         {label}
-      </NavLink>
-    </li>
-  )
+      </>
+    )
+    return (
+      <li key={to} className={only}>
+        {to === MORE.to && behindMore ? (
+          // Not a NavLink: that one is only current on its own address.
+          <Link to={to} className={classOf(true)} aria-current="true">
+            {content}
+          </Link>
+        ) : (
+          <NavLink to={to} className={({ isActive }) => classOf(isActive)}>
+            {content}
+          </NavLink>
+        )}
+      </li>
+    )
+  }
   return (
     <nav className={styles.nav} aria-label="Main">
       <img className={styles.logo} src="/icons/icon-192.png" alt="eKakeibo" width="96" height="96" />

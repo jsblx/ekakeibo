@@ -152,6 +152,6 @@ test('two corrections of a merchant suggest a rule, which is added', async ({ pa
   await expectGoodLayout(page)
   await screenshot(page, 'suggested-rule')
   await rowAction(page, row(page, 'harbour books'), 'Add the suggested rule: harbour books', 'Add rule')
-  await expect(page.getByRole('heading', { name: 'Suggested rules' })).toHaveCount(0)
+  await expect(page.getByRole('table', { name: 'Suggested rules' })).toHaveCount(0)
   await expect(page.getByRole('table', { name: 'Category rules' })).toContainText('harbour books')
 })
