@@ -1,30 +1,91 @@
+/* The sheet that says who sees an account: the members of each group as chips. */
 .group {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-4) var(--space-3);
+  border: 0;
 }
 
 .group legend {
-  padding: 0 var(--space-1);
+  margin-bottom: var(--space-2);
   color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-
-.choice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 44px;
+  font-size: var(--text-label);
   overflow-wrap: anywhere;
 }
 
+.choice {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The box stays in the page, unseen over its chip, for the keyboard and screen readers. */
 .choice input {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  accent-color: var(--color-accent);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice span {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-4);
+  border: 1.5px solid var(--color-border);
+  border-radius: 22px;
+  font-size: var(--text-label);
 }
 
 .choice small {
   color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.choice input:checked + span {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+
+.choice input:checked + span small {
+  color: inherit;
+  font-weight: 400;
+}
+
+.choice input:focus-visible + span {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* There the backgrounds are replaced, which would leave a ticked chip looking like the others. */
+@media (forced-colors: active) {
+  .choice input:checked + span {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
+
+.text {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.done {
+  display: flex;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+}
+
+.done button {
+  flex: 1;
 }
