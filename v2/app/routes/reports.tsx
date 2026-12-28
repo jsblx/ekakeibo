@@ -5,15 +5,18 @@ import { EmptyPage } from '../components/EmptyPage.tsx'
 import { FilterLine, LoadState, PageHeader, UnderFigure } from '../components/Page.tsx'
 import {
   ForecastView,
+  HEADLINES,
   MonthlyView,
   RatiosView,
+  shortHeadline,
   TrendView,
   YearsView,
+  type Headline,
   type ViewProps,
 } from '../components/ReportViews.tsx'
 import { useReport } from '../data/books.ts'
 import { today } from '../data/dates.ts'
-import type { ReportName } from '../data/report-types.ts'
+import type { ReportFrame, ReportName, Reports as ReportData } from '../data/report-types.ts'
 import { useAccounts } from '../data/queries.ts'
 import styles from './reports.module.css'
 
@@ -89,9 +92,10 @@ export default function Reports() {
         year={year}
         currencies={currencies}
         onCurrency={(value) => choose('currency', value)}
-        header={(firstMonth) => (
+        header={(firstMonth, short) => (
           <PageHeader
             title="Reports"
+            short={short}
             choice={choice}
             filter={
               tab.hasYears
@@ -155,14 +159,15 @@ function Report<Name extends ReportName>({
   year: number
   currencies: string[]
   onCurrency: (currency: string) => void
-  header: (firstMonth: string | null) => ReactNode
+  header: (firstMonth: string | null, short: string | undefined) => ReactNode
   underFigure: ReactNode
 }) {
   const { data, isError, isPlaceholderData, refetch } = useReport(name, currency, year)
   const View = VIEWS[name] as (props: ViewProps<Name>) => ReactNode
+  const headline = HEADLINES[name] as (report: ReportData[Name] & ReportFrame) => Headline
   return (
     <>
-      {header(data?.firstMonth ?? null)}
+      {header(data?.firstMonth ?? null, data && shortHeadline(headline(data)))}
       {data ? (
         <div className={isPlaceholderData ? styles.stale : undefined} aria-busy={isPlaceholderData}>
           {/* In its own currency, also while the figures of the next one are on their way. */}

@@ -389,6 +389,8 @@ export interface FigureData {
   /** One figure for each currency. Amounts in different currencies are never added up. */
   money: Money
   signed?: boolean
+  /** Stands in place of the number of `money`, where the answer is no amount. The code still stands beside it. */
+  shown?: string
   /** What the figure is, like "left" or "kept". */
   words: string
   /** Where what is under the figure says it to the eye, the words are only for a screen reader. */
@@ -427,7 +429,7 @@ export function Figure({
 
   return (
     <>
-      {figures.map(({ money, signed, words, wordsUnseen, lines }, i) => {
+      {figures.map(({ money, signed, shown, words, wordsUnseen, lines }, i) => {
         const [sign, code, number] = splitMoney(money, { signed })
         return (
           // The large one stays the same when it shows another currency, so its button keeps the focus.
@@ -435,13 +437,13 @@ export function Figure({
             <div className={styles.big}>
               <dt className={wordsUnseen ? styles.unseen : undefined}>{words}</dt>
               <dd>
-                {sign && <span className={styles.sign}>{sign}</span>}
+                {sign && !shown && <span className={styles.sign}>{sign}</span>}
                 {i === 0 && choosable ? (
                   <CurrencyButton currency={money.currency} currencies={currencies} setCurrency={onCurrency} />
                 ) : (
                   <small>{code.trim()}</small>
                 )}{' '}
-                {number}
+                {shown ?? number}
               </dd>
             </div>
             {lines?.map(([label, value], line) => (
