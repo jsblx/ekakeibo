@@ -17,14 +17,44 @@ export class HasRecords extends Error {}
  * the same records. With `replace`, everything of these two people goes first.
  */
 export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { today: string; replace?: boolean }) {
+  return inTransaction(pool, async (client) => {
+    await client.query(
+      'insert into ekakeibo.allowed_emails (email) select unnest($1::text[]) on conflict do nothing',
+      [[OWNER, MEMBER]],
+    )
+    return fill(client, today, replace)
+  })
+}
+
+/** Every other record belongs to one of these. */
+const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'groups', 'dismissed_suggestions'].map(
+  (table) => `ekakeibo.${table}`,
+)
+
+/**
+ * The same, but only if nobody at all has records; otherwise it changes nothing and returns
+ * undefined. It leaves the list of who may sign in alone, which somebody may have changed.
+ */
+export async function fillEmptyDatabase(pool: Pool, { today }: { today: string }) {
+  return inTransaction(pool, async (client) => {
+    // Another copy of the app may be running: nothing may be added between looking and filling.
+    await client.query(`lock table ${RECORDS.join(', ')} in share row exclusive mode`)
+    const { rows } = await client.query<{ used: boolean }>(
+      `select ${RECORDS.map((table) => `exists (select from ${table})`).join(' or ')} as used`,
+    )
+    return rows[0]!.used ? undefined : fill(client, today, false)
+  })
+}
+
+async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect()
   try {
     await client.query('begin')
-    const counts = await fill(client, today, replace)
+    const result = await work(client)
     await client.query('commit')
     // So that the first queries are as fast as later ones.
-    await client.query('vacuum analyze ekakeibo.transactions, ekakeibo.accounts, ekakeibo.categories')
-    return counts
+    if (result) await client.query('vacuum analyze ekakeibo.transactions, ekakeibo.accounts, ekakeibo.categories')
+    return result
   } catch (error) {
     await client.query('rollback').catch(() => undefined)
     throw error
@@ -35,10 +65,6 @@ export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { t
 
 async function fill(client: PoolClient, today: string, replace: boolean) {
   const emails = [OWNER, MEMBER]
-  await client.query(
-    'insert into ekakeibo.allowed_emails (email) select unnest($1::text[]) on conflict do nothing',
-    [emails],
-  )
   await client.query(
     `insert into ekakeibo.people (email, display_name) select e, split_part(e, '@', 1) from unnest($1::text[]) e
      on conflict (email) do nothing`,

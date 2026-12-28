@@ -1,11 +1,13 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import path from 'node:path'
+import { today } from '../app/data/dates.ts'
 import { createPool } from '../server/database.ts'
 import { startDatabase, stopDatabase } from './local-database.ts'
 import { settings } from './local-settings.ts'
+import { fillEmptyDatabase, OWNER } from './made-up-books.ts'
 import { allowLocalPeople, asServerRole, LOCAL_PEOPLE, prepareDatabase } from './prepare-database.ts'
-import { readPrivateAddress, tailscaleCommand } from './tailscale.ts'
+import { phoneTarget, readPrivateAddress, tailscaleCommand } from './tailscale.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 const withDatabase = !process.argv.includes('--no-db')
@@ -44,7 +46,7 @@ const makeCode = () =>
 
 try {
   // Before anything is started, because this can fail.
-  const address = forPhone ? readPrivateAddress(settings.tailnetPort) : undefined
+  const address = forPhone ? readPrivateAddress(settings.tailnetPort, settings.phonePort) : undefined
   if (withDatabase) {
     startedDatabase = await startDatabase()
     const pool = createPool(settings.databaseUrl)
@@ -52,10 +54,13 @@ try {
       const applied = await prepareDatabase(pool)
       if (applied.length) console.log(`Applied ${applied.join(', ')}`)
       await allowLocalPeople(pool)
+      if (forPhone && (await fillEmptyDatabase(pool, { today: today() }))) {
+        console.log(`The database had no records, so it got made-up ones. They belong to ${OWNER}.`)
+      }
     } finally {
       await pool.end()
     }
-    console.log('To fill the database with made-up data: pnpm db:seed')
+    if (!forPhone) console.log('To fill the database with made-up data: pnpm db:seed')
     console.log(`On a new database, these made-up people may sign in: ${LOCAL_PEOPLE.join(', ')}`)
   } else {
     console.log('Starting without a database: the app shows made-up sample data.')
@@ -73,8 +78,11 @@ try {
       TRUSTED_PROXIES: '1',
     })
     // "serve" is for the tailnet only; "funnel" would be the public one. It ends with this process.
-    run(tailscaleCommand(), ['serve', `--https=${settings.tailnetPort}`, `http://127.0.0.1:${settings.phonePort}`], {})
-    console.log(`\nOn a phone in your tailnet, open ${address}\nCode for signing in: ${code}\n`)
+    // An address that is open already stays as it is, also afterwards.
+    if (!address.isOpen) {
+      run(tailscaleCommand(), ['serve', `--https=${settings.tailnetPort}`, phoneTarget(settings.phonePort)], {})
+    }
+    console.log(`\nOn a phone in your tailnet, open ${address.url}\nCode for signing in: ${code}\n`)
   } else {
     run(process.execPath, ['--watch', 'local/main.ts'], {
       ...serverEnv,
