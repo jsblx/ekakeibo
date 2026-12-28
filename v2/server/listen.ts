@@ -2,7 +2,7 @@ import { serve } from '@hono/node-server'
 import { createApp, type AppOptions } from './app.ts'
 import { createDatabase, createPool, UnsafeDatabaseRole } from './database.ts'
 
-type Options = Pick<AppOptions, 'clientDir' | 'signInMethod' | 'trustedProxies'> & { hostname: string; port: number }
+type Options = Pick<AppOptions, 'clientDir' | 'signInMethod' | 'trustedProxies' | 'guard'> & { hostname: string; port: number }
 
 /** Starts the server until the process is asked to stop. */
 export async function listen({ hostname, port, ...options }: Options) {
