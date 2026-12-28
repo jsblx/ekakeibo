@@ -74,6 +74,8 @@ export interface RowDetails {
   about?: ReactNode
   /** What a tap opens under the row. */
   facts?: [label: string, value: ReactNode][]
+  /** How many percent of all the row is, shown as a line along its lower edge. */
+  share?: number
   actions?: RowAction[]
 }
 
@@ -308,6 +310,9 @@ export function DataList<T>(props: Props<T>) {
                   </div>
                 ))
               )}
+              {details?.share !== undefined && (
+                <span className={styles.share} style={{ width: `${details.share}%` }} aria-hidden="true" />
+              )}
               {details && (facts || actions) && (
                 <div role="cell" className={styles.tools}>
                   {/* Lies over the whole row, so that a tap anywhere on it opens it. */}
@@ -339,8 +344,9 @@ export function DataList<T>(props: Props<T>) {
               {isOpen && (
                 <div role="cell" aria-colspan={columns.length} className={styles.facts}>
                   <dl>
-                    {facts.map(([term, value]) => (
-                      <div key={term}>
+                    {facts.map(([term, value], i) => (
+                      // Two of them can have the same name.
+                      <div key={`${i} ${term}`}>
                         <dt>{term}</dt>
                         <dd>{value}</dd>
                       </div>

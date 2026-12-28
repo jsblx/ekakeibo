@@ -206,6 +206,9 @@
 }
 
 .facts dt {
+  /* A short name is never broken by a long value, and a long one leaves the value its room. */
+  flex-shrink: 0;
+  max-width: 55%;
   color: var(--color-text-muted);
 }
 
