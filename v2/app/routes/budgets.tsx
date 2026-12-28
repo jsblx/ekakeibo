@@ -2,24 +2,23 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { BudgetDialog } from '../components/BookDialogs.tsx'
 import { BudgetGraph, type BudgetView } from '../components/BudgetGraph.tsx'
+import { amountTone, progress, remainingWords } from '../components/budgetState.ts'
 import { foundText, useCurrencyChoice } from '../components/currency.ts'
 import { EditIcon, useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
 import { DataList, type Column, type RowDetails } from '../components/DataList.tsx'
 import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
-import { Amount, Money, type Tone } from '../components/Money.tsx'
+import { Amount, Money } from '../components/Money.tsx'
 import { Figure, Hero, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import listStyles from '../components/PagedList.module.css'
 import { Chips } from '../components/Sheet.tsx'
 import { addMonths, daysBetween, formatMonthName, monthEnd, monthsFrom, today } from '../data/dates.ts'
 import {
   absolute,
-  compareToPercent,
   decimalsOf,
   formatMoney,
   negate,
   percentDownText,
-  percentOf,
   shareDown,
   signOf,
   splitMoney,
@@ -29,39 +28,6 @@ import { useBudgetMonths, useBudgets, useSavesBooks } from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
 import type { BudgetLine, BudgetTotal } from '../data/types.ts'
 import styles from './budgets.module.css'
-
-/**
- * The colour follows the state, and the words say it too. Both come from the exact amounts; only the
- * number shown is rounded, so 99.8% reads "100%" but is not yet the whole. Spending runs low with
- * less than a quarter of the budget to date left.
- */
-function progress({ kind, used, budgetToDate }: BudgetLine) {
-  const percent = percentOf(used, budgetToDate)
-  const compareTo = (limit: number) => compareToPercent(used, budgetToDate, limit)
-  // Nothing received or spent reaches no limit, also where the budget so far is zero.
-  const started = compareTo(0) > 0
-  if (kind === 'income') {
-    if (started && compareTo(100) >= 0) return { percent, tone: styles.good, state: 'Target reached' }
-    return { percent, tone: started && compareTo(50) >= 0 ? styles.warning : styles.bad, state: 'Below target' }
-  }
-  if (!started) return { percent, tone: styles.good, state: '' }
-  if (compareTo(100) > 0) return { percent, tone: styles.bad, state: 'Over budget' }
-  if (compareTo(100) === 0) return { percent, tone: styles.done, state: 'Fully used' }
-  if (compareTo(75) > 0) return { percent, tone: styles.warning, state: 'Running low' }
-  return { percent, tone: styles.good, state: '' }
-}
-
-/** The colour of what is left in a stacked row. Income is not something to run out of. */
-function amountTone(line: BudgetLine): Tone | undefined {
-  if (signOf(line.remaining) === 0) return 'done'
-  if (line.kind === 'income') return undefined
-  const { tone } = progress(line)
-  return tone === styles.bad ? 'over' : tone === styles.warning ? 'low' : undefined
-}
-
-/** What remains of the budget to date, in words instead of a sign. */
-const remainingWords = (kind: BudgetLine['kind'], remaining: string) =>
-  signOf(remaining) < 0 ? (kind === 'income' ? 'above plan' : 'over') : kind === 'income' ? 'to come' : 'left'
 
 const remainingText = (kind: BudgetLine['kind'], remaining: string, currency: string) =>
   `${formatMoney({ amount: absolute(remaining), currency })} ${remainingWords(kind, remaining)}`
@@ -109,7 +75,7 @@ const COLUMNS: Column<BudgetLine>[] = [
         <div className={styles.usage}>
           <span className={styles.progress}>
             <span className={styles.track} aria-hidden="true">
-              <span className={`${styles.fill} ${tone}`} style={{ width: `${Math.min(Math.max(percent, 0), 100)}%` }} />
+              <span className={`${styles.fill} ${styles[tone]}`} style={{ width: `${Math.min(Math.max(percent, 0), 100)}%` }} />
             </span>
             <span className={styles.percent}>
               {percent}%{state && ` · ${state}`}
