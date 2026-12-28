@@ -1,10 +1,67 @@
-.text {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 65ch;
-  margin: var(--space-3) 0 var(--space-4);
+/* The codes side by side on the green ground; the outer ones line up with the text below. */
+.currencies {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--space-2));
 }
 
-.choice {
-  max-width: 240px;
+.currencies button {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.currencies button[aria-pressed='true'] {
+  color: var(--color-on-field);
+}
+
+/* A line under the chosen one, so that colour is not the only sign. It leaves the focus outline whole. */
+.currencies button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  right: var(--space-2);
+  bottom: 6px;
+  left: var(--space-2);
+  height: 2px;
+  background-color: currentcolor;
+}
+
+.currencies button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.text {
+  max-width: 46ch;
+  margin: var(--space-3) 0;
+  color: var(--color-text-muted);
+}
+
+/* The button takes the width of a phone, and no more than a short line on a wide screen. */
+.save {
+  display: grid;
+  max-width: 46ch;
+}
+
+.help {
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: var(--space-2);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.about {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
 }
