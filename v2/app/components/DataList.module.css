@@ -66,6 +66,8 @@
 
 /* A held row is not text to be marked, and phones must not offer to. */
 .tappable {
+  /* Without a column for actions, so that the amount ends at the edge. */
+  grid-template-columns: minmax(0, 1fr) auto;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;

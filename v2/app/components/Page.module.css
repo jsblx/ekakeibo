@@ -256,6 +256,17 @@
   touch-action: pan-y;
 }
 
+/* A tap changes what is under the figure. */
+.tappable {
+  cursor: pointer;
+  padding-bottom: 0;
+  /* Without it, a tap would flash the whole area. */
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .big {
   display: flex;
   flex-direction: row-reverse;
@@ -412,6 +423,16 @@
   .hero,
   .showing {
     margin-inline: calc(-1 * var(--space-4));
+  }
+
+  /* It ends with the names of its graph, and the list starts right under them. */
+  .tappable {
+    margin-bottom: 0;
+  }
+
+  .tappable + .showing,
+  :has(> .tappable) + .showing {
+    margin-top: 0;
   }
 }
 

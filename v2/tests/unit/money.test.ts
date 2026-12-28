@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import { addMonths, isDate, today } from '../../app/data/dates.ts'
-import { addAmounts, compareToPercent, formatMoney, negate, percentOf, totalsByCurrency } from '../../app/data/money.ts'
+import {
+  addAmounts,
+  compareToPercent,
+  formatMoney,
+  negate,
+  percentDownText,
+  percentOf,
+  shareDown,
+  totalsByCurrency,
+} from '../../app/data/money.ts'
 
 /** Intl puts a no-break space between the code and the number. */
 const plain = (text: string) => text.replaceAll('\u00a0', ' ')
@@ -70,4 +79,18 @@ describe('dates', () => {
     expect(isDate('2030-02-30')).toBe(false)
     expect(isDate('yesterday')).toBe(false)
   })
+})
+
+test('a share that is left is never rounded up, so that less than a quarter never reads as one', () => {
+  expect(percentDownText('149.99', '600.00')).toBe('24.9')
+  expect(percentDownText('150.00', '600.00')).toBe('25.0')
+  expect(percentDownText('0.01', '600.00')).toBe('under 0.1')
+  expect(percentDownText('0.00', '600.00')).toBe('0.0')
+  expect(percentDownText('1.00', '0.00')).toBeNull()
+})
+
+test('a sum per day is cut, never rounded up to more than there is', () => {
+  expect(shareDown('148.20', 14, 2)).toBe('10.58')
+  expect(shareDown('100.00', 3, 2)).toBe('33.33')
+  expect(shareDown('200', 3, 0)).toBe('66')
 })

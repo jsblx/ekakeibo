@@ -34,6 +34,10 @@ const monthFormat = new Intl.DateTimeFormat('en-CA', { month: 'long', year: 'num
 export const formatDay = (date: string) => dayFormat.format(new Date(`${date}T00:00:00Z`))
 export const formatMonth = (month: string) => monthFormat.format(new Date(`${month}-01T00:00:00Z`))
 
+const monthNameFormat = new Intl.DateTimeFormat('en-CA', { month: 'long', timeZone: 'UTC' })
+/** "2030-01" is "January". */
+export const formatMonthName = (month: string) => monthNameFormat.format(new Date(`${month}-01T00:00:00Z`))
+
 const shortMonthFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', timeZone: 'UTC' })
 /** "2030-01" is "Jan". */
 export const formatShortMonth = (month: string) => shortMonthFormat.format(new Date(`${month}-01T00:00:00Z`))

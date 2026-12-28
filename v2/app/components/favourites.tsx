@@ -31,6 +31,16 @@ const icon = (path: string, filled = false) => (
 )
 const STAR = 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z'
 
+/** Beside the name in a stacked row, which has no star button. A table has the button instead. */
+export function FavouriteMark() {
+  return (
+    <span className={styles.mark}>
+      {icon(STAR, true)}
+      <span className={styles.unseen}> favourite</span>
+    </span>
+  )
+}
+
 /** Puts the favourites of the person first, in their order, and gives each line its buttons. */
 export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, headingOf, summaryOf }: Options<T>) {
   const { data: favourites } = useFavourites(list)
@@ -152,7 +162,9 @@ export function useFavouriteLines<T extends Line>({ list, lines, currencyOf, hea
       ]
     }
 
-    return { entries, top, buttons, actions, reordering: inOrder, error }
+    const isFavourite = (line: T) => isTop.has(line.id)
+
+    return { entries, top, buttons, actions, isFavourite, reordering: inOrder, error }
   }, [favourites, lines, reordering, mutate, error, currencyOf, headingOf, summaryOf])
 }
 
