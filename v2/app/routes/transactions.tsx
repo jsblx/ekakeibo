@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { TransactionDialog, type TransactionStart } from '../components/BookDialogs.tsx'
 import { useSearch } from '../components/Controls.tsx'
 import type { Column } from '../components/DataList.tsx'
@@ -63,7 +63,14 @@ export default function Transactions() {
   const { text, setText, search } = useSearch()
   // Empty is all accounts.
   const [accountId, setAccountId] = useState('')
-  const [categoryIds, setCategoryIds] = useState<string[]>([])
+  // Another page can lead here with the categories to show, like "See transactions" in Categories.
+  const [params, setParams] = useSearchParams()
+  const [categoryIds, setChosenCategoryIds] = useState(() => params.getAll('category'))
+  function setCategoryIds(ids: string[]) {
+    setChosenCategoryIds(ids)
+    // The address said what to show on arriving. It must not bring that back after another choice.
+    if (params.has('category')) setParams({}, { replace: true, preventScrollReset: true })
+  }
   const [open, setOpen] = useState<{ transaction?: Transaction; start: TransactionStart } | null>(null)
   const savesBooks = useSavesBooks()
   const accounts = useAccountChoices()

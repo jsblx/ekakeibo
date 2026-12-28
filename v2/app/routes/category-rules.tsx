@@ -6,17 +6,29 @@ import { CategoryField, RecordDialog, TextField } from '../components/Fields.tsx
 import { SuggestedRules } from '../components/SuggestedRules.tsx'
 import styles from '../components/ImportReview.module.css'
 import { LoadState, PageHeader } from '../components/Page.tsx'
+import listStyles from '../components/PagedList.module.css'
+import { useIsPhone } from '../components/useIsPhone.ts'
 import type { CategoryRule } from '../data/import-types.ts'
-import { useCategoryRules } from '../data/imports.ts'
+import { useCategoryRules, useRuleSuggestions } from '../data/imports.ts'
 
 export default function CategoryRules() {
   const { data, isError, refetch } = useCategoryRules()
   const [open, setOpen] = useState<{ rule?: CategoryRule; remove?: boolean } | null>(null)
-  const entries = useMemo(() => toEntries(data ?? []), [data])
+  // A rule only acts on an import, so rules are written and changed where that is: on a bigger screen.
+  const phone = useIsPhone()
+  const suggested = useRuleSuggestions().data?.length ?? 0
+  const entries = useMemo(() => toEntries(data ?? [], { labelOf: () => 'Rules' }), [data])
   const columns = useMemo(
     (): Column<CategoryRule>[] => [
       { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
-      { header: 'Category', width: '320px', phone: 'detail', cell: (rule) => `${rule.category}: ${rule.item}` },
+      { header: 'Category', width: '320px', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
+      {
+        header: 'What it does',
+        width: '0',
+        phone: 'detail',
+        stackedOnly: true,
+        cell: (rule) => `Becomes ${rule.item}`,
+      },
       {
         header: 'Actions',
         hideHeader: true,
@@ -37,27 +49,34 @@ export default function CategoryRules() {
     [],
   )
 
+  // On a phone a rule is only for reading: its row already says all there is.
   const rowOf = (rule: CategoryRule): RowDetails => ({
     name: rule.words,
-    facts: [['Becomes', `${rule.category}: ${rule.item}`]],
-    actions: [
-      { label: 'Edit rule', onSelect: () => setOpen({ rule }) },
-      { label: 'Delete rule…', danger: true, onSelect: () => setOpen({ rule, remove: true }) },
-    ],
+    actions: phone
+      ? []
+      : [
+          { label: 'Edit rule', onSelect: () => setOpen({ rule }) },
+          { label: 'Delete rule…', danger: true, onSelect: () => setOpen({ rule, remove: true }) },
+        ],
   })
 
   return (
     <>
       <PageHeader
         title="Category rules"
-        back={{ to: '/import', label: 'Back to Import' }}
-        add={{ label: 'Add rule', onClick: () => setOpen({}) }}
+        back={phone ? { to: '/more', label: 'Back to More' } : { to: '/import', label: 'Back to Import' }}
+        add={phone ? undefined : { label: 'Add rule', onClick: () => setOpen({}) }}
+        short={data && `${data.length.toLocaleString('en-CA')} ${data.length === 1 ? 'rule' : 'rules'}`}
       />
-      <p className={styles.text}>
+      <p className={`${styles.text} ${listStyles.wideOnly}`}>
         When you import a bank file, a row whose description has all the words of a rule gets its category. Only whole
         words count, in any order. If several rules fit, the one with the most words is used. A row without a rule gets
         the category that the same merchant had last time. When you have given two transactions of one merchant the same
         category by hand, a rule is suggested here.
+      </p>
+      <p className={`${styles.text} ${styles.after} ${listStyles.phoneOnly}`}>
+        {suggested > 0 && <strong>Hold a suggestion to add or dismiss it. </strong>}
+        Rules sort the rows of a bank file, so they are written and changed on a bigger screen, next to Import.
       </p>
       <SuggestedRules />
       {data ? (

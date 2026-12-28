@@ -49,7 +49,7 @@ const choose = (page: Page, file: string | { name: string; text: string }) =>
       typeof file === 'string' ? file : { name: file.name, mimeType: 'text/csv', buffer: Buffer.from(file.text) },
     )
 
-test('a file is looked through, saved, recognised the second time, and undone', async ({ page }) => {
+test('a file is looked through, saved, recognised the second time, and undone', async ({ page, isMobile }) => {
   // The way to it, first.
   await page.goto(app.origin)
   const link = page.getByRole('link', { name: 'Import', exact: true })
@@ -64,6 +64,12 @@ test('a file is looked through, saved, recognised the second time, and undone', 
   // A rule for one of the merchants.
   await page.getByRole('link', { name: 'Category rules' }).click()
   await expect(page.getByText('No rules yet.')).toBeVisible()
+  // Rules are written on a bigger screen only.
+  const size = page.viewportSize()!
+  if (isMobile) {
+    await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0)
+    await page.setViewportSize({ width: 1024, height: 768 })
+  }
   await page.getByRole('button', { name: 'Add rule' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel(/^Contains these words/).fill('grocer made up')
@@ -72,9 +78,15 @@ test('a file is looked through, saved, recognised the second time, and undone', 
   await screenshot(page, 'add-rule', { fullPage: false })
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(row(page, 'grocer made up')).toContainText('Groceries')
+  await page.setViewportSize(size)
   await expectGoodLayout(page)
   await screenshot(page, 'category-rules', { fullPage: false })
-  await page.getByRole('main').getByRole('link', { name: 'Import' }).click()
+  // On a phone the way back leads to "More", where Import is too.
+  if (isMobile) {
+    await page.getByRole('link', { name: 'Back to More' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Import', exact: true }).click()
+  } else await page.getByRole('link', { name: 'Back to Import' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Import' })).toBeVisible()
 
   await choose(page, SAMPLE)
   await expect(page.getByText('1 line is left out:')).toBeVisible()
