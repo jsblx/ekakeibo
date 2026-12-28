@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { CashFlowGraph, type GraphView } from '../components/CashFlowGraph.tsx'
 import { useSearch } from '../components/Controls.tsx'
 import { foundText, useCurrencyChoice } from '../components/currency.ts'
@@ -110,6 +110,8 @@ export default function CashFlow() {
   const [chosen, setChosen] = useState<string[]>([])
   const [opened, setOpened] = useState<string[]>([])
   const navigate = useNavigate()
+  // Home leads here with the currency that it shows.
+  const [asked] = useSearchParams()
   const { data: categories } = useCategories()
   const names = useMemo(() => [...new Set(categories?.map((one) => one.category))].sort((a, b) => a.localeCompare(b)), [categories])
   const options = useMemo(
@@ -135,7 +137,10 @@ export default function CashFlow() {
   const found = data?.lines.map(currencyOf) ?? []
   // Going to another month never changes the currency: each one that there is an account in stays, also
   // where the month or the filter leaves nothing in it. Only a search offers just those with a match.
-  const choice = useCurrencyChoice(search ? found : [...found, ...(accounts?.map((account) => account.currency) ?? [])])
+  const choice = useCurrencyChoice(
+    search ? found : [...found, ...(accounts?.map((account) => account.currency) ?? [])],
+    asked.get('currency'),
+  )
   const { currency, currencies, setCurrency } = choice
   const lines = useMemo(() => data?.lines.filter((line) => line.money.currency === currency), [data, currency])
 

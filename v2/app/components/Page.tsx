@@ -51,6 +51,8 @@ interface Props {
   actions?: ReactNode
   /** The main figure in a few words, shown beside the title once the figure itself has scrolled away. */
   short?: string
+  /** What stands over `short`, where the title does not say what the figure is. */
+  shortTitle?: string
   /** The figure of the page. The line of the filters that are on comes after it. */
   children?: ReactNode
 }
@@ -77,7 +79,7 @@ export function FilterLine({ active, onClear }: Filtering) {
 export const UnderFigure = createContext<ReactNode>(null)
 
 /** The header of a page: it stays, and shrinks to one line once the page is scrolled. */
-export function PageHeader({ title, back, choice, search, filter, add, actions, short, children }: Props) {
+export function PageHeader({ title, back, choice, search, filter, add, actions, short, shortTitle, children }: Props) {
   const [sheet, setSheet] = useState<'choice' | 'filter' | null>(null)
   const [asked, setAsked] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -187,7 +189,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
                   aria-haspopup={choice ? 'dialog' : undefined}
                   onClick={() => (choice ? setSheet('choice') : window.scrollTo({ top: 0, behavior: 'smooth' }))}
                 >
-                  <small>{choice ? `${title}, ${choice.value}` : title}</small>
+                  <small>{shortTitle ?? (choice ? `${title}, ${choice.value}` : title)}</small>
                   <b>{short}</b>
                 </button>
               )}
@@ -389,6 +391,8 @@ export interface FigureData {
   signed?: boolean
   /** What the figure is, like "left" or "kept". */
   words: string
+  /** Where what is under the figure says it to the eye, the words are only for a screen reader. */
+  wordsUnseen?: boolean
   /** What explains it. */
   lines?: [label: string, value: ReactNode][]
 }
@@ -423,13 +427,13 @@ export function Figure({
 
   return (
     <>
-      {figures.map(({ money, signed, words, lines }, i) => {
+      {figures.map(({ money, signed, words, wordsUnseen, lines }, i) => {
         const [sign, code, number] = splitMoney(money, { signed })
         return (
           // The large one stays the same when it shows another currency, so its button keeps the focus.
           <dl key={i === 0 ? 'large' : money.currency} className={i === 0 ? undefined : styles.further}>
             <div className={styles.big}>
-              <dt>{words}</dt>
+              <dt className={wordsUnseen ? styles.unseen : undefined}>{words}</dt>
               <dd>
                 {sign && <span className={styles.sign}>{sign}</span>}
                 {i === 0 && choosable ? (

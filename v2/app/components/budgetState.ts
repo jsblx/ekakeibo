@@ -1,3 +1,4 @@
+import { spendingState } from '../data/budget-figures.ts'
 import { compareToPercent, percentOf, signOf } from '../data/money.ts'
 import type { BudgetLine } from '../data/types.ts'
 import type { Tone } from './Money.tsx'
@@ -9,8 +10,8 @@ export type ProgressTone = 'good' | 'warning' | 'bad' | 'done'
 
 /**
  * The colour follows the state, and the words say it too. Both come from the exact amounts; only the
- * number shown is rounded, so 99.8% reads "100%" but is not yet the whole. Spending runs low with
- * less than a quarter of the budget to date left.
+ * number shown is rounded, so 99.8% reads "100%" but is not yet the whole. Where spending runs low is
+ * `spendingState`, which Home asks too.
  */
 export function progress({ kind, used, budgetToDate }: Pick<BudgetLine, 'kind' | 'used' | 'budgetToDate'>): {
   percent: number
@@ -25,10 +26,10 @@ export function progress({ kind, used, budgetToDate }: Pick<BudgetLine, 'kind' |
     if (started && compareTo(100) >= 0) return { percent, tone: 'good', state: 'Target reached' }
     return { percent, tone: started && compareTo(50) >= 0 ? 'warning' : 'bad', state: 'Below target' }
   }
-  if (!started) return { percent, tone: 'good', state: '' }
-  if (compareTo(100) > 0) return { percent, tone: 'bad', state: 'Over budget' }
-  if (compareTo(100) === 0) return { percent, tone: 'done', state: 'Fully used' }
-  if (compareTo(75) > 0) return { percent, tone: 'warning', state: 'Running low' }
+  const state = spendingState(used, budgetToDate)
+  if (state === 'over') return { percent, tone: 'bad', state: 'Over budget' }
+  if (state === 'full') return { percent, tone: 'done', state: 'Fully used' }
+  if (state === 'low') return { percent, tone: 'warning', state: 'Running low' }
   return { percent, tone: 'good', state: '' }
 }
 

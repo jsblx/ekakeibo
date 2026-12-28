@@ -51,7 +51,7 @@ export async function signIn(page: Page, origin: string, email: string) {
   await page.getByRole('link', { name: 'Sign in' }).click()
   await page.getByLabel('Email address').fill(email)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Budgets' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
 }
 
 /** A finger that stays on a row. */

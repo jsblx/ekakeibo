@@ -23,10 +23,11 @@ export interface CurrencyChoice {
  * what is left after every filter of the page. Cash Flow, which goes from month to month, adds the
  * currencies of all accounts while nothing is searched for, so that the chosen one stays. As the
  * currency can change by itself, the page has to name it at all times: in its figure, and in the
- * header while something is searched for.
+ * header while something is searched for. `first` is chosen from the start, such as the one of the
+ * page that led here.
  */
-export function useCurrencyChoice(available: Currency[]) {
-  const [chosen, setCurrency] = useState<Currency | null>(null)
+export function useCurrencyChoice(available: Currency[], first?: Currency | null) {
+  const [chosen, setCurrency] = useState<Currency | null>(first ?? null)
   const currencies = [...new Set(available)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
   const currency = chosen && currencies.includes(chosen) ? chosen : currencies[0]
   /** The next or previous one; after the last comes the first. */

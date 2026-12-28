@@ -1,0 +1,237 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
+import { screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+
+// Home next to the pages it draws from, in the signed-in app. Needs PostgreSQL. The browser has one
+// fixed day, on which next month's rent may be entered already.
+
+const TODAY = '2026-12-28'
+
+let app: RunningApp
+
+test.beforeEach(async ({ page }) => {
+  app = await startApp((owner) => addMadeUpBooks(owner, { today: TODAY }))
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`))
+  await signIn(page, app.origin, OWNER)
+})
+test.afterEach(() => app.stop())
+
+const amount = /-?[A-Z]{3}\s[\d,]+\.\d\d/
+const hero = (page: Page) => page.locator('[data-hero]')
+
+/** The large figure of the page that is open, once it is there. */
+async function figure(page: Page) {
+  const large = hero(page).locator('dd').first()
+  await expect(large).toContainText(amount)
+  return (await large.innerText()).replaceAll(/\s+/g, ' ').trim()
+}
+
+const openPage = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
+
+/** The figures of Home that stop at the end of this month. */
+async function thisMonth(page: Page) {
+  const kept = page.getByRole('link', { name: /^Kept/ })
+  const bars = page.getByRole('img', { name: /^Kept in each month of 2026, in CAD/ })
+  await expect(bars).toBeVisible()
+  return { kept: await kept.innerText(), bars: (await bars.getAttribute('aria-label'))! }
+}
+
+interface Payment {
+  date: string
+  description: string
+  out: string
+  category?: string
+  /** As the dialog names it, with its currency. */
+  account?: string
+}
+
+/** On Transactions: Home starts nothing new. */
+async function addPayment(page: Page, payment: Payment) {
+  const { date, description, out, category, account = 'Everyday Chequing (CAD)' } = payment
+  await page.getByRole('button', { name: 'Add transaction' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Date').fill(date)
+  await dialog.getByLabel('What for').fill(description)
+  await dialog.getByLabel('Account').selectOption({ label: account })
+  if (category) await dialog.getByLabel('Category').selectOption(category)
+  await dialog.getByLabel(`Amount in ${account.slice(-4, -1)}`).fill(out)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
+const number = (text: string) => Number(/-?[A-Z]{3}\s[\d,]+\.\d\d/.exec(text)![0].replaceAll(/[A-Z,\s]/g, ''))
+
+test('the rent of 1 January is in the balance, but not in what was kept in December', async ({ page }) => {
+  const balance = await figure(page)
+  const month = await thisMonth(page)
+
+  await openPage(page, 'Transactions')
+  await addPayment(page, { date: '2027-01-01', description: 'Rent', out: '1800' })
+  await openPage(page, 'Home')
+  await expect.poll(async () => number(await figure(page))).toBeCloseTo(number(balance) - 1800, 2)
+  const after = await figure(page)
+  expect(await thisMonth(page)).toEqual(month)
+  await screenshot(page, 'home-rent-entered')
+
+  await openPage(page, 'Transactions')
+  expect(await figure(page)).toBe(after)
+
+  // In January it counts in what was kept too, and there is no month before it in the year.
+  await page.clock.setFixedTime(new Date('2027-01-03T12:00:00'))
+  await page.goto(app.origin)
+  expect(await figure(page)).toBe(after)
+  await expect(hero(page)).toContainText(/-CAD\s1,800\.00 in Jan so far/)
+  await expect(hero(page)).not.toContainText('in Dec')
+  await expect(page.getByRole('link', { name: /^Kept/ })).toContainText('1,800.00')
+  await screenshot(page, 'home-january')
+})
+
+test('with the server, the six entries of the bar fit a narrow phone', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The bar at the bottom is only on a phone.')
+  const bar = page.getByRole('navigation', { name: 'Main' })
+  const links = bar.locator('a').filter({ visible: true })
+  await expect(links).toHaveText(['Home', 'Budgets', 'Cash Flow', 'Transactions', 'Notes', 'More'])
+  await expect(bar.locator('[aria-current="page"]')).toHaveText('Home')
+
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 700 })
+    await expect(hero(page)).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow, `Home scrolls sideways at ${width}px`).toBeLessThanOrEqual(0)
+    const edges = await links.evaluateAll((all) =>
+      all.map((link) => {
+        const range = document.createRange()
+        range.selectNodeContents(link.lastChild!)
+        const { left, right } = range.getBoundingClientRect()
+        return { left, right }
+      }),
+    )
+    expect(edges[0]!.left, `at ${width}px`).toBeGreaterThanOrEqual(0)
+    for (let i = 1; i < edges.length; i++) expect(edges[i]!.left, `at ${width}px`).toBeGreaterThan(edges[i - 1]!.right)
+    expect(edges.at(-1)!.right, `at ${width}px`).toBeLessThanOrEqual(width)
+  }
+})
+
+test('after payments are added on Transactions, going back to Home shows the new figures', async ({ page }) => {
+  const balance = await figure(page)
+  const month = await thisMonth(page)
+  const budgets = page.getByRole('link', { name: /in the budgets|Over the budgets/ })
+  const before = await budgets.innerText()
+
+  await openPage(page, 'Transactions')
+  await addPayment(page, { date: TODAY, description: 'Market run', out: '1000', category: 'Groceries' })
+  await addPayment(page, { date: TODAY, description: 'Kite string', out: '1' })
+  await openPage(page, 'Home')
+  await expect.poll(async () => number(await figure(page))).toBeCloseTo(number(balance) - 1001, 2)
+  await expect.poll(async () => (await thisMonth(page)).kept).not.toBe(month.kept)
+  expect((await thisMonth(page)).bars).not.toBe(month.bars)
+  await expect(budgets).not.toHaveText(before, { useInnerText: true })
+
+  // Each is what the page behind it has.
+  const home = { balance: await figure(page), budgets: await budgets.innerText() }
+  await page.getByRole('link', { name: /^Kept/ }).click()
+  await expect(page).toHaveURL(`${app.origin}/cash-flow?currency=CAD`)
+  const flow = await figure(page)
+  await openPage(page, 'Home')
+  const kept = (await thisMonth(page)).kept
+  expect(kept).toContain(/[\d,]+\.\d\d/.exec(flow)![0])
+  await budgets.click()
+  await expect(page).toHaveURL(`${app.origin}/budgets?currency=CAD`)
+  expect(home.budgets).toContain(/[\d,]+\.\d\d/.exec(await figure(page))![0])
+  await openPage(page, 'Transactions')
+  expect(await figure(page)).toBe(home.balance)
+})
+
+/** Chooses another currency on Home, which shows CAD. */
+async function homeIn(page: Page, currency: string) {
+  await page.getByRole('button', { name: 'Currency: CAD. Change' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: currency }).click()
+  await expect(hero(page).locator('dd').first()).toContainText(new RegExp(`${currency}\\s[\\d,]+\\.\\d\\d`))
+}
+
+test('with PHP chosen, each link opens its page on the PHP figure', async ({ page }) => {
+  for (const [name, address] of [
+    [/^Kept/, '/cash-flow'],
+    [/in the budgets|Over the budgets/, '/budgets'],
+  ] as const) {
+    await openPage(page, 'Home')
+    await homeIn(page, 'PHP')
+    const row = page.getByRole('link', { name })
+    await expect(row).toContainText(/[\d,]+\.\d\d/)
+    // The last amount of a row is its figure.
+    const shown = (await row.innerText()).match(/[\d,]+\.\d\d/g)!.at(-1)!
+    await row.click()
+    await expect(page).toHaveURL(`${app.origin}${address}?currency=PHP`)
+    await expect(hero(page).locator('dd').first()).toContainText(`PHP`)
+    expect(await figure(page), address).toContain(shown)
+    await screenshot(page, `home-leads-to${address.replaceAll('/', '-')}`, { fullPage: false })
+  }
+})
+
+test('Home has its two groups, asks only for what they show and changes nothing', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/api/')) requests.push(`${request.method()} ${pathname}`)
+  })
+  // Opened again, so that what it asks for on opening is seen.
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['December so far', 'Budgets low or over'])
+  for (const name of ['CAD', 'PHP', 'USD']) {
+    await page.getByRole('button', { name: /^Currency: / }).click()
+    await page.getByRole('dialog').getByRole('button', { name }).click()
+    await expect(hero(page).locator('dd').first()).toContainText(name)
+    await expect(page.getByRole('region', { name: 'Budgets low or over' })).not.toContainText('Loading…')
+    await expect(page.getByRole('main').getByRole('button', { name: /add|edit|delete|favourite/i })).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('link', { name: /add|edit|delete/i })).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  expect(requests).toContain('GET /api/budgets')
+  expect(requests.filter((one) => /reports|suggestions|\/api\/transactions/.test(one))).toEqual([])
+  expect(requests.filter((one) => !one.startsWith('GET '))).toEqual([])
+})
+
+/** A finger or a mouse that stays on a row: the app opens nothing over it. */
+async function holdOpensNothing(page: Page, row: Locator) {
+  await row.hover()
+  await page.mouse.down()
+  // Longer than a hold takes on the other pages.
+  await page.waitForTimeout(800)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.mouse.up()
+}
+
+for (const { currency, account, out } of [
+  { currency: 'CAD', account: 'Everyday Chequing (CAD)', out: '5000' },
+  { currency: 'PHP', account: 'Pocket Wallet (PHP)', out: '90000' },
+]) {
+  test(`a ${currency} budget on Home leads to Budgets, which has the same amount`, async ({ page, isMobile }) => {
+    // Spent over its budget, so that there is a row for certain.
+    await openPage(page, 'Transactions')
+    await addPayment(page, { date: TODAY, description: 'Market run', out, category: 'Groceries', account })
+    await openPage(page, 'Home')
+    if (currency !== 'CAD') await homeIn(page, currency)
+
+    const group = page.getByRole('region', { name: 'Budgets low or over' })
+    const row = group.getByRole('link', { name: /^Groceries/ })
+    await expect(row).toContainText(/[\d,]+\.\d\d over/)
+    const shown = /[\d,]+\.\d\d over/.exec((await row.innerText()).replaceAll(/\s+/g, ' '))![0]
+    await expect(row).toHaveAttribute('href', `/budgets?currency=${currency}`)
+    // No star, no buttons: those are on Budgets.
+    await expect(group.getByRole('button')).toHaveCount(0)
+    await expect(group).not.toContainText('favourite')
+    await screenshot(page, `home-budgets-${currency}`)
+
+    // Held, and let go: nothing but the link that it is.
+    await holdOpensNothing(page, row)
+    await expect(page).toHaveURL(`${app.origin}/budgets?currency=${currency}`)
+
+    const budgets = page.getByRole('table', { name: 'Budgets' })
+    // Its own name, which the favourite mark and the period follow.
+    const there = budgets.getByRole('row').filter({ hasText: /^Groceries/ })
+    await expect(there).toContainText(shown)
+    if (isMobile) await expect(hero(page)).toContainText(currency)
+    else await expect(page.getByRole('button', { name: `Currency: ${currency}. Change` })).toBeVisible()
+  })
+}

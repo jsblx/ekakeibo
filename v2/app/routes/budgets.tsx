@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { BudgetDialog } from '../components/BookDialogs.tsx'
 import { BudgetGraph, type BudgetView } from '../components/BudgetGraph.tsx'
 import { amountTone, progress, remainingWords } from '../components/budgetState.ts'
@@ -16,6 +16,7 @@ import { Chips } from '../components/Sheet.tsx'
 import { addMonths, daysBetween, formatMonthName, monthEnd, monthsFrom, today } from '../data/dates.ts'
 import {
   absolute,
+  CURRENCIES,
   decimalsOf,
   formatMoney,
   negate,
@@ -176,6 +177,9 @@ export default function Budgets() {
   const [view, setView] = useState<BudgetView>('months')
   const savesBooks = useSavesBooks()
   const navigate = useNavigate()
+  // Home leads here with the currency that it shows.
+  const [asked] = useSearchParams()
+  const first = CURRENCIES.find((known) => known === asked.get('currency'))
   const day = today()
   const month = day.slice(0, 7)
   const from = addMonths(month, 1 - MONTHS)
@@ -200,9 +204,10 @@ export default function Budgets() {
   )
   const available = matching?.map(currencyOf) ?? []
   // Where the filters match nothing, the figure still stays, in any currency that has budgets.
-  const choice = useCurrencyChoice(
-    available.length || text ? available : (everything.data?.lines.map(currencyOf) ?? []),
-  )
+  const offered = available.length || text ? available : (everything.data?.lines.map(currencyOf) ?? [])
+  // The currency that led here stays also without a budget in it, unless something is searched or filtered.
+  const narrowed = Boolean(text || chosenGroups.length || periods.length)
+  const choice = useCurrencyChoice(first && !narrowed ? [...offered, first] : offered, first)
   const { currency, currencies, setCurrency, turn } = choice
   const lines = useMemo(
     () =>
@@ -284,8 +289,10 @@ export default function Budgets() {
   const totals = budgetTotals(all)
   const total = totals.find((one) => one.kind === 'spending') ?? totals[0]
   const remaining = total && subtract(total.budgetToDate, total.used)
-  const left = total && remaining !== undefined ? { amount: absolute(remaining), currency: total.currency } : undefined
-  const words = total && remaining !== undefined ? remainingWords(total.kind, remaining) : ''
+  // Without any budget in the currency, the figure says so, and the currency can be changed there.
+  const none = everything.data && currency && !total ? { amount: '0.00', currency } : undefined
+  const left = total && remaining !== undefined ? { amount: absolute(remaining), currency: total.currency } : none
+  const words = total && remaining !== undefined ? remainingWords(total.kind, remaining) : 'budgeted'
   const short = left && `${splitMoney(left).join('')} ${words}`
   const months =
     history.data &&

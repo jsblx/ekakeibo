@@ -16,6 +16,7 @@ test('the navigation marks the current page', () => {
   const router = createMemoryRouter([{ path: '*', element: <Nav /> }], { initialEntries: ['/cash-flow'] })
   render(<RouterProvider router={router} />)
   expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Home',
     'Budgets',
     'Cash Flow',
     'Transactions',

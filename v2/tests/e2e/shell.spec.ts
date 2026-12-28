@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const PAGES = [
+  ['Home', '/'],
   ['Budgets', '/budgets'],
   ['Cash Flow', '/cash-flow'],
   ['Transactions', '/transactions'],
@@ -18,7 +19,8 @@ test('every page opens from the navigation and fits the screen', async ({ page }
   page.on('pageerror', (error) => problems.push(error.message))
 
   await page.goto('/')
-  await expect(page).toHaveURL('/budgets')
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await expect(page).toHaveURL('/')
   for (const [name, url] of PAGES) {
     await page.getByRole('link', { name, exact: true }).click()
     await expect(page).toHaveURL(url)
@@ -48,6 +50,34 @@ test('the navigation is at the bottom on a phone and at the side on a desktop', 
   } else {
     expect(box!.width).toBe(200)
     expect(box!.height).toBe(height)
+  }
+})
+
+test('the names in the bar of a narrow phone stay apart', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The bar at the bottom is only on a phone.')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toHaveText('Home')
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 700 })
+    // With the figure and the rows of Home on the screen.
+    await expect(page.locator('[data-hero]')).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow, `Home scrolls sideways at ${width}px`).toBeLessThanOrEqual(0)
+    const edges = await page
+      .getByRole('navigation', { name: 'Main' })
+      .locator('a')
+      .filter({ visible: true })
+      .evaluateAll((links) =>
+        links.map((link) => {
+          const range = document.createRange()
+          range.selectNodeContents(link.lastChild!)
+          const { left, right } = range.getBoundingClientRect()
+          return { left, right }
+        }),
+      )
+    for (let i = 1; i < edges.length; i++) expect(edges[i]!.left, `at ${width}px`).toBeGreaterThan(edges[i - 1]!.right)
+    expect(edges.at(-1)!.right).toBeLessThanOrEqual(width)
   }
 })
 

@@ -69,13 +69,30 @@ function signed(amount: string, currency: Currency) {
   return sign + number
 }
 
-/** What was kept in each month of the year: a bar above the line for more in than out, below it for less. */
-function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: Omit<Props, 'view' | 'onView'>) {
-  if (!months) return <p className={styles.compared}>Loading…</p>
+/** What was kept in one currency in a month, "0.00" without anything. */
+export const keptOf = (months: CashFlowMonth[], currency: Currency) => (month: string) =>
+  months.find((known) => known.month === month && known.currency === currency)?.net ?? '0.00'
+
+/**
+ * What was kept in each month of a year: a bar above the line for more in than out, below it for
+ * less. `month` is the one that stands out.
+ */
+export function KeptBars({
+  currency,
+  month,
+  thisMonth,
+  firstMonth,
+  months,
+}: {
+  currency: Currency
+  month: string
+  thisMonth: string
+  firstMonth: string
+  months: CashFlowMonth[]
+}) {
   const year = month.slice(0, 4)
   const all = monthsFrom(`${year}-01`, 12)
-  const keptIn = (one: string) =>
-    months.find((known) => known.month === one && known.currency === currency)?.net ?? '0.00'
+  const keptIn = keptOf(months, currency)
   const kept = all.map(keptIn)
   const high = kept.reduce(larger, '0')
   const low = negate(kept.map(negate).reduce(larger, '0'))
@@ -113,8 +130,18 @@ function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: 
           </span>
         ))}
       </div>
+    </>
+  )
+}
+
+/** The bars of the year of `month`, with the step from the month before. */
+function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: Omit<Props, 'view' | 'onView'>) {
+  if (!months) return <p className={styles.compared}>Loading…</p>
+  return (
+    <>
+      <KeptBars currency={currency} month={month} thisMonth={thisMonth} firstMonth={firstMonth} months={months} />
       <p className={styles.compared}>
-        <Compared month={month} firstMonth={firstMonth} keptIn={keptIn} currency={currency} />
+        <Compared month={month} firstMonth={firstMonth} keptIn={keptOf(months, currency)} currency={currency} />
         {month === thisMonth && ', so far'}
       </p>
     </>
