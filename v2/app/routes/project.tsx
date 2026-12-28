@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { EditIcon } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import type { Column } from '../components/DataList.tsx'
+import type { Column, RowDetails } from '../components/DataList.tsx'
 import { EmptyPage } from '../components/EmptyPage.tsx'
-import { LoadState, PageHeader, Summary } from '../components/Page.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { Figure, headerButton, Hero, LoadState, PageHeader, type FigureData } from '../components/Page.tsx'
 import { PagedList } from '../components/PagedList.tsx'
 import styles from '../components/PagedList.module.css'
 import { EntryDialog, ProjectDialog } from '../components/ProjectDialogs.tsx'
 import { useProjectEntries, useProjects } from '../data/books.ts'
 import { formatDay, formatMonth } from '../data/dates.ts'
-import { absolute, formatMoney, formatPercent, percentText, signOf, subtract } from '../data/money.ts'
+import { absolute, formatMoney, formatPercent, percentText, signOf, splitMoney, subtract } from '../data/money.ts'
 import type { ProjectEntry, Project as ProjectRecord } from '../data/project-types.ts'
 
 export default function Project() {
@@ -21,7 +22,7 @@ export default function Project() {
   if (projects.data) return <EmptyPage title="Project not found" text="This project no longer exists." />
   return (
     <>
-      <PageHeader title="Project" />
+      <PageHeader title="Project" back={{ to: '/projects', label: 'All projects' }} />
       <LoadState failed={projects.isError} onRetry={() => void projects.refetch()} />
     </>
   )
@@ -33,7 +34,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
   const { id, name, currency, otherCurrency, budget } = project
   const navigate = useNavigate()
   const query = useProjectEntries(id)
-  const [open, setOpen] = useState<'new' | 'project' | ProjectEntry | null>(null)
+  const [open, setOpen] = useState<'new' | 'project' | { entry: ProjectEntry; remove?: boolean } | null>(null)
   const money = (amount: string) => formatMoney({ amount, currency })
   const other = (amount: string) => formatMoney({ amount, currency: otherCurrency })
   const left = budget === null ? null : subtract(budget, project.total)
@@ -52,7 +53,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
       {
         header: 'Rate',
         width: '170px',
-        phone: 'wide',
+        phone: 'hidden',
         cell: (entry) => (
           <span className={styles.small}>
             1 {currency} = {entry.rate} {otherCurrency}, {formatDay(entry.rateDate)}
@@ -84,7 +85,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
             type="button"
             className={controls.iconButton}
             aria-label={`Edit ${entry.description}, ${formatDay(entry.date)}`}
-            onClick={() => setOpen(entry)}
+            onClick={() => setOpen({ entry })}
           >
             <EditIcon />
           </button>
@@ -93,51 +94,55 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
     ]
   }, [currency, otherCurrency])
 
+  // What is left is the reason to open a project. Without a budget, what it has cost.
+  const figure: FigureData = {
+    money: { amount: left === null ? project.total : absolute(left), currency },
+    words: left === null ? 'spent' : signOf(left) < 0 ? 'over' : 'left',
+    lines: [
+      [`Cost in ${currency}`, money(project.total)],
+      [`Cost in ${otherCurrency}`, other(project.totalOther)],
+      [`Paid in ${currency}`, money(project.paid)],
+      [`Paid in ${otherCurrency}`, other(project.paidOther)],
+      ...(budget === null
+        ? []
+        : ([
+            ['Budget', money(budget)],
+            ['Used', formatPercent(percentText(project.total, budget))],
+          ] satisfies [string, string][])),
+    ],
+  }
+
+  const rowOf = (entry: ProjectEntry): RowDetails => ({
+    name: entry.description,
+    about: formatDay(entry.date),
+    facts: [
+      ['Date', formatDay(entry.date)],
+      ['Paid in', entry.isOther ? otherCurrency : currency],
+      ['Rate', `1 ${currency} = ${entry.rate} ${otherCurrency}`],
+      ['Rate of', formatDay(entry.rateDate)],
+    ],
+    actions: [
+      { label: 'Edit entry', onSelect: () => setOpen({ entry }) },
+      { label: 'Delete entry…', danger: true, onSelect: () => setOpen({ entry, remove: true }) },
+    ],
+  })
+
   return (
     <>
-      <Link className={styles.open} to="/projects">
-        All projects
-      </Link>
-      <PageHeader title={name}>
-        <span className={styles.headerButtons}>
-          <button type="button" className={controls.quietButton} onClick={() => setOpen('project')}>
-            Edit project
+      <PageHeader
+        title={name}
+        back={{ to: '/projects', label: 'All projects' }}
+        short={`${splitMoney(figure.money).join('')} ${figure.words}`}
+        actions={
+          <button type="button" className={headerButton} aria-label="Edit project" onClick={() => setOpen('project')}>
+            <Icon name="edit" />
           </button>
-          <button type="button" className={controls.button} disabled={!query.data} onClick={() => setOpen('new')}>
-            Add entry
-          </button>
-        </span>
-      </PageHeader>
-      <Summary
-        cards={[
-          {
-            key: 'total',
-            figures: [
-              [`Cost in ${currency}`, money(project.total)],
-              [`Cost in ${otherCurrency}`, other(project.totalOther)],
-            ],
-          },
-          {
-            key: 'paid',
-            figures: [
-              [`Paid in ${currency}`, money(project.paid)],
-              [`Paid in ${otherCurrency}`, other(project.paidOther)],
-            ],
-          },
-          ...(budget !== null && left !== null
-            ? [
-                {
-                  key: 'budget',
-                  figures: [
-                    ['Budget', money(budget)],
-                    [signOf(left) < 0 ? 'Over it by' : 'Left', money(absolute(left))],
-                    ['Used', formatPercent(percentText(project.total, budget))],
-                  ] satisfies [string, string][],
-                },
-              ]
-            : []),
-        ]}
+        }
+        add={{ label: 'Add entry', disabled: !query.data, onClick: () => setOpen('new') }}
       />
+      <Hero>
+        <Figure figures={[figure]} />
+      </Hero>
       <p className={styles.count}>
         ≈ is converted at the rate and day that the entry shows. The cost adds up all entries that way.
       </p>
@@ -148,6 +153,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
           columns={columns}
           query={query}
           labelOf={monthOf}
+          rowOf={rowOf}
           emptyText="No entries yet."
         />
       ) : (
@@ -159,7 +165,8 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         open && (
           <EntryDialog
             project={project}
-            entry={open === 'new' ? undefined : open}
+            entry={open === 'new' ? undefined : open.entry}
+            startRemoving={open !== 'new' && open.remove}
             lastEntry={query.data?.pages[0]?.items[0]}
             onClose={() => setOpen(null)}
           />

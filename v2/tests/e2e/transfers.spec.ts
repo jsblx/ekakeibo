@@ -1,6 +1,13 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
-import { expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import {
+  expectGoodLayout,
+  rowAction,
+  screenshot,
+  signIn,
+  startApp,
+  type RunningApp,
+} from './running-app.ts'
 
 // Transfers, splits and suggested rules on the built app. The tests of a project share one database
 // and build on each other.
@@ -58,7 +65,7 @@ test.afterEach(() => expect(problems).toEqual([]))
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
 const edit = (page: Page, description: string) =>
-  page.getByRole('button', { name: new RegExp(`^Edit ${description},`) }).first().click()
+  rowAction(page, row(page, description).first(), new RegExp(`^Edit ${description},`), 'Edit')
 
 test('a suggested pair is confirmed, and then is no spending', async ({ page }) => {
   await expect(page.getByText('1 pair of transactions looks like a transfer.')).toBeVisible()
@@ -68,7 +75,7 @@ test('a suggested pair is confirmed, and then is no spending', async ({ page }) 
   await expect(row(page, 'From daily')).toContainText(/CAD\s250\.00/)
   await expectGoodLayout(page)
   await screenshot(page, 'transfers')
-  await page.getByRole('button', { name: /^Pair: / }).click()
+  await rowAction(page, row(page, 'From daily'), /^Pair: /, 'Pair as transfer')
   await expect(page.getByText('Nothing to suggest.')).toBeVisible()
 
   await page.getByRole('link', { name: 'Transactions', exact: true }).filter({ visible: true }).first().click()
@@ -123,7 +130,7 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   await expect(row(page, 'Big market run').first()).toContainText('Part of a split')
 
   // Opening any part shows all of them.
-  await edit(page, 'Big market run')
+  await rowAction(page, row(page, 'Big market run').first(), /^Edit Big market run,/, 'Change the parts')
   await expect(dialog.getByRole('group')).toHaveCount(3)
   await dialog.getByRole('button', { name: 'Join into one…' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Join', exact: true }).click()
@@ -144,7 +151,7 @@ test('two corrections of a merchant suggest a rule, which is added', async ({ pa
   await expect(page.getByRole('table', { name: 'Suggested rules' })).toContainText('2 corrections')
   await expectGoodLayout(page)
   await screenshot(page, 'suggested-rule')
-  await page.getByRole('button', { name: 'Add the suggested rule: harbour books' }).click()
+  await rowAction(page, row(page, 'harbour books'), 'Add the suggested rule: harbour books', 'Add rule')
   await expect(page.getByRole('heading', { name: 'Suggested rules' })).toHaveCount(0)
   await expect(page.getByRole('table', { name: 'Category rules' })).toContainText('harbour books')
 })

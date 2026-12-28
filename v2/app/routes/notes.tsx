@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { SearchField, Toolbar, useSearch } from '../components/Controls.tsx'
+import { useSearch } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import type { Column } from '../components/DataList.tsx'
+import type { Column, RowDetails } from '../components/DataList.tsx'
 import { AddNoteDialog, DeleteNoteDialog } from '../components/NoteDialogs.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { PagedList } from '../components/PagedList.tsx'
@@ -58,24 +58,32 @@ export default function Notes() {
     [],
   )
 
+  const rowOf = (note: Note): RowDetails => ({
+    name: note.description,
+    about: `${formatDay(note.date)} · ${formatMoney(note.money, { signed: true })}`,
+    facts: [
+      ['Date', formatDay(note.date)],
+      ['Account', note.accountName ?? 'None'],
+      ...(note.authorName ? [['Written by', note.authorName] as [string, string]] : []),
+      ['Category', note.item ?? 'No category'],
+    ],
+    actions: note.canDelete ? [{ label: 'Delete note…', danger: true, onSelect: () => setDeleting(note) }] : [],
+  })
+
   return (
     <>
-      <PageHeader title="Notes">
-        {savesNotes && (
-          <button type="button" className={controls.button} onClick={() => setAdding(true)}>
-            Add note
-          </button>
-        )}
-      </PageHeader>
-      <Toolbar>
-        <SearchField label="Search notes" value={text} onChange={setText} />
-      </Toolbar>
+      <PageHeader
+        title="Notes"
+        search={{ label: 'Search notes', value: text, onChange: setText }}
+        add={savesNotes ? { label: 'Add note', onClick: () => setAdding(true) } : undefined}
+      />
       {query.data ? (
         <PagedList
           label="Notes"
           noun={['note', 'notes']}
           columns={columns}
           query={query}
+          rowOf={rowOf}
           emptyText={search ? 'No notes match.' : 'No notes yet.'}
         />
       ) : (

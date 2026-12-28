@@ -1,15 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
-import { ChoiceField } from '../components/ChoiceField.tsx'
-import { SearchField, TickField, Toolbar, useSearch } from '../components/Controls.tsx'
-import controls from '../components/Controls.module.css'
-import { DataList, type Column } from '../components/DataList.tsx'
+import { useMemo, useState } from 'react'
+import { useSearch, TickField } from '../components/Controls.tsx'
+import { foundText, useCurrencyChoice } from '../components/currency.ts'
+import { DataList, type Column, type RowDetails } from '../components/DataList.tsx'
 import { RowButtons, useFavouriteLines } from '../components/favourites.tsx'
 import { useCategoryChoices } from '../components/filters.ts'
 import { kindAndCategory } from '../components/headings.ts'
-import { LoadState, PageHeader, Problem, Summary } from '../components/Page.tsx'
+import { Icon } from '../components/Icon.tsx'
+import { Money } from '../components/Money.tsx'
+import { Figure, headerButton, Hero, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import listStyles from '../components/PagedList.module.css'
-import { addMonths, formatMonth, today } from '../data/dates.ts'
-import { formatMoney, totalsByCurrency } from '../data/money.ts'
+import { ChoiceList, Chips } from '../components/Sheet.tsx'
+import { addMonths, formatMonth, formatShortMonth, monthsBetween, monthsFrom, today } from '../data/dates.ts'
+import { absolute, formatMoney, signOf, splitMoney, totalsByCurrency } from '../data/money.ts'
 import { useCashFlow } from '../data/queries.ts'
 import type { CashFlowLine } from '../data/types.ts'
 import styles from './cash-flow.module.css'
@@ -27,31 +29,32 @@ const COLUMNS: Column<CashFlowLine>[] = [
     width: '180px',
     phone: 'value',
     end: true,
-    cell: (line) => <strong className={styles.amount}>{formatMoney(line.money, { signed: true })}</strong>,
+    cell: (line) => (
+      <strong className={styles.amount}>
+        <Money once money={line.money} signed />
+      </strong>
+    ),
   },
 ]
 
 const currencyOf = (line: CashFlowLine) => line.money.currency
-const sumsText = (lines: CashFlowLine[]) =>
-  totalsByCurrency(lines.map((line) => line.money))
-    .map((sum) => formatMoney(sum, { signed: true }))
-    .join(' · ')
+const sums = (lines: CashFlowLine[]) =>
+  totalsByCurrency(lines.map((line) => line.money)).map((sum) => (
+    <Money key={sum.currency} once money={sum} signed />
+  ))
 
 /** Never the difference between income and spending: favourites can hold both, and then each has its sum. */
 function summaryOf(lines: CashFlowLine[]) {
   const income = lines.filter((line) => line.kind === 'income')
   const spending = lines.filter((line) => line.kind === 'spending')
-  if (!income.length || !spending.length) return <span>{sumsText(lines)}</span>
+  if (!income.length || !spending.length) return <span>{sums(lines)}</span>
   return (
     <>
-      <span>Income {sumsText(income)}</span>
-      <span>Spending {sumsText(spending)}</span>
+      <span>Income {sums(income)}</span>
+      <span>Spending {sums(spending)}</span>
     </>
   )
 }
-
-/** How far a finger moves sideways before it means another month. */
-const SWIPE = 50
 
 export default function CashFlow() {
   const thisMonth = today().slice(0, 7)
@@ -61,16 +64,19 @@ export default function CashFlow() {
   const [hideZero, setHideZero] = useState(false)
   const categories = useCategoryChoices({ withNone: true })
   const { data, isError, isPlaceholderData, refetch } = useCashFlow({ month, search, categoryIds, hideZero })
-  const touchStart = useRef<number | null>(null)
+  const available = data?.lines.map(currencyOf) ?? []
+  const choice = useCurrencyChoice(available)
+  const { currency, currencies, setCurrency } = choice
+  const lines = useMemo(() => data?.lines.filter((line) => line.money.currency === currency), [data, currency])
 
   const favourites = useFavouriteLines({
     list: 'cash-flow',
-    lines: data?.lines,
+    lines,
     currencyOf,
     headingOf: kindAndCategory,
     summaryOf,
   })
-  const { buttons } = favourites
+  const { buttons, actions } = favourites
   const columns = useMemo(
     (): Column<CashFlowLine>[] => [
       ...COLUMNS,
@@ -85,85 +91,136 @@ export default function CashFlow() {
     [buttons],
   )
 
-  const cards = (data?.totals ?? []).map(({ currency, income, spending, net }) => ({
-    key: currency,
-    figures: [
-      ['Income', formatMoney({ amount: income, currency }, { signed: true })],
-      ['Spending', formatMoney({ amount: spending, currency }, { signed: true })],
-      ['Net', formatMoney({ amount: net, currency }, { signed: true })],
-    ] satisfies [string, string][],
-  }))
+  const rowOf = (line: CashFlowLine): RowDetails => ({
+    name: line.ownerName ? `${line.item} (${line.ownerName})` : line.item,
+    about: formatMoney(line.money, { signed: true }),
+    facts: [
+      ['Type', line.kind === 'income' ? 'Income' : 'Spending'],
+      ['Category', line.category],
+      ['Month', formatMonth(month)],
+    ],
+    actions: actions(line),
+  })
 
+  const total = data?.totals.find((one) => one.currency === currency)
+  const net = total && { amount: absolute(total.net), currency: total.currency }
+  const words = total && signOf(total.net) < 0 ? 'more out than in' : 'kept'
+
+  const stale = isPlaceholderData ? styles.stale : undefined
   const canGoBack = data !== undefined && month > data.firstMonth
   const canGoOn = month < thisMonth
   const back = () => canGoBack && setMonth(addMonths(month, -1))
   const on = () => canGoOn && setMonth(addMonths(month, 1))
-
-  function endSwipe(x: number | undefined) {
-    if (touchStart.current === null || x === undefined) return
-    const moved = x - touchStart.current
-    touchStart.current = null
-    if (moved > SWIPE) back()
-    else if (moved < -SWIPE) on()
-  }
-
-  const arrow = (path: string) => (
-    <svg className={controls.icon} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
-  )
+  // This month and all before it that there is something from, newest first.
+  const months = monthsFrom(
+    data && data.firstMonth < month ? data.firstMonth : month,
+    monthsBetween(data && data.firstMonth < month ? data.firstMonth : month, thisMonth) + 1,
+  ).reverse()
 
   return (
     <>
-      <PageHeader title="Cash Flow">
-        <div
-          className={styles.months}
-          onTouchStart={(event) => (touchStart.current = event.touches[0]?.clientX ?? null)}
-          onTouchEnd={(event) => endSwipe(event.changedTouches[0]?.clientX)}
-        >
-          <button
-            type="button"
-            className={controls.iconButton}
-            aria-label="Previous month"
-            disabled={!canGoBack}
-            onClick={back}
-          >
-            {arrow('M15 18l-6-6 6-6')}
-          </button>
-          <span className={styles.month} aria-live="polite">
-            {formatMonth(month)}
+      <PageHeader
+        title="Cash Flow"
+        short={net && `${splitMoney(net).join('')} ${words}`}
+        choice={{
+          label: 'Month',
+          value: month.slice(0, 4) === thisMonth.slice(0, 4) ? formatShortMonth(month) : formatMonth(month),
+          title: 'Which month?',
+          options: (close) => (
+            <ChoiceList
+              options={months.map((one) => ({ id: one, label: formatMonth(one) }))}
+              selected={month}
+              onChoose={(one) => {
+                setMonth(one)
+                close()
+              }}
+            />
+          ),
+        }}
+        search={{ label: 'Search items', value: text, onChange: setText, currency: choice }}
+        filter={{
+          active: [
+            ...categories.filter(({ id }) => categoryIds.includes(id)).map(({ label }) => label),
+            ...(hideZero ? ['Hide zero'] : []),
+          ],
+          onClear: () => {
+            setCategoryIds([])
+            setHideZero(false)
+          },
+          children: (
+            <>
+              <Chips label="Category" allLabel="All categories" options={categories} selected={categoryIds} onChange={setCategoryIds} />
+              <div className={styles.tick}>
+                <TickField label="Hide zero" value={hideZero} onChange={setHideZero} />
+              </div>
+            </>
+          ),
+        }}
+        actions={
+          // On a phone the figure is swiped instead, and the month is chosen beside the title.
+          <span className={styles.arrows}>
+            <button
+              type="button"
+              className={headerButton}
+              aria-label="Previous month"
+              disabled={!canGoBack}
+              onClick={back}
+            >
+              <Icon name="previous" />
+            </button>
+            <button type="button" className={headerButton} aria-label="Next month" disabled={!canGoOn} onClick={on}>
+              <Icon name="next" />
+            </button>
           </span>
-          <button
-            type="button"
-            className={controls.iconButton}
-            aria-label="Next month"
-            disabled={!canGoOn}
-            onClick={on}
-          >
-            {arrow('M9 18l6-6-6-6')}
-          </button>
-        </div>
+        }
+      >
+        {data && !text && total && net && (
+          <div className={stale} aria-busy={isPlaceholderData}>
+            <Hero onSwipe={(by) => (by < 0 ? back() : on())}>
+              <Figure
+                currencies={currencies}
+                onCurrency={setCurrency}
+                figures={[
+                  {
+                    money: net,
+                    words,
+                    lines: [
+                      ['Income', <Money key="income" once money={{ amount: total.income, currency: total.currency }} signed />],
+                      [
+                        'Spending',
+                        <Money key="spending" once money={{ amount: total.spending, currency: total.currency }} signed />,
+                      ],
+                    ],
+                  },
+                ]}
+              />
+            </Hero>
+          </div>
+        )}
       </PageHeader>
-      <Toolbar>
-        <SearchField label="Search items" value={text} onChange={setText} />
-        <ChoiceField
-          label="Category"
-          allLabel="All categories"
-          choices={categories}
-          selected={categoryIds}
-          onChange={setCategoryIds}
-        />
-        <TickField label="Hide zero" value={hideZero} onChange={setHideZero} />
-      </Toolbar>
+      <p className={listStyles.unseen} aria-live="polite">
+        {formatMonth(month)}
+      </p>
       <Problem error={favourites.error} />
       {data ? (
         // Dimmed while these are still the figures of the month or search before.
-        <div className={isPlaceholderData ? styles.stale : undefined} aria-busy={isPlaceholderData}>
-          <Summary cards={cards} />
-          <p className={listStyles.count}>
-            {data.lines.length} {data.lines.length === 1 ? 'item' : 'items'}
-          </p>
-          <DataList label="Cash flow" columns={columns} entries={favourites.entries} emptyText="Nothing this month." />
+        <div className={stale} aria-busy={isPlaceholderData}>
+          {text ? (
+            <p className={listStyles.count} aria-live="polite">
+              {foundText(available, choice, ['item', 'items'])}
+            </p>
+          ) : (
+            <p className={`${listStyles.count} ${listStyles.wideOnly}`}>
+              {lines?.length} {lines?.length === 1 ? 'item' : 'items'}
+            </p>
+          )}
+          <DataList
+            label="Cash flow"
+            columns={columns}
+            entries={favourites.entries}
+            rowOf={rowOf}
+            emptyText="Nothing this month."
+          />
         </div>
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />

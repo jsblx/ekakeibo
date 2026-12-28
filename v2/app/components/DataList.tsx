@@ -1,6 +1,8 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import styles from './DataList.module.css'
+import { Sheet, SheetButton } from './Sheet.tsx'
+import { useHold } from './useHold.ts'
 
 export interface Column<T> {
   header: string
@@ -49,8 +51,42 @@ export function toEntries<T extends { id: string }>(
   return entries
 }
 
+/** Something to do with a row. They are in the menu that opens by holding it. */
+export interface RowAction {
+  label: string
+  onSelect: () => void
+  danger?: boolean
+  disabled?: boolean
+}
+
+/** What a stacked row offers beyond what it shows. A table shows that in columns of its own. */
+export interface RowDetails {
+  /** Names the row, on its button and on its menu. */
+  name: string
+  /** A line under the name in the menu, such as the amount. */
+  about?: ReactNode
+  /** What a tap opens under the row. */
+  facts?: [label: string, value: ReactNode][]
+  actions?: RowAction[]
+}
+
 /** How close to the last entry the next page is asked for. */
 const LOAD_AHEAD = 20
+
+/** How wide a list has to be to show its columns side by side. The same as in DataList.module.css. */
+const TABLE_WIDTH = 830
+/** The header of the page lies over the top of a scrolled list. The same as --header-height. */
+const HEADER_HEIGHT = 52
+
+/** Holding cannot be seen, so the app says it once, when a row with actions is first opened. */
+let told = false
+/** True the first time it is asked. */
+function notToldYet() {
+  if (told) return false
+  told = true
+  return true
+}
+const HINT_MS = 2600
 
 interface Props<T> {
   /** Names the table for screen readers. */
@@ -60,28 +96,50 @@ interface Props<T> {
   emptyText: string
   /** Given while there is another page to load. */
   onEndReached?: () => void
+  /**
+   * With this, a stacked row opens its details on a tap and its actions on a hold, and the 'action'
+   * columns are left to the table.
+   */
+  rowOf?: (item: T) => RowDetails
 }
 
 /**
  * The one list and table of the app. Only the entries near the screen are in the document, and the
- * page itself scrolls. A row is a table row where the list is wide enough for it, and a stacked card
- * line where it is not, as on a phone.
+ * page itself scrolls. A row is a table row where the list is wide enough for it, and a stacked row
+ * from edge to edge where it is not, as on a phone.
  */
-export function DataList<T>({ label, columns, entries, emptyText, onEndReached }: Props<T>) {
+export function DataList<T>({ label, columns, entries, emptyText, onEndReached, rowOf }: Props<T>) {
   const body = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
+  const [stacked, setStacked] = useState(true)
+  // By the key of the entry, so that it is still the same row after the list has changed.
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const [menuKey, setMenuKey] = useState<string | null>(null)
+  const [hint, setHint] = useState('')
+  const hold = useHold()
+  const id = useId()
   const empty = entries.length === 0
+
+  useEffect(() => {
+    if (!hint) return
+    const timer = window.setTimeout(() => setHint(''), HINT_MS)
+    return () => window.clearTimeout(timer)
+  }, [hint])
 
   // The virtualizer counts from the top of the page, so it has to know where the list starts.
   // That moves whenever something above it appears or goes, such as a notice.
   useLayoutEffect(() => {
     const measure = () => {
-      if (body.current) setOffset(body.current.getBoundingClientRect().top + window.scrollY)
+      if (!body.current) return
+      setOffset(body.current.getBoundingClientRect().top + window.scrollY)
+      // With its fraction, as the style sheet has it: 829.6px is not yet a table there either.
+      setStacked(body.current.getBoundingClientRect().width < TABLE_WIDTH)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(document.body)
+    if (body.current) observer.observe(body.current)
     return () => observer.disconnect()
   }, [empty])
 
@@ -116,14 +174,35 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached }
     `${styles[column.phone]} ${column.end ? styles.end : ''} ${column.stackedOnly ? styles.stackedOnly : ''}`
 
   // The heading of the rows at the top of the screen, once the heading itself has gone up.
-  const scrolled = virtualizer.scrollOffset ?? 0
-  const top = scrolled > offset ? virtualItems.findIndex(({ end }) => end > scrolled) : -1
+  const scrolled = (virtualizer.scrollOffset ?? 0) + HEADER_HEIGHT
+  // Not before the page is scrolled: the heading itself is then on the screen.
+  const top = virtualizer.scrollOffset && scrolled > offset ? virtualItems.findIndex(({ end }) => end > scrolled) : -1
   const heading =
     top < 0 ? undefined : entries.slice(0, virtualItems[top]!.index + 1).findLast((entry) => entry.type === 'group')
 
-  return (
+  const menuEntry = entries.find((entry) => entry.key === menuKey)
+  const menu = menuEntry?.type === 'row' ? rowOf?.(menuEntry.item) : undefined
+
+  function openMenu(key: string, row?: HTMLElement) {
+    // So that closing the menu brings the focus back to the row.
+    row?.querySelector<HTMLElement>('[data-row-button]')?.focus({ preventScroll: true })
+    setMenuKey(key)
+  }
+
+  /** `byPointer`: tapped or clicked, not opened with a keyboard or a screen reader. */
+  function openRow(key: string, { facts, actions }: RowDetails, byPointer: boolean) {
+    if (!facts?.length) {
+      if (actions?.length) setMenuKey(key)
+      return
+    }
+    setOpenKey(openKey === key ? null : key)
+    if (openKey === key || !actions?.length || !notToldYet()) return
+    setHint(byPointer ? 'Hold a row for its actions' : 'Shift + Enter on a row opens its actions')
+  }
+
+  const table = (
     <div
-      className={styles.table}
+      className={stacked ? styles.table : `${styles.table} ${styles.boxed}`}
       style={template}
       role="table"
       aria-label={label}
@@ -152,6 +231,22 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached }
         {virtualItems.map(({ index, key, start }) => {
           const entry = entries[index]
           if (!entry) return null
+          const details = stacked && entry.type === 'row' ? rowOf?.(entry.item) : undefined
+          const facts = details?.facts?.length ? details.facts : undefined
+          const actions = details?.actions?.length ? details.actions : undefined
+          const isOpen = facts !== undefined && openKey === entry.key
+          const valueId = details && columns.some((column) => column.phone === 'value') ? `${id}${index}` : undefined
+          const className =
+            entry.type === 'group'
+              ? `${styles.group} ${index ? styles.spaced : ''}`
+              : [
+                  styles.row,
+                  details && styles.tappable,
+                  isOpen && styles.open,
+                  entries[index + 1]?.type === 'group' && styles.beforeGroup,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
           return (
             <div
               key={key}
@@ -159,8 +254,9 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached }
               data-index={index}
               role="row"
               aria-rowindex={index + 2}
-              className={entry.type === 'group' ? styles.group : styles.row}
+              className={className}
               style={{ transform: `translateY(${start - offset}px)` }}
+              {...(actions && hold((row) => openMenu(entry.key, row)))}
             >
               {entry.type === 'group' ? (
                 <div className={styles.groupCell} role="cell" aria-colspan={columns.length}>
@@ -169,15 +265,93 @@ export function DataList<T>({ label, columns, entries, emptyText, onEndReached }
                 </div>
               ) : (
                 columns.map((column) => (
-                  <div key={column.header} role="cell" className={cellClass(column)}>
+                  <div
+                    key={column.header}
+                    id={column.phone === 'value' ? valueId : undefined}
+                    role="cell"
+                    className={cellClass(column)}
+                  >
                     {column.cell(entry.item)}
                   </div>
                 ))
+              )}
+              {details && (facts || actions) && (
+                <div role="cell" className={styles.tools}>
+                  {/* Lies over the whole row, so that a tap anywhere on it opens it. */}
+                  <button
+                    type="button"
+                    className={styles.tap}
+                    data-row-button
+                    aria-label={details.name}
+                    aria-describedby={valueId}
+                    aria-expanded={facts ? isOpen : undefined}
+                    aria-haspopup={facts ? undefined : 'dialog'}
+                    aria-keyshortcuts={actions ? 'Shift+Enter' : undefined}
+                    onClick={(event) => openRow(entry.key, details, event.detail > 0)}
+                  />
+                  {actions && (
+                    // Not seen: for a screen reader, which cannot be expected to hold a row.
+                    <button
+                      type="button"
+                      className={styles.menuButton}
+                      tabIndex={-1}
+                      aria-haspopup="dialog"
+                      onClick={() => setMenuKey(entry.key)}
+                    >
+                      Actions for {details.name}
+                    </button>
+                  )}
+                </div>
+              )}
+              {isOpen && (
+                <div role="cell" aria-colspan={columns.length} className={styles.facts}>
+                  <dl>
+                    {facts.map(([term, value]) => (
+                      <div key={term}>
+                        <dt>{term}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               )}
             </div>
           )
         })}
       </div>
     </div>
+  )
+
+  return (
+    <>
+      {table}
+      {menu?.actions?.length ? (
+        <Sheet
+          title={menu.name}
+          label={`Actions for ${menu.name}`}
+          about={menu.about}
+          onClose={() => setMenuKey(null)}
+        >
+          {menu.actions.map((action) => (
+            <SheetButton
+              key={action.label}
+              danger={action.danger}
+              disabled={action.disabled}
+              onClick={() => {
+                setMenuKey(null)
+                action.onSelect()
+              }}
+            >
+              {action.label}
+            </SheetButton>
+          ))}
+        </Sheet>
+      ) : null}
+      {hint && (
+        <p className={styles.hint} role="status">
+          {hint}
+        </p>
+      )}
+    </>
   )
 }

@@ -23,13 +23,18 @@ export function CurrencyOptions() {
 }
 
 /** Everything about a transaction on an own account, or only the category on somebody else's. */
+export type TransactionStart = 'edit' | 'split' | 'pair' | 'delete'
+
 export function TransactionDialog({
   transaction,
   accountId: startAccount = '',
+  start = 'edit',
   onClose,
 }: {
   transaction?: Transaction
   accountId?: string
+  /** What it opens with, as chosen from the menu of a row. */
+  start?: TransactionStart
   onClose: () => void
 }) {
   const accounts = useAccounts()
@@ -47,7 +52,7 @@ export function TransactionDialog({
   const [amount, setAmount] = useState(transaction ? absolute(transaction.money.amount) : '')
   // Until the person says which way the money went, the category does.
   const goesOut = (direction ?? (kind === 'income' ? 'in' : 'out')) === 'out'
-  const [step, setStep] = useState<'edit' | 'split' | 'pair'>('edit')
+  const [step, setStep] = useState<'edit' | 'split' | 'pair'>(start === 'delete' ? 'edit' : start)
   const endTransfer = useChange()
   // Going on to split or pair would lose what was typed here and not saved.
   const isChanged =
@@ -139,6 +144,7 @@ export function TransactionDialog({
           change: { method: 'DELETE', path: `transactions/${transaction.id}` },
         }
       }
+      startRemoving={start === 'delete'}
       onClose={onClose}
     >
       <TextField label="Date" type="date" value={date} onChange={setDate} />
@@ -222,7 +228,15 @@ export function TransactionDialog({
   )
 }
 
-export function BudgetDialog({ budget, onClose }: { budget?: BudgetLine; onClose: () => void }) {
+export function BudgetDialog({
+  budget,
+  startRemoving,
+  onClose,
+}: {
+  budget?: BudgetLine
+  startRemoving?: boolean
+  onClose: () => void
+}) {
   const accounts = useAccounts()
   const [categoryId, setCategoryId] = useState('')
   const [chosenCurrency, setCurrency] = useState(budget?.currency)
@@ -248,6 +262,7 @@ export function BudgetDialog({ budget, onClose }: { budget?: BudgetLine; onClose
           change: { method: 'DELETE', path: `budgets/${budget.id}` },
         }
       }
+      startRemoving={startRemoving}
       onClose={onClose}
     >
       {!budget && (
@@ -274,7 +289,15 @@ export function BudgetDialog({ budget, onClose }: { budget?: BudgetLine; onClose
   )
 }
 
-export function CategoryDialog({ category, onClose }: { category?: CategoryDetails; onClose: () => void }) {
+export function CategoryDialog({
+  category,
+  startRemoving,
+  onClose,
+}: {
+  category?: CategoryDetails
+  startRemoving?: boolean
+  onClose: () => void
+}) {
   const [item, setItem] = useState(category?.item ?? '')
   const [group, setGroup] = useState(category?.category ?? '')
   const [kind, setKind] = useState<Kind>(category?.kind ?? 'spending')
@@ -299,6 +322,7 @@ export function CategoryDialog({ category, onClose }: { category?: CategoryDetai
           change: { method: 'DELETE', path: `categories/${category.id}` },
         }
       }
+      startRemoving={startRemoving}
       onClose={onClose}
     >
       <TextField label="Item, like Groceries" maxLength={80} value={item} onChange={setItem} />

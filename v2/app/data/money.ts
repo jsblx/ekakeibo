@@ -163,3 +163,16 @@ export function formatMoney({ amount, currency }: Money, { signed = false } = {}
   // A string is formatted digit for digit; turning it into a number first could round it.
   return formatter(currency, signed).format(amount as `${number}`)
 }
+
+/**
+ * What `formatMoney` gives, cut around the currency code: the sign, the code with its space, and the
+ * number. For pages that show one currency at a time and name it once, in their header.
+ */
+export function splitMoney(money: Money, { signed = false } = {}): [sign: string, code: string, number: string] {
+  const text = formatMoney(money, { signed })
+  const start = text.indexOf(money.currency)
+  const end = start + money.currency.length
+  // The space after the code belongs to it.
+  const after = end + (/^\s/.test(text.slice(end)) ? 1 : 0)
+  return [text.slice(0, start), text.slice(start, after), text.slice(after)]
+}

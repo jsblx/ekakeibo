@@ -1,22 +1,22 @@
-.months {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.month {
-  min-width: 140px;
-  font-family: var(--font-head);
-  font-size: var(--text-title);
-  font-weight: var(--weight-figure);
-  font-stretch: var(--stretch-figure);
-  text-align: center;
-}
-
 .amount {
   white-space: nowrap;
 }
 
 .stale {
   opacity: 0.6;
+}
+
+/* Only with room for them beside the title. */
+.arrows {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .arrows {
+    display: flex;
+  }
+}
+
+.tick {
+  padding: 0 var(--space-4);
 }

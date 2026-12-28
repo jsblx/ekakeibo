@@ -1,0 +1,40 @@
+.amount {
+  white-space: nowrap;
+}
+
+.unit {
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-small);
+  font-weight: 500;
+  font-stretch: 100%;
+}
+
+.over,
+.over .unit {
+  color: var(--color-over);
+}
+
+.low,
+.low .unit {
+  color: var(--color-low);
+}
+
+.done {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.in {
+  color: var(--color-accent);
+}
+
+/* Not seen, but read out. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

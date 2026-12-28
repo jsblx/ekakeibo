@@ -14,7 +14,7 @@ import { Dialog } from './Dialog.tsx'
 import { CategoryField } from './Fields.tsx'
 import styles from './ImportReview.module.css'
 import form from './NoteDialogs.module.css'
-import { Problem, Summary } from './Page.tsx'
+import { Figure, Hero, Problem } from './Page.tsx'
 import list from './PagedList.module.css'
 
 /** A row of the file with what the server knows about it and what the person chose. */
@@ -153,19 +153,24 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
 
   return (
     <>
-      <Summary
-        cards={[
-          { key: 'money', figures: [['In', money(moneyIn)], ['Out', money(moneyOut)]] },
-          {
-            key: 'rows',
-            figures: [
-              ['Rows in the file', items.length.toLocaleString('en-CA')],
-              ['Possible duplicates', duplicates.toLocaleString('en-CA')],
-              ['To save', included.length.toLocaleString('en-CA')],
-            ],
-          },
-        ]}
-      />
+      <Hero>
+        <Figure
+          figures={[
+            {
+              money: { amount: addAmounts(moneyIn, moneyOut), currency },
+              signed: true,
+              words: 'net',
+              lines: [
+                ['In', money(moneyIn)],
+                ['Out', money(moneyOut)],
+                ['Rows in the file', items.length.toLocaleString('en-CA')],
+                ['Possible duplicates', duplicates.toLocaleString('en-CA')],
+                ['To save', included.length.toLocaleString('en-CA')],
+              ],
+            },
+          ]}
+        />
+      </Hero>
       {duplicates > 0 && (
         <p className={styles.text}>
           Possible duplicates are not ticked. They have the day and amount of something that is on the account already.

@@ -60,6 +60,8 @@ test('shows only the empty frame until the first answer', async () => {
 test('the page stays in place while the server is asked again and cannot be reached', async () => {
   await open('/notes')
   await settle(() => sessionRequests[0]!.fail())
+  // The field takes the place of the header once search is asked for.
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   const heading = screen.getByRole('heading', { name: 'Notes' })
   const notice = screen.getByRole('status')
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search notes' })

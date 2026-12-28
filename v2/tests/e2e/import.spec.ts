@@ -2,7 +2,14 @@ import path from 'node:path'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
-import { expectGoodLayout, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import {
+  expectGoodLayout,
+  screenshot,
+  searchField,
+  signIn,
+  startApp,
+  type RunningApp,
+} from './running-app.ts'
 
 // Importing bank files in the built app. All files are made up.
 
@@ -101,7 +108,7 @@ test('a file is looked through, saved, recognised the second time, and undone', 
   await page.getByRole('button', { name: 'Close without saving' }).click()
 
   await page.goto(`${app.origin}/transactions`)
-  await page.getByLabel('Search descriptions').fill('kite cafe 77')
+  await (await searchField(page, 'Search descriptions')).fill('kite cafe 77')
   await expect(page.getByText('2 transactions', { exact: true })).toBeVisible()
   await expect(row(page, 'KITE CAFE 77').first()).toContainText('Dining out')
 
@@ -112,7 +119,7 @@ test('a file is looked through, saved, recognised the second time, and undone', 
   await dialog.getByRole('button', { name: 'Undo import' }).click()
   await expect(page.getByText('Nothing imported yet.')).toBeVisible()
   await page.goto(`${app.origin}/transactions`)
-  await page.getByLabel('Search descriptions').fill('kite cafe 77')
+  await (await searchField(page, 'Search descriptions')).fill('kite cafe 77')
   await expect(page.getByText('No transactions match.')).toBeVisible()
 })
 

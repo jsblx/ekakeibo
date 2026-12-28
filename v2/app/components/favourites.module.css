@@ -15,3 +15,10 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* A stacked list moves a favourite from the menu of its row, so it has no mode to reorder. */
+@container (max-width: 829px) {
+  .heading button {
+    display: none;
+  }
+}

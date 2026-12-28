@@ -1,19 +1,17 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { EditIcon } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import { DataList, toEntries, type Column } from '../components/DataList.tsx'
+import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { CategoryField, RecordDialog, TextField } from '../components/Fields.tsx'
 import { SuggestedRules } from '../components/SuggestedRules.tsx'
 import styles from '../components/ImportReview.module.css'
 import { LoadState, PageHeader } from '../components/Page.tsx'
-import list from '../components/PagedList.module.css'
 import type { CategoryRule } from '../data/import-types.ts'
 import { useCategoryRules } from '../data/imports.ts'
 
 export default function CategoryRules() {
   const { data, isError, refetch } = useCategoryRules()
-  const [open, setOpen] = useState<'new' | CategoryRule | null>(null)
+  const [open, setOpen] = useState<{ rule?: CategoryRule; remove?: boolean } | null>(null)
   const entries = useMemo(() => toEntries(data ?? []), [data])
   const columns = useMemo(
     (): Column<CategoryRule>[] => [
@@ -29,7 +27,7 @@ export default function CategoryRules() {
             type="button"
             className={controls.iconButton}
             aria-label={`Edit rule: ${rule.words}`}
-            onClick={() => setOpen(rule)}
+            onClick={() => setOpen({ rule })}
           >
             <EditIcon />
           </button>
@@ -39,16 +37,22 @@ export default function CategoryRules() {
     [],
   )
 
+  const rowOf = (rule: CategoryRule): RowDetails => ({
+    name: rule.words,
+    facts: [['Becomes', `${rule.category}: ${rule.item}`]],
+    actions: [
+      { label: 'Edit rule', onSelect: () => setOpen({ rule }) },
+      { label: 'Delete rule…', danger: true, onSelect: () => setOpen({ rule, remove: true }) },
+    ],
+  })
+
   return (
     <>
-      <Link className={list.open} to="/import">
-        Import
-      </Link>
-      <PageHeader title="Category rules">
-        <button type="button" className={controls.button} onClick={() => setOpen('new')}>
-          Add rule
-        </button>
-      </PageHeader>
+      <PageHeader
+        title="Category rules"
+        back={{ to: '/import', label: 'Back to Import' }}
+        add={{ label: 'Add rule', onClick: () => setOpen({}) }}
+      />
       <p className={styles.text}>
         When you import a bank file, a row whose description has all the words of a rule gets its category. Only whole
         words count, in any order. If several rules fit, the one with the most words is used. A row without a rule gets
@@ -57,16 +61,24 @@ export default function CategoryRules() {
       </p>
       <SuggestedRules />
       {data ? (
-        <DataList label="Category rules" columns={columns} entries={entries} emptyText="No rules yet." />
+        <DataList label="Category rules" columns={columns} entries={entries} rowOf={rowOf} emptyText="No rules yet." />
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />
       )}
-      {open && <RuleDialog rule={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
+      {open && <RuleDialog rule={open.rule} startRemoving={open.remove} onClose={() => setOpen(null)} />}
     </>
   )
 }
 
-function RuleDialog({ rule, onClose }: { rule?: CategoryRule; onClose: () => void }) {
+function RuleDialog({
+  rule,
+  startRemoving,
+  onClose,
+}: {
+  rule?: CategoryRule
+  startRemoving?: boolean
+  onClose: () => void
+}) {
   const [words, setWords] = useState(rule?.words ?? '')
   const [categoryId, setCategoryId] = useState(rule?.categoryId ?? '')
   return (
@@ -85,6 +97,7 @@ function RuleDialog({ rule, onClose }: { rule?: CategoryRule; onClose: () => voi
           change: { method: 'DELETE', path: `category-rules/${rule.id}` },
         }
       }
+      startRemoving={startRemoving}
       onClose={onClose}
     >
       <TextField label="Contains these words, like corner grocery" maxLength={80} value={words} onChange={setWords} />
