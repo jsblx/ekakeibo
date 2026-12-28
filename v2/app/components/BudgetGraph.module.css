@@ -1,0 +1,238 @@
+/*
+ * Stands on the green ground of the figure. Both views are always there, one behind the other, so the
+ * room is that of the higher one and switching moves nothing, whatever the width and the amounts.
+ */
+.view,
+.readings {
+  display: grid;
+}
+
+.view {
+  min-height: 122px;
+}
+
+.view > *,
+.readings > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.away {
+  visibility: hidden;
+}
+
+.reading {
+  position: relative;
+  touch-action: pan-y;
+}
+
+/* The slider lies over the graph unseen, for keyboards and screen readers. */
+.reading input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reading input:focus-visible + div {
+  outline: 2px solid var(--color-on-field);
+  outline-offset: 3px;
+}
+
+/* A bar for what was spent in a month, a line for its budget. */
+.bars {
+  display: flex;
+  height: 68px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--color-on-field-muted);
+}
+
+.bars span {
+  position: relative;
+  flex: 1;
+}
+
+.bars i,
+.bars u {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.bars i {
+  bottom: 0;
+  width: min(14px, 70%);
+  background-color: color-mix(in srgb, var(--color-on-field-muted) 68%, var(--color-field));
+  border-radius: 3px 3px 0 0;
+}
+
+.bars .on i {
+  background-color: var(--color-graph);
+}
+
+.bars em {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  margin-bottom: -1px;
+  background-color: var(--color-on-field);
+  box-shadow:
+    0 1.5px var(--color-field),
+    0 -1.5px var(--color-field);
+}
+
+/* Today's budget, where that of the month is not known. Three dashes a month, also over a bar. */
+.bars em.guess {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-on-field) 0 20%,
+    var(--color-field) 20% calc(100% / 3)
+  );
+}
+
+/* Over the budget: an arrow on top of the bar. */
+.bars u {
+  width: 8px;
+  height: 6px;
+  margin-bottom: 2px;
+  background-color: var(--color-on-field);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.letters {
+  display: flex;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+  line-height: 20px;
+}
+
+.letters span {
+  flex: 1;
+  text-align: center;
+}
+
+.letters .on {
+  color: var(--color-on-field);
+  font-weight: 700;
+}
+
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-small);
+}
+
+.under b {
+  color: var(--color-on-field);
+}
+
+.barKey,
+.lineKey,
+.guessKey {
+  display: inline-block;
+  margin-right: var(--space-1);
+}
+
+.barKey {
+  width: 10px;
+  height: 10px;
+  background-color: var(--color-graph);
+  border-radius: 2px 2px 0 0;
+}
+
+.lineKey,
+.guessKey {
+  width: 14px;
+  vertical-align: 4px;
+  border-top: 2px solid var(--color-on-field);
+}
+
+.guessKey {
+  border-top-style: dashed;
+}
+
+/* Used so far: what was used against the budget until today. */
+.flow {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) calc(-1 * var(--space-4)) var(--space-2);
+}
+
+.flow p {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-2);
+  font-weight: 600;
+}
+
+.flow i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  border-radius: 0 3px 3px 0;
+}
+
+.usedBar {
+  background-color: var(--color-graph);
+}
+
+.plannedBar {
+  background-color: var(--color-graph-muted);
+}
+
+.state {
+  padding-top: var(--space-6);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  text-align: center;
+}
+
+.state button,
+.names button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.state button {
+  color: var(--color-on-field);
+  text-decoration: underline;
+}
+
+.names {
+  display: flex;
+  align-items: center;
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.names button[aria-pressed='true'] {
+  color: var(--color-on-field);
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+
+.end {
+  margin-left: auto;
+  padding-right: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-small);
+}
+
+.end > span {
+  margin-top: 0;
+}

@@ -310,7 +310,7 @@ test('a stacked row opens its details on a tap and its actions on a hold or by k
   if (isMobile) await tap.tap()
   else await tap.click()
   await expect(tap).toHaveAttribute('aria-expanded', 'true')
-  await expect(row).toContainText('Built up until today')
+  await expect(row).toContainText('Counts for')
   await expect(page.getByRole('status')).toHaveText('Hold a row for its actions')
   await screenshot(page, 'row-details')
   // The row's own line closes it again; the details under it are for reading.
@@ -339,6 +339,119 @@ test('a stacked row opens its details on a tap and its actions on a hold or by k
   await row.getByRole('button', { name: 'Actions for Coffee' }).dispatchEvent('click')
   await expect(menu).toBeVisible()
 })
+
+test('budgets on a phone open with the graph of the months and six rows under it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budgets')
+  const slider = page.getByRole('slider', { name: /^Spent against budget/ })
+  await expect(slider).toBeAttached()
+  await expect(page.locator('[data-month]')).toHaveCount(12)
+  await screenshot(page, 'budgets-graph')
+  await expectTouchTargets(page)
+  await expectNoSidewaysScroll(page)
+
+  // The goal of the design, without the notice about sample data, which the real app does not have.
+  await page.addStyleTag({ content: 'main > p:first-child { display: none }' })
+  const tabs = (await page.getByRole('navigation').boundingBox())!
+  const rows = page.getByRole('table', { name: 'Budgets' }).locator('[data-row-button]')
+  const seen = await rows.evaluateAll(
+    (buttons, bottom) => buttons.filter((button) => button.getBoundingClientRect().bottom <= bottom).length,
+    tabs.y,
+  )
+  expect(seen).toBeGreaterThanOrEqual(6)
+
+  // A slide across the graph reads a month, by the mouse as by a finger.
+  const graph = page.locator('[data-reads]')
+  const box = (await graph.boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + 30)
+  await expect(slider).toHaveValue('0')
+  // A keyboard moves month by month, and can see where it is.
+  await slider.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(slider).toHaveValue('1')
+  await screenshot(page, 'budgets-graph-month')
+
+  await page.getByRole('heading', { level: 1, name: 'Budgets' }).scrollIntoViewIfNeeded()
+  await page.locator('[data-hero] dt').first().click()
+  await expect(page.getByRole('button', { name: 'Used so far' })).toHaveAttribute('aria-pressed', 'true')
+  await screenshot(page, 'budgets-used')
+})
+
+test('the graph of budgets moves nothing under it: not from month to month, nor when it is switched', async ({
+  page,
+}) => {
+  // Narrow enough that the line under some months takes two lines and under others one.
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/budgets')
+    const slider = page.getByRole('slider', { name: /^Spent against budget/ })
+    await expect(slider).toBeAttached()
+    await page.evaluate(() => document.fonts.ready)
+    const list = page.getByRole('table', { name: 'Budgets' })
+    const top = async () => Math.round((await list.boundingBox())!.y * 10) / 10
+    const start = await top()
+    await slider.focus()
+    for (let month = 10; month >= 0; month--) {
+      await page.keyboard.press('ArrowLeft')
+      await expect(slider).toHaveValue(String(month))
+      expect(await top(), `month ${month} at ${width}px`).toBe(start)
+    }
+    await page.getByRole('button', { name: 'Used so far' }).click()
+    await expect(page.getByText('Yearly budgets count from January.')).toBeVisible()
+    await expect(slider).toHaveCount(0)
+    expect(await top(), `used so far at ${width}px`).toBe(start)
+  }
+})
+
+test('budgets on a phone line up: the list starts under the green area, and amounts end where it does', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budgets')
+  const list = page.getByRole('table', { name: 'Budgets' })
+  await expect(list.locator('[data-tone]').first()).toBeVisible()
+  const hero = (await page.locator('[data-hero]').boundingBox())!
+  expect(Math.abs((await list.boundingBox())!.y - (hero.y + hero.height))).toBeLessThan(1)
+  const amount = (await list.locator('[data-tone]').first().boundingBox())!
+  expect(Math.round(amount.x + amount.width)).toBe(390 - 16)
+})
+
+test('the focus stays on the button after a currency is chosen at the figure', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budgets')
+  await page.getByRole('button', { name: 'Currency: CAD. Change' }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog', { name: 'Currency' }).getByRole('button', { name: 'PHP' }).press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeFocused()
+})
+
+test('holding a budget leads to the transactions of its category', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budgets')
+  await page.getByRole('row').getByRole('button', { name: 'Coffee', exact: true }).press('Shift+Enter')
+  await page.getByRole('dialog', { name: 'Actions for Coffee' }).getByRole('button', { name: 'See transactions' }).click()
+  await expect(page).toHaveURL(/\/transactions\?category=Coffee&currency=CAD$/)
+  await expect(page.getByText('Showing: Food: Coffee, CAD')).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Transactions' }).getByRole('cell').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.getByText('Showing: Food: Coffee, CAD')).toHaveCount(0)
+})
+
+for (const [width, colorScheme] of [
+  [320, 'light'],
+  [390, 'dark'],
+] as const) {
+  test(`the graph of budgets fits at ${width}px in the ${colorScheme} version`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/budgets')
+    await expect(page.locator('[data-month]')).toHaveCount(12)
+    await expectNoSidewaysScroll(page)
+    await expectTouchTargets(page)
+    await screenshot(page, `budgets-graph-${width}-${colorScheme}`)
+  })
+}
 
 test('a list is a table or stacked rows at every width, and never goes back and forth', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Sizes the window of a computer.')

@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { subtract } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
-import type { BudgetLine, DataSource } from '../../app/data/types.ts'
+import { addMonths, today } from '../../app/data/dates.ts'
+import type { BudgetLine, BudgetMonth, DataSource } from '../../app/data/types.ts'
 import Budgets from '../../app/routes/budgets.tsx'
 import styles from '../../app/routes/budgets.module.css'
+import graphStyles from '../../app/components/BudgetGraph.module.css'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll. It has no windows either.
 beforeEach(() => {
@@ -40,17 +43,30 @@ const budget = (values: Partial<BudgetLine>): BudgetLine => ({
   ...values,
 })
 
-function show(lines: BudgetLine[]) {
+let router: ReturnType<typeof createMemoryRouter>
+
+function show(lines: BudgetLine[], months: BudgetMonth[] = []) {
   const source = {
-    listBudgets: ({ search = '' }: { search?: string }) =>
-      Promise.resolve({ lines: lines.filter(({ item }) => item.toLowerCase().includes(search)), totals: [] }),
+    listBudgets: ({ search = '', categoryIds = [] }: { search?: string; categoryIds?: string[] }) =>
+      Promise.resolve({
+        lines: lines.filter(
+          ({ item, categoryId }) =>
+            item.toLowerCase().includes(search) && (!categoryIds.length || categoryIds.includes(categoryId)),
+        ),
+        totals: [],
+      }),
     listCategories: () => Promise.resolve([]),
     listFavourites: () => Promise.resolve([]),
+    listBudgetMonths: () => Promise.resolve(months.length ? [{ currency: 'CAD', months }] : []),
   } as Partial<DataSource> as DataSource
+  router = createMemoryRouter([
+    { path: '/', element: <Budgets /> },
+    { path: '/transactions', element: <p>Transactions</p> },
+  ])
   render(
     <QueryClientProvider client={new QueryClient()}>
       <DataContext value={source}>
-        <Budgets />
+        <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,
   )
@@ -142,4 +158,214 @@ test('a type that only another currency has shows that one, not "No budgets matc
   // The figure is there, and names it. CAD has no yearly budget, so it is not offered.
   expect(document.querySelector('[data-hero]')!.textContent).toContain('PHP')
   expect(screen.queryByRole('button', { name: /^Currency: / })).toBeNull()
+})
+
+/** Twelve months up to this one: the first two from before budgets were kept, the last one over. */
+const MONTHS: BudgetMonth[] = Array.from({ length: 12 }, (_, i) => ({
+  month: addMonths(today().slice(0, 7), i - 11),
+  spent: i === 0 ? '500.00' : i === 5 ? '130.00' : i === 11 ? '100.01' : '40.00',
+  budget: i < 2 ? null : i === 5 ? '120.00' : '100.00',
+}))
+
+const slider = () => screen.findByRole<HTMLInputElement>('slider', { name: /^Spent against budget/ })
+const columns = () => [...document.querySelectorAll('[data-month]')]
+
+test('the graph has a bar for each month and its budget, and marks the months that went over', async () => {
+  show([budget({})], MONTHS)
+  const input = await slider()
+  expect(columns().map((column) => column.getAttribute('data-month'))).toEqual(MONTHS.map(({ month }) => month))
+  // An arrow only where more was spent than what was planned then, also by one cent.
+  expect(columns().flatMap((column, i) => (column.querySelector('u') ? [i] : []))).toEqual([5, 11])
+  // Before budgets were kept, the line is dashed and at today's budget, however much was spent.
+  const guessed = columns().flatMap((column, i) => (column.querySelector(`em.${graphStyles.guess}`) ? [i] : []))
+  expect(guessed).toEqual([0, 1])
+  // The largest of all is the whole height: 500 spent, so a budget of 100 is a fifth of it.
+  expect((columns()[0]!.querySelector('i') as HTMLElement).style.height).toBe('100%')
+  expect((columns()[0]!.querySelector('em') as HTMLElement).style.bottom).toBe('20%')
+  expect((columns()[11]!.querySelector('em') as HTMLElement).style.bottom).toBe('20%')
+  expect(screen.getByText('Dashed: today’s budget, not that of then.')).toBeTruthy()
+  expect(input.getAttribute('aria-label')).toMatch(/Over the budget in \w+ \d{4} and \w+ \d{4}$/)
+})
+
+test('the slider of the graph reads out each month with both amounts', async () => {
+  show([budget({})], MONTHS)
+  const input = await slider()
+  const said = () => input.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')
+  expect(said()).toMatch(/so far: CAD 100\.01 spent, CAD 100\.00 budget, CAD 0\.01 over$/)
+  fireEvent.change(input, { target: { value: '5' } })
+  expect(said()).toMatch(/: CAD 130\.00 spent, CAD 120\.00 budget, CAD 10\.00 over$/)
+  fireEvent.change(input, { target: { value: '4' } })
+  expect(said()).toMatch(/: CAD 40\.00 spent, CAD 100\.00 budget, CAD 60\.00 under$/)
+  fireEvent.change(input, { target: { value: '0' } })
+  expect(said()).toMatch(/: CAD 500\.00 spent, the budget of then is not known, today’s budget is CAD 100\.00$/)
+})
+
+test('a tap on the figure switches the graph, and so do the two names; a drag does not', async () => {
+  show([budget({ used: '40.00' })], MONTHS)
+  await slider()
+  const hero = document.querySelector('[data-hero]')!
+  const pressed = () => within(screen.getByRole('group', { name: 'Graph' })).getByRole('button', { pressed: true })
+  expect(pressed().textContent).toBe('Month by month')
+
+  fireEvent.click(hero.querySelector('dl')!)
+  expect(pressed().textContent).toBe('Used so far')
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(hero.textContent).toContain('Yearly budgets count from January.')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  expect(screen.getByRole('slider')).toBeTruthy()
+
+  fireEvent.pointerDown(hero, { clientX: 10, clientY: 10 })
+  fireEvent.click(hero, { clientX: 90, clientY: 10, detail: 1 })
+  expect(pressed().textContent).toBe('Month by month')
+})
+
+test('a slow slide over the months reads them, a quick swipe changes the currency', async () => {
+  show([budget({}), budget({ currency: 'PHP' })], MONTHS)
+  await slider()
+  const slide = (milliseconds: number) => {
+    const graph = document.querySelector('[data-reads]')!
+    const at = (type: string, x: number, time: number) => {
+      const event = new Event(type, { bubbles: true })
+      const touches = [{ clientX: x, clientY: 0 }]
+      Object.defineProperties(event, {
+        touches: { value: touches },
+        changedTouches: { value: touches },
+        timeStamp: { value: time },
+      })
+      fireEvent(graph, event)
+    }
+    at('touchstart', 200, 1000)
+    at('touchend', 20, 1000 + milliseconds)
+  }
+  slide(900)
+  expect(screen.getByRole('button', { name: 'Currency: CAD. Change' })).toBeTruthy()
+  slide(100)
+  expect(screen.getByRole('button', { name: 'Currency: PHP. Change' })).toBeTruthy()
+})
+
+/** What a tap on a row opens. */
+async function factsOf(name: string) {
+  const button = await screen.findByRole('button', { name })
+  fireEvent.click(button)
+  const facts = button.closest('[role=row]')!.querySelectorAll('dl > div')
+  return Object.fromEntries(
+    [...facts].map((fact) => [
+      fact.querySelector('dt')!.textContent,
+      fact.querySelector('dd')!.textContent.replaceAll('CAD\u00a0', ''),
+    ]),
+  )
+}
+
+test('a tap on a row says the exact share, the month, a sum per day and the even pace', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2030, 11, 17, 12) })
+  try {
+    show([
+      budget({ item: 'Groceries', budgetToDate: '600.00', used: '451.80', remaining: '148.20', accrued: '329.03' }),
+      budget({ item: 'Coffee', budgetToDate: '70.00', used: '78.65', remaining: '-8.65', accrued: '38.39' }),
+    ])
+    expect(await factsOf('Groceries')).toEqual({
+      Spent: '451.80 of 600.00',
+      Left: '24.7% (low is under 25%)',
+      'Counts for': 'December',
+      // 148.20 over the 14 days after the 17th, cut to the cent.
+      'A day until the 31st': '10.58',
+      'On an even pace': '329.03 by today',
+    })
+    expect(await factsOf('Coffee')).toEqual({
+      Spent: '78.65 of 70.00',
+      'Over by': '12.3%',
+      'Counts for': 'December',
+      'On an even pace': '38.39 by today',
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('income comes last under its own heading, and filters narrow the list but not the figure', async () => {
+  show(
+    [
+      budget({ item: 'Salary', category: 'Income', kind: 'income', categoryId: 'Salary' }),
+      budget({ item: 'Coffee', category: 'Food', categoryId: 'Coffee' }),
+      budget({ item: 'Rent', category: 'Housing', categoryId: 'Rent', period: 'yearly' }),
+    ],
+    MONTHS,
+  )
+  await screen.findByRole('table', { name: 'Budgets' })
+  expect(listed()).toEqual(['CAD Coffee', 'CAD Rent', 'CAD Salary'])
+  const figure = () => document.querySelector('[data-hero] dl')!.textContent
+  const before = figure()
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Yearly' }))
+  expect(listed()).toEqual(['CAD Rent'])
+  expect(figure()).toBe(before)
+})
+
+const GROUPED = [
+  budget({ item: 'Salary', category: 'Pay', kind: 'income', categoryId: 'salary' }),
+  budget({ item: 'Coffee', category: 'Food', categoryId: 'coffee' }),
+  budget({ item: 'Groceries', category: 'Food', categoryId: 'groceries' }),
+  budget({ item: 'Rent', category: 'Housing', categoryId: 'rent', period: 'yearly' }),
+]
+
+/** Taps one of the filters. The sheet stays open. */
+function filterBy(name: string) {
+  if (!screen.queryByRole('dialog')) fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name }))
+}
+
+test('the filter offers the headings of the list, and one stands for all of its budgets', async () => {
+  show(GROUPED, MONTHS)
+  await screen.findByRole('table', { name: 'Budgets' })
+  filterBy('Food')
+  const offered = within(screen.getByRole('group', { name: 'Category' })).getAllByRole('button')
+  expect(offered.map((chip) => chip.textContent)).toEqual(['Food', 'Housing', 'Income'])
+  await waitFor(() => expect(listed()).toEqual(['CAD Coffee', 'CAD Groceries']))
+  expect(screen.getByText('Showing: Food')).toBeTruthy()
+  filterBy('Income')
+  await waitFor(() => expect(listed()).toEqual(['CAD Coffee', 'CAD Groceries', 'CAD Salary']))
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+  await waitFor(() => expect(listed()).toHaveLength(4))
+})
+
+test('the figure and its graph stay while the filters match no budget', async () => {
+  show([...GROUPED, budget({ item: 'Jeepney', currency: 'PHP', category: 'Transport', categoryId: 'jeepney' })], MONTHS)
+  await slider()
+  choosePhp()
+  const figure = () => document.querySelector('[data-hero] dl')?.textContent
+  const before = figure()
+  expect(before).toContain('PHP')
+  filterBy('Food')
+  filterBy('Yearly')
+  expect(await screen.findByText('No budgets match.')).toBeTruthy()
+  // Also in the currency that was chosen, not in the first one.
+  expect(figure()).toBe(before)
+  expect(columns()).toHaveLength(12)
+})
+
+test('choosing a currency at the figure keeps the focus on its button', async () => {
+  show([budget({}), budget({ currency: 'PHP' })], MONTHS)
+  await slider()
+  screen.getByRole('button', { name: 'Currency: CAD. Change' }).focus()
+  choosePhp()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Currency: PHP. Change' }))
+})
+
+test('the graph starts at this month again after it was switched away', async () => {
+  show([budget({})], MONTHS)
+  fireEvent.change(await slider(), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Used so far' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  expect((await slider()).value).toBe('11')
+})
+
+test('the actions of a row lead to its transactions, in the currency of the budget', async () => {
+  show([budget({ item: 'Coffee', categoryId: 'coffee id', currency: 'PHP' })])
+  const row = await screen.findByRole('button', { name: 'Coffee' })
+  fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })
+  fireEvent.click(await screen.findByRole('button', { name: 'See transactions' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/transactions'))
+  const query = new URLSearchParams(router.state.location.search)
+  expect(Object.fromEntries(query)).toEqual({ category: 'coffee id', currency: 'PHP' })
 })

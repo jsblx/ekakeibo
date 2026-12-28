@@ -69,6 +69,21 @@
   font-weight: 400;
 }
 
+/* Stacked rows show only what is left: the period is in the details, and headings have no sums. */
+@container (max-width: 829px) {
+  .period,
+  .sums {
+    display: none;
+  }
+}
+
+/* What the income heading of a stacked list says instead of sums. */
+@container (min-width: 830px) {
+  .expected {
+    display: none;
+  }
+}
+
 .usage {
   display: flex;
   flex-wrap: wrap;

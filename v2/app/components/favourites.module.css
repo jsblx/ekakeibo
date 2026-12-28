@@ -22,3 +22,25 @@
     display: none;
   }
 }
+
+.mark svg {
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: var(--space-1);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* As a table, the row has the star button. */
+@container (min-width: 830px) {
+  .mark {
+    display: none;
+  }
+}

@@ -259,11 +259,30 @@ export const headerLink = styles.textLink!
 const SWIPE = 50
 
 /**
- * The green area under the header with the answer of the page. A swipe across it goes to the next
- * or previous of what the page shows one of; each can also be chosen with a button.
+ * On a part of the figure that is read by sliding across it, marked `data-reads`, a slide that takes
+ * longer than this reads and does not swipe.
  */
-export function Hero({ onSwipe, children }: { onSwipe?: (by: -1 | 1) => void; children: ReactNode }) {
-  const start = useRef<{ x: number; y: number } | null>(null)
+export const READ_MS = 400
+
+/** How far a finger or a mouse may move and still have tapped. */
+const TAP = 10
+
+/**
+ * The green area under the header with the answer of the page. A swipe across it goes to the next
+ * or previous of what the page shows one of; each can also be chosen with a button. So can what a tap
+ * on it changes, with `onTap`.
+ */
+export function Hero({
+  onSwipe,
+  onTap,
+  children,
+}: {
+  onSwipe?: (by: -1 | 1) => void
+  onTap?: () => void
+  children: ReactNode
+}) {
+  const start = useRef<{ x: number; y: number; at: number; reads: boolean } | null>(null)
+  const pressed = useRef<{ x: number; y: number } | null>(null)
   const under = useContext(UnderFigure)
 
   function end(event: TouchEvent) {
@@ -271,6 +290,7 @@ export function Hero({ onSwipe, children }: { onSwipe?: (by: -1 | 1) => void; ch
     const to = event.changedTouches[0]
     start.current = null
     if (!from || !to) return
+    if (from.reads && event.timeStamp - from.at > READ_MS) return
     const x = to.clientX - from.x
     // A finger that moves mostly up or down scrolls the page.
     if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(to.clientY - from.y)) onSwipe?.(x > 0 ? -1 : 1)
@@ -279,8 +299,20 @@ export function Hero({ onSwipe, children }: { onSwipe?: (by: -1 | 1) => void; ch
   return (
     <>
       <div
-        className={styles.hero}
+        className={onTap ? `${styles.hero} ${styles.tappable}` : styles.hero}
         data-hero
+        onPointerDown={(event) => {
+          pressed.current = { x: event.clientX, y: event.clientY }
+        }}
+        onClick={(event) => {
+          const target = event.target as Element
+          // Not from a sheet opened here, and not what does something of its own.
+          if (!event.currentTarget.contains(target) || target.closest('button, a, input, select')) return
+          const from = pressed.current
+          // A drag is a swipe or reads, never a tap. A keyboard, with no detail, has not dragged.
+          if (event.detail && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP) return
+          onTap?.()
+        }}
         onTouchStart={(event) => {
           // From a sheet opened here, which stands elsewhere in the document.
           if (!event.currentTarget.contains(event.target as Node)) {
@@ -288,7 +320,15 @@ export function Hero({ onSwipe, children }: { onSwipe?: (by: -1 | 1) => void; ch
             return
           }
           const touch = event.touches[0]
-          start.current = touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null
+          start.current =
+            touch && event.touches.length === 1
+              ? {
+                  x: touch.clientX,
+                  y: touch.clientY,
+                  at: event.timeStamp,
+                  reads: (event.target as Element).closest('[data-reads]') !== null,
+                }
+              : null
         }}
         onTouchEnd={end}
       >
@@ -353,6 +393,17 @@ export interface FigureData {
   lines?: [label: string, value: ReactNode][]
 }
 
+/** Where one is among what a swipe goes through. A button beside it says the same in words. */
+export function Dots({ all, current }: { all: string[]; current: string | undefined }) {
+  return (
+    <span className={styles.dots} aria-hidden="true">
+      {all.map((one) => (
+        <i key={one} className={one === current ? styles.on : undefined} />
+      ))}
+    </span>
+  )
+}
+
 /** The answer of a page in words: a large figure, and under it smaller ones for other currencies. */
 export function Figure({
   figures,
@@ -365,7 +416,7 @@ export function Figure({
   /** With more than one, the page shows one at a time and the code of the large figure chooses. */
   currencies?: Currency[]
   onCurrency?: (currency: Currency) => void
-  /** Left out where a swipe goes through something else than the currencies. */
+  /** Left out where a swipe goes through something else than the currencies, or where the page draws the `Dots` itself. */
   dots?: boolean
 }) {
   const choosable = currencies !== undefined && currencies.length > 1 && onCurrency !== undefined
@@ -375,7 +426,8 @@ export function Figure({
       {figures.map(({ money, signed, words, lines }, i) => {
         const [sign, code, number] = splitMoney(money, { signed })
         return (
-          <dl key={money.currency} className={i === 0 ? styles.figure : `${styles.figure} ${styles.further}`}>
+          // The large one stays the same when it shows another currency, so its button keeps the focus.
+          <dl key={i === 0 ? 'large' : money.currency} className={i === 0 ? styles.figure : `${styles.figure} ${styles.further}`}>
             <div className={styles.big}>
               <dt>{words}</dt>
               <dd>
@@ -397,14 +449,7 @@ export function Figure({
           </dl>
         )
       })}
-      {choosable && dots && (
-        // Where one is among them while swiping. The button says it in words.
-        <span className={styles.dots} aria-hidden="true">
-          {currencies.map((currency) => (
-            <i key={currency} className={currency === figures[0]?.money.currency ? styles.on : undefined} />
-          ))}
-        </span>
-      )}
+      {dots && choosable && <Dots all={currencies} current={figures[0]?.money.currency} />}
     </>
   )
 }

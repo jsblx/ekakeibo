@@ -96,6 +96,23 @@ export function percentOf(part: string, whole: string): number {
 }
 
 /**
+ * How many percent `part` is of `whole`, with one decimal and never rounded up, so that less than a
+ * quarter never reads "25.0". Something too small for that reads "under 0.1". Null if there is no whole.
+ */
+export function percentDownText(part: string, whole: string): string | null {
+  const [p = 0n, w = 0n] = align([part, whole]).units
+  if (w <= 0n) return null
+  const tenths = (p * 1000n) / w
+  return p > 0n && tenths === 0n ? 'under 0.1' : fromMinorUnits(tenths, 1)
+}
+
+/** One of `by` equal shares of an amount of zero or more, cut to so many decimals: never more than there is. */
+export function shareDown(amount: string, by: number, decimals: number): string {
+  const { units, scale } = parse(amount)
+  return fromMinorUnits((units * 10n ** BigInt(decimals)) / (BigInt(by) * 10n ** BigInt(scale)), decimals)
+}
+
+/**
  * Compares `part` with so many percent of `whole`, without rounding: below zero if it is less, zero
  * if it is exactly that, above zero if it is more.
  */
