@@ -22,6 +22,7 @@ import type {
 import Budgets from '../../app/routes/budgets.tsx'
 import CashFlow from '../../app/routes/cash-flow.tsx'
 import Home from '../../app/routes/home.tsx'
+import Reports from '../../app/routes/reports.tsx'
 import routes from '../../app/routes.ts'
 import Transactions from '../../app/routes/transactions.tsx'
 
@@ -40,6 +41,8 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(DAY)
+  // The server's forecast, as the Reports page and the server's own source ask for it.
+  vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(forecastFor(url))))
 })
 afterEach(() => {
   cleanup()
@@ -47,6 +50,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/** At the end of the year, by currency. */
+const AHEAD: Record<string, string> = { CAD: '4321.00', PHP: '-765.40' }
+
+const figures = { soFar: '0.00', rest: '0.00', forecast: '0.00' }
+
+/** The server's forecast for what the address asks. */
+function forecastFor(url: string, values: object = {}) {
+  const asked = new URL(url, 'http://localhost').searchParams
+  const currency = asked.get('currency')!
+  return {
+    currency,
+    firstMonth: '2029-05',
+    // Without a year in the question, that of the day asked from, as the server has it.
+    year: Number((asked.get('year') ?? asked.get('today')!).slice(0, 4)),
+    basedOn: 12,
+    lines: [],
+    income: figures,
+    spending: figures,
+    net: figures,
+    cashNow: '1000.00',
+    cashAtYearEnd: AHEAD[currency],
+    ...values,
+  }
+}
 
 test('shares are compared exactly, also where rounded percentages are the same', () => {
   expect(compareShares('5.20', '100.00', '5.40', '100')).toBe(-1)
@@ -154,6 +182,9 @@ type Answers = Partial<
     | 'countSuggestions'
   >
 >
+
+/** The year's figure asked of the server as the app asks it, which `fetch` answers. */
+const FROM_SERVER: Answers = { getForecast: (currency) => createServerSource().getForecast(currency) }
 
 /** As the server answers. With its type, so that nothing the page needs can be missing here. */
 const transactionPage = (payments: number): TransactionPage => ({
@@ -332,6 +363,15 @@ test.each([
   // The pages behind these rows need the server: with sample data they lead nowhere.
   const links = [...year.querySelectorAll('a'), ...look.querySelectorAll('a')].map((one) => one.getAttribute('href'))
   expect(links).toEqual(savesBooks ? ['/reports/forecast?currency=CAD', '/transfers', '/category-rules'] : [])
+})
+
+test.each([
+  ['with the server', true],
+  ['with sample data', false],
+])('%s, with nothing suggested Home has exactly its three groups', async (_, savesBooks) => {
+  show({ savesBooks })
+  await budgetsNamed()
+  expect(groups()).toEqual(['December so far', 'Budgets low or over', 'Where this is going'])
 })
 
 test('with nothing suggested there is nothing to look at, and with no month to go by no sum for the year', async () => {
@@ -677,21 +717,13 @@ test('opening Home and changing its currency asks only for what it shows, and ch
   })
   open(Home, createServerSource())
   await budgetsNamed()
-  for (const name of ['PHP', 'CAD']) {
-    swipe(-120)
-    expect(await barsSay()).toContain(`in ${name}: `)
-  }
-  fireEvent.click(screen.getByRole('button', { name: 'Currency: CAD. Change' }))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
-  await budgetsAreThere()
-
-  const look = await screen.findByRole('region', { name: 'To look at' })
-  expect(text(look)).toContain('1 pair that looks like a transfer')
-  expect(text(look)).toContain('2 category rules suggested')
-
-  // Each one once, but for the year, which is asked for in the currency that is shown. No other
-  // report and no list of transactions.
-  expect(requests.filter((one) => one !== 'GET /api/reports/forecast').sort()).toEqual([
+  await screen.findByRole('link', { name: /^CAD at the end of 2030/ })
+  swipe(-120)
+  expect(await barsSay()).toContain('in PHP: ')
+  await screen.findByRole('link', { name: /^PHP at the end of 2030/ })
+  // The forecast once for each currency, and everything else once. No other report and no list of
+  // transactions.
+  const once = [
     'GET /api/account-summary',
     'GET /api/accounts',
     'GET /api/budgets',
@@ -700,8 +732,153 @@ test('opening Home and changing its currency asks only for what it shows, and ch
     'GET /api/favourites/budgets',
     'GET /api/rule-suggestions',
     'GET /api/transfer-suggestions',
-  ])
-  expect(new Set(asked)).toEqual(new Set(['CAD', 'PHP'].map((name) => `currency=${name}&today=2030-12-28`)))
+  ]
+  const year = 'GET /api/reports/forecast'
+  const inCurrency = (name: string) => `currency=${name}&today=2030-12-28`
+  expect([...requests].sort()).toEqual([...once, year, year].sort())
+  expect(asked).toEqual([inCurrency('CAD'), inCurrency('PHP')])
+
+  swipe(-120)
+  expect(await barsSay()).toContain('in CAD: ')
+  fireEvent.click(screen.getByRole('button', { name: 'Currency: CAD. Change' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
+  await budgetsAreThere()
+
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  expect(text(look)).toContain('1 pair that looks like a transfer')
+  expect(text(look)).toContain('2 category rules suggested')
+
+  // Going back and forth asks for nothing else again, and for the year only in a currency shown.
+  expect(requests.filter((one) => one !== year).sort()).toEqual(once)
+  expect(new Set(asked)).toEqual(new Set(['CAD', 'PHP'].map(inCurrency)))
+})
+
+// What is expected in the accounts at the end of the year.
+
+const AHEAD_GROUP = 'Where this is going'
+
+test('with the server, what is expected at the end of the year leads to the forecast', async () => {
+  show({ savesBooks: true, answers: FROM_SERVER })
+  await waitFor(async () =>
+    expect(await rowsOf(AHEAD_GROUP)).toEqual([
+      'CAD at the end of 2030If December goes on like the months beforeCAD CAD 4,321.00 > /reports/forecast?currency=CAD',
+    ]),
+  )
+  expect(groups().at(-1)).toBe(AHEAD_GROUP)
+})
+
+test('another currency shows its own figure, and never the one before under its name', async () => {
+  let answer = () => {}
+  vi.stubGlobal('fetch', (url: string) => {
+    const response = () => Response.json(forecastFor(url))
+    if (!url.includes('currency=PHP')) return Promise.resolve(response())
+    return new Promise<Response>((resolve) => {
+      answer = () => resolve(response())
+    })
+  })
+  show({ savesBooks: true, answers: FROM_SERVER })
+  await waitFor(() => expect(text(group(AHEAD_GROUP))).toContain('CAD 4,321.00'))
+
+  swipe(-120)
+  expect(text(group(AHEAD_GROUP))).toBe(`${AHEAD_GROUP}Loading…`)
+
+  answer()
+  await waitFor(async () =>
+    expect(await rowsOf(AHEAD_GROUP)).toEqual([
+      'PHP at the end of 2030If December goes on like the months beforePHP -PHP 765.40 > /reports/forecast?currency=PHP',
+    ]),
+  )
+})
+
+test.each([
+  ['currency', { currency: 'PHP' }],
+  ['year', { year: 2029 }],
+])('an answer for another %s than asked for is not shown', async (_, values) => {
+  vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(forecastFor(url, values))))
+  const { client } = show({ savesBooks: true, answers: FROM_SERVER })
+  await budgetsNamed()
+  // The answer is there. The query from before the currency was known stays pending.
+  const reports = () => client.getQueryCache().findAll({ queryKey: ['data', 'forecast'] })
+  await waitFor(() => expect(reports().map((query) => query.state.status)).toContain('success'))
+  expect(text(group(AHEAD_GROUP))).toBe(`${AHEAD_GROUP}Loading…`)
+})
+
+test('without a complete month, it says that there is none to go by', async () => {
+  vi.stubGlobal('fetch', (url: string) =>
+    Promise.resolve(Response.json(forecastFor(url, { basedOn: 0, cashAtYearEnd: '1000.00' }))),
+  )
+  show({ savesBooks: true, answers: FROM_SERVER })
+  await waitFor(async () =>
+    expect(await rowsOf(AHEAD_GROUP)).toEqual([
+      'CAD at the end of 2030No complete month to go by yet > /reports/forecast?currency=CAD',
+    ]),
+  )
+})
+
+test('a failed forecast says so and tries again, and the rest of Home works', async () => {
+  let fails = true
+  vi.stubGlobal('fetch', (url: string) =>
+    Promise.resolve(fails ? Response.json({}, { status: 500 }) : Response.json(forecastFor(url))),
+  )
+  show({ savesBooks: true, answers: FROM_SERVER })
+  const alert = await screen.findByRole('alert')
+  expect(group(AHEAD_GROUP).contains(alert)).toBe(true)
+  expect(alert.textContent).toContain('This could not be loaded.')
+  await budgetsNamed()
+  expect(await rowsOf('December so far')).toHaveLength(2)
+  expect(figure()).toBe('CAD 1,000.00')
+
+  fails = false
+  fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(text(group(AHEAD_GROUP))).toContain('CAD 4,321.00'))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('with sample data nothing is asked of a server, and the line about the year leads nowhere', async () => {
+  const fetched = vi.fn()
+  vi.stubGlobal('fetch', fetched)
+  open(Home, createSampleSource())
+  await waitFor(() => expect(text(group(AHEAD_GROUP))).toMatch(/CAD at the end of 2030.*[\d,]+\.\d\d/))
+  expect(within(group(AHEAD_GROUP)).queryByRole('link')).toBeNull()
+  expect(fetched).not.toHaveBeenCalled()
+})
+
+test('the line opens the Forecast page on the same figure', async () => {
+  const source = {
+    savesBooks: true,
+    listAccounts: () => Promise.resolve(ACCOUNTS),
+    listCategories: () => Promise.resolve([]),
+    listFavourites: () => Promise.resolve([]),
+    getAccountSummary: () => Promise.resolve(SUMMARY),
+    getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
+    listCashFlowMonths: () => Promise.resolve(MONTHS),
+    listBudgets: () => Promise.resolve({ lines: LINES, totals: [] }),
+    ...FROM_SERVER,
+    countSuggestions: QUIET.countSuggestions,
+  } as unknown as DataSource
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <Home /> },
+      { path: '/reports/:report', element: <Reports /> },
+    ],
+    { initialEntries: ['/'] },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DataContext value={source}>
+        <RouterProvider router={router} />
+      </DataContext>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Currency: CAD. Change' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
+  fireEvent.click(await screen.findByRole('link', { name: /^PHP at the end of 2030/ }))
+
+  expect(router.state.location.pathname).toBe('/reports/forecast')
+  expect(router.state.location.search).toBe('?currency=PHP')
+  await screen.findByRole('heading', { level: 1, name: 'Reports' })
+  await waitFor(() => expect(figure()).toBe('-PHP 765.40'))
+  expect(text(hero())).toContain('at the end of 2030')
 })
 
 test('in January the line starts from what there was when the year began', async () => {

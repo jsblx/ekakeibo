@@ -98,6 +98,10 @@ test('home shows what there is in each currency, and leads to the pages behind i
   await expect(page.getByRole('region', { name: 'Where this is going' })).toContainText(/CAD at the end of \d{4}/)
   await page.getByRole('button', { name: 'Month by month' }).click()
   await expect(page.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
+  // Nothing is suggested in these books, so there is no "To look at".
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([/ so far$/, 'Budgets low or over', 'Where this is going'])
+  // Its figure too, so that the layout and the screenshot have it.
+  await expect(page.getByRole('link', { name: /at the end of \d{4}/ })).toBeVisible()
   await expectGoodLayout(page)
   await screenshot(page, 'home')
 
@@ -691,37 +695,46 @@ test('a medium-wide window adds the entries to a project row, and on a phone no 
 })
 
 test('a member sees the shared account only, and may set a category and add a note', async ({ page }) => {
-  // Not by signing out, which would end the session that the other tests use.
-  await page.context().clearCookies()
-  await signIn(page, app.origin, MEMBER)
-  await open(page, 'Budgets')
-  await expect(page.getByText('No budgets yet.')).toBeVisible()
-  await open(page, 'Transactions')
-  const table = page.getByRole('table', { name: 'Transactions' })
-  await expect(table).toContainText('Pocket Wallet')
-  await expect(table).not.toContainText('CAD')
-  const first = table.getByRole('row').filter({ has: page.getByRole('button') }).first()
-  await rowAction(page, first, /Set category of/, 'Category and note')
-  const dialog = page.getByRole('dialog', { name: 'Category and note' })
-  // Nothing but the note can be typed.
-  await expect(dialog.getByRole('textbox')).toHaveCount(1)
-  await dialog.getByLabel('Category').selectOption('Gifts')
-  await dialog.getByLabel('Note').fill('Was this a gift?')
-  await expectGoodLayout(page)
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(first).toContainText('Gifts')
+  // A server of its own: with these requests too, the other tests can ask the shared one more often in a minute
+  // than it allows one address.
+  const own = await startApp((owner) => addMadeUpBooks(owner, { today: today() }))
+  try {
+    // Away from Home first: what it is still asking for would be refused without the cookie.
+    await page.goto('about:blank')
+    // Not by signing out, which would end the session that the other tests use.
+    await page.context().clearCookies()
+    await signIn(page, own.origin, MEMBER)
+    await open(page, 'Budgets')
+    await expect(page.getByText('No budgets yet.')).toBeVisible()
+    await open(page, 'Transactions')
+    const table = page.getByRole('table', { name: 'Transactions' })
+    await expect(table).toContainText('Pocket Wallet')
+    await expect(table).not.toContainText('CAD')
+    const first = table.getByRole('row').filter({ has: page.getByRole('button') }).first()
+    await rowAction(page, first, /Set category of/, 'Category and note')
+    const dialog = page.getByRole('dialog', { name: 'Category and note' })
+    // Nothing but the note can be typed.
+    await expect(dialog.getByRole('textbox')).toHaveCount(1)
+    await dialog.getByLabel('Category').selectOption('Gifts')
+    await dialog.getByLabel('Note').fill('Was this a gift?')
+    await expectGoodLayout(page)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(first).toContainText('Gifts')
 
-  // The note that they wrote on the account before notes were on payments.
-  const old = row(page, 'Was this for the whole family?')
-  await expect(old).toContainText('note only')
-  await old.scrollIntoViewIfNeeded()
-  await screenshot(page, 'old-note', { fullPage: false })
-  await rowAction(page, old, /^Delete note/, 'Delete note…')
-  const question = page.getByRole('dialog', { name: 'Delete note?' })
-  await expect(question).toContainText(/-PHP\s450\.00/)
-  await question.getByRole('button', { name: 'Cancel' }).click()
-  await expect(old).toBeVisible()
+    // The note that they wrote on the account before notes were on payments.
+    const old = row(page, 'Was this for the whole family?')
+    await expect(old).toContainText('note only')
+    await old.scrollIntoViewIfNeeded()
+    await screenshot(page, 'old-note', { fullPage: false })
+    await rowAction(page, old, /^Delete note/, 'Delete note…')
+    const question = page.getByRole('dialog', { name: 'Delete note?' })
+    await expect(question).toContainText(/-PHP\s450\.00/)
+    await question.getByRole('button', { name: 'Cancel' }).click()
+    await expect(old).toBeVisible()
+  } finally {
+    await own.stop()
+  }
 })
 
 /** How many days have a transaction or an old note, asked page by page, and how many such notes there are. */
