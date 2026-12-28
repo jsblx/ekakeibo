@@ -26,6 +26,8 @@ interface Props {
     value: string
     /** The title of the sheet with the choices. */
     title: string
+    /** A line under that title. */
+    about?: string
     options: (close: () => void) => ReactNode
   }
   /** While something is searched for, the field takes the place of the header. */
@@ -230,7 +232,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
       {children}
       {filter && !filter.lineUnderFigure && <FilterLine active={filter.active} onClear={filter.onClear} />}
       {sheet === 'choice' && choice && (
-        <Sheet title={choice.title} onClose={closeSheet}>
+        <Sheet title={choice.title} about={choice.about} onClose={closeSheet}>
           {choice.options(closeSheet)}
         </Sheet>
       )}

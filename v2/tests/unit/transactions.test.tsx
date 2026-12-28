@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { toLines } from '../../app/components/transactionLines.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import type { AccountSummary, DataSource, Transaction, TransactionFilter } from '../../app/data/types.ts'
+import Transactions from '../../app/routes/transactions.tsx'
+
+// jsdom has no layout, so every row is given a height and the list is narrow, as on a phone.
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false
+  }
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50)
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2030, 5, 17, 12))
+  // Neither transfers nor rules are suggested.
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json([])))
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const ACCOUNTS = [
+  { id: 'daily', name: 'Daily', currency: 'CAD', ownerId: 'me', isMine: true },
+  { id: 'island', name: 'Island', currency: 'PHP', ownerId: 'me', isMine: true },
+]
+
+const transaction = (values: Partial<Transaction> & { id: string }): Transaction => ({
+  date: '2030-06-17',
+  description: 'Corner shop',
+  categoryId: 'food',
+  item: 'Food',
+  accountId: 'daily',
+  accountName: 'Daily',
+  money: { amount: '-12.50', currency: 'CAD' },
+  balance: '987.50',
+  isMine: true,
+  ...values,
+})
+
+const split = { amount: '-100.00', parts: 2, balance: '887.50' }
+const market = { description: 'Market', splitId: 's', split, money: { amount: '-60.00', currency: 'CAD' } }
+const ITEMS = [
+  transaction({ id: 'coffee', description: 'Coffee stand' }),
+  // Newest first, as they come: the second part before the first.
+  transaction({ id: 'b', ...market, money: { amount: '-40.00', currency: 'CAD' }, categoryId: null, item: null }),
+  transaction({ id: 'a', ...market, partNote: 'Rice and oil' }),
+  transaction({ id: 'fare', date: '2030-06-16', description: 'Fare', accountId: 'island', accountName: 'Island', money: { amount: '-415.00', currency: 'PHP' } }),
+]
+
+const summaryOf = (accountId?: string): AccountSummary => {
+  const cad = { currency: 'CAD', balance: '2443.00', in: '30.00', out: '112.50', months: ['0.00', '0.00', '0.00', '0.00', '8.00', '-82.50'] }
+  const php = { currency: 'PHP', balance: '950.00', in: '0.00', out: '415.00', months: ['0.00', '0.00', '0.00', '0.00', '0.00', '-415.00'] }
+  return {
+    balances: [
+      { accountId: 'daily', balance: '2443.00' },
+      { accountId: 'island', balance: '950.00' },
+    ],
+    currencies: accountId === 'daily' ? [cad] : accountId === 'island' ? [php] : [cad, php],
+  }
+}
+
+/** What was last asked for, to see that a filter reached the data. */
+let asked: TransactionFilter = {}
+
+function show(at = '/') {
+  const source = {
+    savesBooks: false,
+    listAccounts: () => Promise.resolve(ACCOUNTS),
+    listCategories: () =>
+      Promise.resolve([
+        { id: 'food', item: 'Food', category: 'Living', ownerId: 'me', isMine: true, code: 'Outflow:Living', kind: 'spending' },
+      ]),
+    listTransactions: (filter: TransactionFilter) => {
+      asked = filter
+      const { accountIds, categoryIds } = filter
+      const items = ITEMS.filter(
+        (item) =>
+          (!accountIds?.length || accountIds.includes(item.accountId)) &&
+          (!categoryIds?.length || categoryIds.includes(item.categoryId ?? '')),
+      )
+      return Promise.resolve({
+        items,
+        nextCursor: null,
+        total: items.length,
+        payments: new Set(items.map((item) => item.splitId ?? item.id)).size,
+        totals: categoryIds?.length ? [{ amount: '-487.50', currency: 'CAD' }] : [],
+        flows: [],
+        days: [
+          { date: '2030-06-17', totals: [{ amount: '-112.50', currency: 'CAD' }] },
+          { date: '2030-06-16', totals: [{ amount: '-415.00', currency: 'PHP' }] },
+        ],
+      })
+    },
+    getAccountSummary: ({ accountId }: { accountId?: string }) => Promise.resolve(summaryOf(accountId)),
+  } as Partial<DataSource> as DataSource
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DataContext value={source}>
+        <MemoryRouter initialEntries={[at]}>
+          <Transactions />
+        </MemoryRouter>
+      </DataContext>
+    </QueryClientProvider>,
+  )
+}
+
+const list = () => screen.findByRole('table', { name: 'Transactions' })
+/** Money has a space in it that does not break. */
+const plain = (text: string | null | undefined) => text?.replace(/\s/g, ' ')
+const texts = (table: HTMLElement) => within(table).getAllByRole('row').map((row) => plain(row.textContent))
+const figure = () => plain(document.querySelector('[data-hero] dl')?.textContent)
+
+test('the parts of a split come after their bank line, in the order they were saved', () => {
+  expect(toLines(ITEMS).map((line) => [line.kind, line.id])).toEqual([
+    ['one', 'coffee'],
+    ['bank', 'split:s'],
+    ['part', 'a'],
+    ['part', 'b'],
+    ['one', 'fare'],
+  ])
+})
+
+test('days are headings with their sum, and each row says what it was for, then the category', async () => {
+  show()
+  const rows = texts(await list())
+  // The first row names the columns.
+  expect(rows[1]).toBe('Mon, Jun 17-CAD 112.50')
+  expect(rows[2]).toContain('Coffee standFood')
+  expect(rows[3]).toContain('MarketSplit in 2: Food, No category')
+  expect(rows[3]).toContain('-CAD 100.00')
+  // A part says its own note as what it was for, or else the name of the payment.
+  expect(rows[4]).toContain('Rice and oil, part of MarketFood')
+  expect(rows[5]).toContain('Market, part of MarketNo category')
+  expect(rows[6]).toBe('Sun, Jun 16-PHP 415.00')
+})
+
+test('a tap on a part says which payment it belongs to and what share it is', async () => {
+  show()
+  await list()
+  fireEvent.click(screen.getByRole('button', { name: 'Rice and oil, part of Market' }))
+  expect(screen.getByText(/^Market, -CAD\s100\.00$/)).toBeTruthy()
+  expect(screen.getByText('60.0%')).toBeTruthy()
+})
+
+test('all accounts have a line for each currency, and one account its balance, in and out', async () => {
+  show()
+  const header = await screen.findByRole('table', { name: '' })
+  await waitFor(() => expect(texts(header)).toEqual(['Without transfersIn JunOut Jun', 'CADCAD 30.00CAD 112.50', 'PHP PHP 950.00PHP 0.00PHP 415.00']))
+  // The large figure, and nothing added up across currencies.
+  expect(figure()).toBe('nowCAD 2,443.00')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
+  const choices = within(screen.getByRole('dialog', { name: 'Which account?' })).getAllByRole('button')
+  expect(choices.map((button) => plain(button.textContent))).toEqual(['All accounts', 'Daily CAD 2,443.00', 'Island PHP 950.00'])
+  fireEvent.click(choices[2]!)
+
+  await waitFor(() => expect(figure()).toBe('nowPHP 950.00'))
+  expect(plain(screen.getByText('Out Jun').parentElement!.textContent)).toBe('Out Jun PHP 415.00')
+  expect(screen.getByRole('img', { name: 'Island, 3 of 3' })).toBeTruthy()
+  // With one account, the rows have the balance after them.
+  await waitFor(() => expect(texts(screen.getByRole('table', { name: 'Transactions' }))[2]).toContain('Balance PHP 987.50'))
+})
+
+test('month by month shows the change in each month, chosen by name or by a tap on the header', async () => {
+  show()
+  await list()
+  const months = () => screen.queryAllByRole('img', { name: /^Change in each month of 2030/ })
+  expect(months()).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  await waitFor(() => expect(months()).toHaveLength(2))
+  expect(plain(months()[0]!.getAttribute('aria-label'))).toBe(
+    'Change in each month of 2030, in CAD: Jan CAD 0.00, Feb CAD 0.00, Mar CAD 0.00, Apr CAD 0.00, May +CAD 8.00, Jun -CAD 82.50',
+  )
+  fireEvent.click(document.querySelector('[data-hero] dl')!)
+  expect(months()).toHaveLength(0)
+  expect(screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('a swipe on the header goes to the next account, and round', async () => {
+  show()
+  await list()
+  await screen.findByRole('img', { name: 'All accounts, 1 of 3' })
+  const swipe = (from: number, to: number) => {
+    const hero = document.querySelector('[data-hero]')!
+    fireEvent.touchStart(hero, { touches: [{ clientX: from, clientY: 0 }] })
+    fireEvent.touchEnd(hero, { changedTouches: [{ clientX: to, clientY: 0 }] })
+  }
+  swipe(200, 80)
+  expect(await screen.findByRole('img', { name: 'Daily, 2 of 3' })).toBeTruthy()
+  swipe(80, 200)
+  swipe(80, 200)
+  expect(await screen.findByRole('img', { name: 'Island, 3 of 3' })).toBeTruthy()
+})
+
+test('a category filter says how many it finds and what they add up to, without a search', async () => {
+  // As "See transactions" in Categories leads here.
+  show('/?category=food')
+  const table = await list()
+  expect(asked).toMatchObject({ categoryIds: ['food'], search: '' })
+  const sum = () => [...document.querySelectorAll('p')].map((p) => plain(p.textContent)).filter((p) => /transaction/.test(p!))
+  // Said once, above the list.
+  expect(sum()).toEqual(['3 transactions: -CAD 487.50'])
+  expect(screen.getByText(/^3 transactions/).closest('p')!.compareDocumentPosition(table)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+  // Without the filter there is only the number, under the list.
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+  await waitFor(() => expect(sum()).toEqual(['3 transactions']))
+})

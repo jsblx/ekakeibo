@@ -17,9 +17,11 @@ export function useTransferCandidates(transaction: string, account: string) {
   })
 }
 
-export function useTransferSuggestions() {
+/** `enabled` false where there is no server to ask, as with the sample data. */
+export function useTransferSuggestions({ enabled = true } = {}) {
   return useQuery({
     ...read,
+    enabled,
     queryKey: ['data', 'transfer-suggestions'],
     queryFn: () => api<TransferSuggestion[]>('GET', 'transfer-suggestions'),
   })

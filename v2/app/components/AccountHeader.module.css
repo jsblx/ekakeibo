@@ -1,0 +1,249 @@
+/* The balance and its graph are one area: a tap changes the graph, a swipe the account. */
+.header {
+  container-type: inline-size;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  /* The buttons at the bottom reach into the space below the figure. */
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+/* As high in both graphs, so that the list under it does not move. */
+.view {
+  display: flow-root;
+  min-height: 98px;
+}
+
+.accounts {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+  font-size: var(--text-body);
+  line-height: 23px;
+  white-space: nowrap;
+}
+
+.accounts th {
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-align: left;
+}
+
+.accounts th b {
+  margin-left: var(--space-1);
+  color: var(--color-on-field);
+  font-family: var(--font-figure);
+  font-stretch: var(--stretch-figure);
+  font-size: var(--text-name);
+}
+
+.accounts td,
+.accounts th + th {
+  padding-left: 10px;
+  text-align: right;
+}
+
+.accounts td {
+  font-family: var(--font-figure);
+  font-weight: 600;
+  font-stretch: var(--stretch-figure);
+}
+
+.accounts thead th {
+  font-size: var(--text-tab);
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.accounts .graphCell {
+  width: 99%;
+  padding-left: 14px;
+}
+
+.accounts .bars {
+  height: 19px;
+  margin: 2px 0;
+}
+
+.accounts .bars i {
+  left: 20%;
+  width: 60%;
+  margin-left: 0;
+  border-radius: 1px;
+}
+
+.accounts .letters {
+  line-height: 18px;
+}
+
+.bars {
+  position: relative;
+  display: flex;
+  height: 48px;
+  margin-top: 10px;
+}
+
+.bars > span:not(.zero) {
+  position: relative;
+  flex: 1;
+}
+
+.bars i {
+  position: absolute;
+  left: 50%;
+  width: 14px;
+  margin-left: -7px;
+  background-color: var(--color-graph-muted);
+  border-radius: 3px 3px 0 0;
+}
+
+.bars i.down {
+  border-radius: 0 0 3px 3px;
+}
+
+.bars .current i {
+  background-color: var(--color-graph);
+}
+
+.zero {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--color-on-field-muted);
+}
+
+.letters {
+  display: flex;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+  line-height: 20px;
+}
+
+.letters span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.letters .current {
+  color: var(--color-on-field);
+  font-weight: 700;
+}
+
+.under {
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+}
+
+/* Two bars that reach both edges of the screen. */
+.flow {
+  display: grid;
+  gap: 9px;
+  margin: var(--space-3) calc(-1 * var(--space-4)) 0;
+}
+
+.flow p {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) 9px;
+  font-weight: 600;
+}
+
+.flow i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  border-radius: 0 3px 3px 0;
+}
+
+.in {
+  background-color: var(--color-graph);
+}
+
+.out {
+  background-color: var(--color-graph-muted);
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+}
+
+.switch button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.switch button[aria-pressed='true'] {
+  color: var(--color-on-field);
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+
+/* Where one is while swiping: the current dot is longer and filled, the others are outlines. */
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-right: var(--space-2);
+}
+
+.dots i {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-on-field-muted);
+  border-radius: var(--radius-full);
+}
+
+.dots .on {
+  width: 16px;
+  background-color: var(--color-on-field);
+  border-color: var(--color-on-field);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container (max-width: 340px) {
+  .accounts {
+    font-size: var(--text-label);
+  }
+
+  .accounts th {
+    font-size: var(--text-tab);
+  }
+
+  .accounts th b {
+    margin-left: 1px;
+    font-size: var(--text-group);
+  }
+
+  .accounts td,
+  .accounts th + th {
+    padding-left: 7px;
+  }
+
+  .accounts .graphCell {
+    padding-left: var(--space-2);
+  }
+}

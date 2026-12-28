@@ -181,7 +181,57 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
           )
         return { currency: total.currency, in: sumOf(1), out: sumOf(-1) }
       })
-      return Promise.resolve({ ...pageOf(found, cursor), totals, flows })
+      const page = pageOf(found, cursor)
+      // Nothing here is split or a transfer, so a day is the sum of what is on the chosen accounts.
+      const days = [...new Set(page.items.map((t) => t.date))].map((date) => ({
+        date,
+        totals: totalsByCurrency(
+          transactions
+            .filter(
+              (t) =>
+                t.date === date &&
+                (!accountIds?.length || accountIds.includes(t.accountId)) &&
+                (!currency || t.money.currency === currency),
+            )
+            .map((t) => t.money),
+        ),
+      }))
+      return Promise.resolve({ ...page, totals, flows, payments: found.length, days })
+    },
+
+    getAccountSummary({ accountId, month }) {
+      const balances = ACCOUNTS.map(({ id, currency }) => ({
+        accountId: id,
+        currency,
+        balance: addAmounts(
+          fromMinorUnits(OPENING[id] ?? 0n, 2),
+          ...transactions.filter((t) => t.accountId === id).map((t) => t.money.amount),
+        ),
+      }))
+      const chosen = balances.filter((one) => !accountId || one.accountId === accountId)
+      const currencies = [...new Set(chosen.map((one) => one.currency))].sort().map((currency) => {
+        const own = transactions.filter(
+          (t) => t.money.currency === currency && (!accountId || t.accountId === accountId),
+        )
+        const sumOf = (period: string, sign?: 1 | -1) =>
+          addAmounts(
+            '0.00',
+            ...own
+              .filter((t) => t.date.startsWith(period) && (!sign || signOf(t.money.amount) === sign))
+              .map((t) => t.money.amount),
+          )
+        return {
+          currency,
+          balance: addAmounts('0.00', ...chosen.filter((one) => one.currency === currency).map((one) => one.balance)),
+          in: sumOf(month, 1),
+          out: negate(sumOf(month, -1)),
+          months: monthsFrom(`${month.slice(0, 4)}-01`, Number(month.slice(5))).map((one) => sumOf(one)),
+        }
+      })
+      return Promise.resolve({
+        balances: balances.map(({ accountId: id, balance }) => ({ accountId: id, balance })),
+        currencies,
+      })
     },
 
     listNotes({ search, cursor }) {

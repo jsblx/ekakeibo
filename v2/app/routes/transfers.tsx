@@ -5,10 +5,10 @@ import styles from '../components/ImportReview.module.css'
 import { LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import list from '../components/PagedList.module.css'
 import buttons from '../components/TransferDialogs.module.css'
-import { formatDay } from '../data/dates.ts'
+import { daysBetween, formatDay } from '../data/dates.ts'
 import { formatMoney } from '../data/money.ts'
 import { useChange } from '../data/sharing.ts'
-import type { TransferSide, TransferSuggestion } from '../data/transfer-types.ts'
+import { MOST_SUGGESTED_PAIRS, type TransferSide, type TransferSuggestion } from '../data/transfer-types.ts'
 import { useTransferSuggestions } from '../data/transfers.ts'
 
 const sideText = (side: TransferSide) => (
@@ -24,7 +24,9 @@ export default function Transfers() {
   const { data, isError, refetch } = useTransferSuggestions()
   const save = useChange()
   const { mutate, isPending } = save
-  const entries = useMemo(() => toEntries(data ?? []), [data])
+  const count = data?.length ?? 0
+  const toDecide = `${count}${count === MOST_SUGGESTED_PAIRS ? ' or more' : ''} to decide`
+  const entries = useMemo(() => toEntries(data ?? [], { labelOf: () => toDecide }), [data, toDecide])
   const dismiss = useCallback(
     ({ out, in: into }: TransferSuggestion) =>
       mutate({ method: 'POST', path: 'transfer-suggestions/dismiss', body: { outId: out.id, inId: into.id } }),
@@ -37,10 +39,25 @@ export default function Transfers() {
   )
   const columns = useMemo(
     (): Column<TransferSuggestion>[] => [
+      // A phone says both accounts in one line, and the days under it.
+      {
+        header: 'Pair',
+        width: '0',
+        phone: 'title',
+        stackedOnly: true,
+        cell: ({ out, in: into }) => `${out.accountName} to ${into.accountName}`,
+      },
+      {
+        header: 'Days',
+        width: '0',
+        phone: 'detail',
+        stackedOnly: true,
+        cell: ({ out, in: into }) => `Out ${formatDay(out.date)}, in ${formatDay(into.date)}`,
+      },
       {
         header: 'From',
         width: 'minmax(0, 1fr)',
-        phone: 'title',
+        phone: 'hidden',
         cell: ({ out }) => (
           <>
             From {out.accountName}
@@ -51,7 +68,7 @@ export default function Transfers() {
       {
         header: 'To',
         width: 'minmax(0, 1fr)',
-        phone: 'detail',
+        phone: 'hidden',
         cell: (pair) => (
           <>
             To {pair.in.accountName}
@@ -105,8 +122,9 @@ export default function Transfers() {
   const rowOf = (suggestion: TransferSuggestion): RowDetails => ({
     name: nameOf(suggestion),
     facts: [
-      ['Out', `${formatDay(suggestion.out.date)} · ${suggestion.out.description}`],
-      ['In', `${formatDay(suggestion.in.date)} · ${suggestion.in.description}`],
+      ['Out', `“${suggestion.out.description}”`],
+      ['In', `“${suggestion.in.description}”`],
+      ['Days apart', String(daysBetween(suggestion.out.date, suggestion.in.date) || 'none')],
     ],
     actions: [
       { label: 'Pair as transfer', disabled: isPending, onSelect: () => pair(suggestion) },
@@ -116,10 +134,14 @@ export default function Transfers() {
 
   return (
     <>
-      <PageHeader title="Transfers" back={{ to: '/transactions', label: 'Back to Transactions' }} />
+      <PageHeader
+        title="Transfers"
+        back={{ to: '/transactions', label: 'Back to Transactions' }}
+        short={data && toDecide}
+      />
       <p className={styles.text}>
         <span className={list.phoneOnly}>Hold a pair to answer: a transfer, or not. </span>
-        Money moved between your own accounts is neither spending nor income. Listed here are pairs in one currency with
+        Paired, they count neither as spending nor as income. Listed here are pairs in one currency with
         the same amount, at most three days apart. Between two currencies, or further apart, open one of the transactions
         and choose “Pair as transfer”.
       </p>
@@ -130,6 +152,7 @@ export default function Transfers() {
           columns={columns}
           entries={entries}
           rowOf={rowOf}
+          openFirst
           emptyText="Nothing to suggest."
         />
       ) : (

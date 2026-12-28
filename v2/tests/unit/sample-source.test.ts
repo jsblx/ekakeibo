@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addAmounts, negate, totalsByCurrency } from '../../app/data/money.ts'
+import { addAmounts, negate, subtract, totalsByCurrency } from '../../app/data/money.ts'
 import { createSampleSource, PAGE_SIZE } from '../../app/data/sample/source.ts'
 import type { DataSource, NewNote, Transaction, TransactionFilter } from '../../app/data/types.ts'
 
@@ -176,5 +176,28 @@ describe('notes', () => {
     const before = (await data.listNotes({})).total
     await expect(data.addNote({ ...note, ...change })).rejects.toThrow()
     expect((await data.listNotes({})).total).toBe(before)
+  })
+})
+
+describe('the figures of accounts', () => {
+  test('have the balance after the last transaction, and add up no currencies', async () => {
+    const data = createSampleSource({ today: '2030-06-15' })
+    const all = await allTransactions(data)
+    const { balances, currencies } = await data.getAccountSummary({ month: '2030-06' })
+    for (const { accountId, balance } of balances) {
+      expect(balance).toBe(all.find((t) => t.accountId === accountId)!.balance)
+    }
+    expect(currencies.map((line) => line.currency)).toEqual(['CAD', 'PHP', 'USD'])
+    for (const line of currencies) {
+      const own = all.filter((t) => t.money.currency === line.currency && t.date.startsWith('2030-06'))
+      expect(line.months).toHaveLength(6)
+      expect(line.months.at(-1)).toBe(addAmounts('0.00', ...own.map((t) => t.money.amount)))
+      expect(subtract(line.in, line.out)).toBe(line.months.at(-1))
+    }
+
+    const one = await data.getAccountSummary({ accountId: 'wallet', month: '2030-06' })
+    expect(one.currencies.map((line) => [line.currency, line.balance])).toEqual([
+      ['PHP', balances.find((b) => b.accountId === 'wallet')!.balance],
+    ])
   })
 })
