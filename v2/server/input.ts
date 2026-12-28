@@ -47,6 +47,14 @@ export function requireDescription(value: unknown): string {
   return text
 }
 
+/** A note, which may be left out. Null takes one away, and undefined says nothing about it. */
+export function readNote(value: unknown, most: number): string | null | undefined {
+  if (value === undefined || value === null) return value
+  const text = typeof value === 'string' ? value.trim() : null
+  if (text === null || text.length > most || /\p{Cc}/u.test(text)) throw new Refusal(400, 'invalid_note')
+  return text || null
+}
+
 /** What a search looks for. Empty finds everything. */
 export const readSearch = (c: Context) => (c.req.query('search') ?? '').replaceAll('\0', '').trim().slice(0, 200)
 

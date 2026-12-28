@@ -45,6 +45,17 @@ beforeAll(async () => {
     await owner.make('POST', 'notes', { ...record, accountId, currency: 'CAD' })
   }
   await owner.make('POST', 'notes', { ...record, currency: 'CAD' })
+  // One more entry and a split payment, with a note on the payment and one on a part.
+  await owner.make('POST', 'loose-entries', { ...record, currency: 'CAD', note: 'Until Friday' })
+  await owner.make('POST', 'transactions', {
+    ...record,
+    accountId: privateAccount,
+    note: 'For the party',
+    parts: [
+      { amount: '-12.00', categoryId: category, note: 'Lemonade' },
+      { amount: '-0.50', categoryId: null },
+    ],
+  })
   await owner.make('POST', 'budgets', { categoryId: category, currency: 'CAD', amount: '100', period: 'monthly' })
   await owner.make('PUT', 'favourites/budgets', { favourites: [{ categoryId: category, currency: 'CAD' }] })
   project = await owner.make('POST', 'projects', { name: 'House', currency: 'CAD', otherCurrency: 'PHP' })
@@ -79,7 +90,7 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
   }
 }
 
-const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
+const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'loose_entries', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
 // Apart from the books: the server may add to it and read it, and nothing else.
 const DISMISSED = 'dismissed_suggestions'
 // Written by triggers. The server may read it, and nothing else.
@@ -145,7 +156,7 @@ describe('reading without any condition', () => {
       expect(rows, table).toEqual([{ account_id: sharedAccount }])
     }
     expect((await run(shared, 'select id from ekakeibo.categories')).rows).toEqual([{ id: category }])
-    for (const table of ['budgets', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']) {
+    for (const table of ['loose_entries', 'budgets', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']) {
       expect((await run(shared, `select * from ekakeibo.${table}`)).rows, table).toEqual([])
     }
   })
@@ -191,6 +202,9 @@ describe('changing without any condition', () => {
       'update ekakeibo.transactions set transfer_id = gen_random_uuid()',
       'update ekakeibo.transactions set split_id = gen_random_uuid()',
       'update ekakeibo.transactions set category_id = null',
+      `update ekakeibo.transactions set note = 'Taken', note_author_id = ekakeibo.current_person()`,
+      'update ekakeibo.transactions set part_note = null, part_note_author_id = null',
+      `update ekakeibo.loose_entries set description = 'Taken'`,
       'update ekakeibo.budgets set amount = 1',
       `update ekakeibo.projects set name = 'Taken'`,
       'update ekakeibo.project_entries set amount = 1',
@@ -235,6 +249,10 @@ describe('changing without any condition', () => {
         [author, owner.id, sharedAccount],
       ]),
       [
+        `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', 'X', 1, 'CAD')`,
+        [owner.id],
+      ],
+      [
         `insert into ekakeibo.favourites (person_id, list, category_id, currency, position) values ($1, 'budgets', $2, 'PHP', 1)`,
         [owner.id, category],
       ],
@@ -275,6 +293,11 @@ describe('changing without any condition', () => {
         [member.id, category],
       ],
       [
+        `insert into ekakeibo.loose_entries (owner_id, category_id, date, description, amount, currency)
+         values ($1, $2, '2030-01-01', 'X', 1, 'CAD')`,
+        [member.id, category],
+      ],
+      [
         `insert into ekakeibo.project_entries (owner_id, project_id, date, description, amount, in_other, rate, rate_date)
          values ($1, $2, '2030-01-01', 'X', 1, false, 1, '2030-01-01')`,
         [member.id, project],
@@ -303,6 +326,29 @@ describe('changing without any condition', () => {
     for (const visitor of [member, stranger, null]) expect(await set(visitor, sharedAccount, null)).toBe(false)
   })
 
+  test('the function for notes works only on what the person sees, and a member changes only their own', async () => {
+    const { rows: known } = await t.owner.query<{ id: string; account_id: string; split_id: string | null }>(
+      'select id, account_id, split_id from ekakeibo.transactions',
+    )
+    const onShared = known.find((row) => row.account_id === sharedAccount)!.id
+    const part = known.find((row) => row.split_id)!.id
+    const set = async (visitor: Visitor | null, id: string, note: string | null, ofPart = false) =>
+      (await run(visitor, 'select ekakeibo.set_transaction_note($1, $2, $3) as done', [id, note, ofPart])).rows[0]!.done
+    expect(await set(shared, onShared, 'Mine')).toBe(true)
+    for (const visitor of [member, stranger, null]) expect(await set(visitor, onShared, 'Mine')).toBe(false)
+    for (const visitor of [shared, member, stranger, null]) {
+      for (const ofPart of [true, false]) expect(await set(visitor, part, 'Mine', ofPart)).toBe(false)
+    }
+    // There is no part where nothing is split.
+    expect(await set(owner, onShared, 'Mine', true)).toBe(false)
+    await t.owner.query(`update ekakeibo.transactions set note = 'Of the owner', note_author_id = $2 where id = $1`, [
+      onShared,
+      owner.id,
+    ])
+    for (const note of ['Mine', null]) expect(await set(shared, onShared, note)).toBe(false)
+    expect(await set(owner, onShared, null)).toBe(true)
+  })
+
   test.each([
     `insert into ekakeibo.group_members (group_id, person_id, role) select id, ekakeibo.current_person(), 'member' from ekakeibo.groups`,
     `update ekakeibo.group_members set role = 'manager'`,
@@ -311,6 +357,8 @@ describe('changing without any condition', () => {
     'update ekakeibo.transactions set owner_id = ekakeibo.current_person()',
     'update ekakeibo.categories set owner_id = ekakeibo.current_person()',
     `update ekakeibo.notes set description = 'X'`,
+    'update ekakeibo.loose_entries set owner_id = ekakeibo.current_person()',
+    'update ekakeibo.loose_entries set seq = 1',
     `update ekakeibo.budgets set currency = 'USD'`,
     'update ekakeibo.budget_months set amount = 1',
     'delete from ekakeibo.budget_months',

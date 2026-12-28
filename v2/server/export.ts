@@ -70,8 +70,13 @@ async function readSheets({ personId, query }: PersonScope, currency: string, to
     amount: string
     categoryId: string | null
   }>(
-    `select date::text, description, amount::text, category_id as "categoryId" from ekakeibo.notes
-     where owner_id = $1 and currency = $2 order by date, seq`,
+    // On an account, or in none.
+    `select n.date::text, n.description, n.amount::text, n.category_id as "categoryId" from (
+       select date, seq, description, amount, category_id from ekakeibo.notes where owner_id = $1 and currency = $2
+       union all
+       select date, seq, description, amount, category_id from ekakeibo.loose_entries
+       where owner_id = $1 and currency = $2
+     ) n order by n.date, n.seq`,
     [personId, currency],
   )
 
