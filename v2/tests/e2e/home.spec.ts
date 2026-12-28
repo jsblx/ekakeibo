@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
-import { screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import { rowAction, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
 
 // Home next to the pages it draws from, in the signed-in app. Needs PostgreSQL. The browser has one
 // fixed day, on which next month's rent may be entered already.
@@ -48,17 +48,20 @@ interface Payment {
   category?: string
   /** As the dialog names it, with its currency. */
   account?: string
+  /** `out` came in instead of being paid. */
+  received?: boolean
 }
 
 /** On the page that is open, which is Transactions here. */
 async function addPayment(page: Page, payment: Payment) {
-  const { date, description, out, category, account = 'Everyday Chequing (CAD)' } = payment
+  const { date, description, out, category, account = 'Everyday Chequing (CAD)', received } = payment
   await page.getByRole('button', { name: 'Add transaction' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Date').fill(date)
   await dialog.getByLabel('What for').fill(description)
   await dialog.getByLabel('Account').selectOption({ label: account })
   if (category) await dialog.getByLabel('Category').selectOption(category)
+  if (received) await dialog.getByLabel('Paid or received').selectOption('in')
   await dialog.getByLabel(`Amount in ${account.slice(-4, -1)}`).fill(out)
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toHaveCount(0)
@@ -201,6 +204,50 @@ test('the line about what has no category opens Transactions, which has the same
   await screenshot(page, 'home-leads-to-no-category', { fullPage: false })
 })
 
+test('the lines about pairs and category rules open their pages, which have the same numbers', async ({ page }) => {
+  // The made-up books suggest nothing. A pair: the same amount out of one account and into another.
+  await openPage(page, 'Transactions')
+  const savings = 'Rainy Day Savings (CAD)'
+  await addPayment(page, { date: TODAY, description: 'To the jar', out: '1234.56' })
+  await addPayment(page, { date: TODAY, description: 'From daily', out: '1234.56', account: savings, received: true })
+  // A rule: the category of the same merchant corrected twice.
+  for (const description of ['Harbour Books 11', 'Harbour Books 12']) {
+    await addPayment(page, { date: TODAY, description, out: '12' })
+    const row = page.getByRole('row').filter({ hasText: description })
+    await rowAction(page, row, new RegExp(`^Edit ${description},`), 'Edit')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Category').selectOption('Groceries')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+
+  for (const { line, address, heading, ofOne } of [
+    { line: /pairs? that looks? like/, address: '/transfers', heading: 'Transfers', ofOne: /^Not a transfer: / },
+    {
+      line: /category rules? suggested$/,
+      address: '/category-rules',
+      heading: 'Category rules',
+      ofOne: /^Dismiss the suggested rule: /,
+    },
+  ]) {
+    await page.goto(app.origin)
+    const row = page.getByRole('link', { name: line })
+    await expect(row).toBeVisible()
+    const count = Number(/^\d+/.exec(await row.innerText())![0])
+    expect(count).toBeGreaterThan(0)
+    await screenshot(page, `home-suggests${address}`.replaceAll('/', '-'))
+    await row.click()
+    await expect(page).toHaveURL(`${app.origin}${address}`)
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+    // A stacked row has its buttons in the menu that holding it opens, not in the list.
+    if (test.info().project.use.isMobile) {
+      const list = page.getByRole('table', { name: /suggest/i })
+      await expect(list.locator('[data-row-button]')).toHaveCount(count)
+    } else await expect(page.getByRole('button', { name: ofOne })).toHaveCount(count)
+    await screenshot(page, `home-leads-to${address}`.replaceAll('/', '-'))
+  }
+})
+
 test('Home asks only for what it shows and changes nothing', async ({ page }) => {
   // All is asked for, so that nothing of this first opening is counted below.
   await expect(page.getByRole('link', { name: /^CAD at the end of 2026/ })).toBeVisible()
@@ -234,8 +281,10 @@ test('Home asks only for what it shows and changes nothing', async ({ page }) =>
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
   expect(requests).toContain('GET /api/budgets')
-  expect(requests).toContain('GET /api/transfer-suggestions')
-  expect(requests).toContain('GET /api/rule-suggestions')
+  // Each once, and not again for another currency.
+  for (const list of ['transfer-suggestions', 'rule-suggestions']) {
+    expect(requests.filter((one) => one === `GET /api/${list}`)).toHaveLength(1)
+  }
   // Of the reports only the year ahead, and of the transactions only the count of those without a category, once.
   expect(requests.filter((one) => /reports(?!\/forecast)|\/api\/transactions/.test(one))).toEqual([
     'GET /api/transactions',

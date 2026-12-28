@@ -22,10 +22,12 @@ import type {
 } from '../../app/data/types.ts'
 import Budgets from '../../app/routes/budgets.tsx'
 import CashFlow from '../../app/routes/cash-flow.tsx'
+import CategoryRules from '../../app/routes/category-rules.tsx'
 import Home from '../../app/routes/home.tsx'
 import Reports from '../../app/routes/reports.tsx'
 import routes from '../../app/routes.ts'
 import Transactions from '../../app/routes/transactions.tsx'
+import Transfers from '../../app/routes/transfers.tsx'
 
 /** The 28th of December: the rent of 1 January may be entered already. */
 const DAY = new Date(2030, 11, 28, 12)
@@ -42,8 +44,8 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(DAY)
-  // The server's forecast, as the Reports page and the server's own source ask for it.
-  vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(forecastFor(url))))
+  // The server's forecast, as the Reports page and the server's own source ask for it. Nothing is suggested.
+  vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(url.includes('suggestions') ? [] : forecastFor(url))))
 })
 afterEach(() => {
   cleanup()
@@ -182,6 +184,27 @@ const MONTHS = [
   kept('2030-12', '300.00', '-275.00', '25.00'),
   kept('2030-12', '50.00', '-60.00', '-10.00', 'PHP'),
 ]
+
+const PAIRS_ASKED = 'GET /api/transfer-suggestions'
+const RULES_ASKED = 'GET /api/rule-suggestions'
+type Suggestions = { pairs: number | 'fails'; rules: number | 'fails' }
+
+/**
+ * A server that suggests so many, as `answers` has it when it is asked. Returns what was asked of the
+ * two, as it is asked.
+ */
+function suggest(answers: Suggestions) {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', (url: string, request?: RequestInit) => {
+    const name = url === '/api/transfer-suggestions' ? 'pairs' : url === '/api/rule-suggestions' ? 'rules' : null
+    if (!name) return Promise.resolve(Response.json(url.includes('reports') ? forecastFor(url) : []))
+    asked.push(`${request?.method ?? 'GET'} ${url}`)
+    const count = answers[name]
+    if (count === 'fails') return Promise.resolve(Response.json({}, { status: 500 }))
+    return Promise.resolve(Response.json(name === 'pairs' ? pairsOf(count) : rulesOf(count)))
+  })
+  return asked
+}
 
 type Answers = Partial<
   Pick<
@@ -345,27 +368,36 @@ test('leads with what is in the accounts, then the month and the budgets low or 
 test.each([
   ['with the server', true],
   ['with sample data', false],
-])('%s, Home shows where the year is going and the suggested pairs and rules', async (_, savesBooks) => {
-  show({
+])('%s, Home shows where the year is going, and only the server suggests pairs and rules', async (_, savesBooks) => {
+  const asked = suggest({ pairs: 2, rules: 1 })
+  const { client } = show({
     savesBooks,
-    answers: {
-      getForecast: (name) => Promise.resolve(forecast(name, '1500.00')),
-      countSuggestions: () => Promise.resolve({ pairs: 2, rules: 1 }),
-    },
+    answers: { getForecast: (name) => Promise.resolve(forecast(name, '1500.00')) },
   })
   await budgetsNamed()
-  await screen.findByRole('region', { name: 'To look at' })
-  expect(groups()).toEqual(['December so far', 'Budgets low or over', 'Where this is going', 'To look at'])
+  if (savesBooks) await screen.findByRole('link', { name: /category rule suggested/ })
+  await waitFor(() => expect(client.isFetching()).toBe(0))
+  expect(groups()).toEqual([
+    'December so far',
+    'Budgets low or over',
+    'Where this is going',
+    ...(savesBooks ? ['To look at'] : []),
+  ])
   const year = group('Where this is going')
   await waitFor(() => expect(text(year)).toContain('CAD at the end of 2030'))
   expect(text(year)).toContain('If December goes on like the months before')
   expect(text(year)).toContain('1,500.00')
-  const look = group('To look at')
-  expect(text(look)).toContain('2 pairs that look like transfers')
-  expect(text(look)).toContain('1 category rule suggested')
-  // The pages behind these rows need the server: with sample data they lead nowhere.
-  const links = [...year.querySelectorAll('a'), ...look.querySelectorAll('a')].map((one) => one.getAttribute('href'))
-  expect(links).toEqual(savesBooks ? ['/reports/forecast?currency=CAD', '/transfers', '/category-rules'] : [])
+  // The page behind this row needs the server: with sample data it leads nowhere.
+  expect([...year.querySelectorAll('a')].map((one) => one.getAttribute('href'))).toEqual(
+    savesBooks ? ['/reports/forecast?currency=CAD'] : [],
+  )
+  expect(asked.sort()).toEqual(savesBooks ? [RULES_ASKED, PAIRS_ASKED] : [])
+  if (savesBooks) {
+    expect(await rowsOf('To look at')).toEqual([
+      '2 pairs that look like transfers > /transfers',
+      '1 category rule suggested > /category-rules',
+    ])
+  }
 })
 
 test.each([
@@ -388,18 +420,156 @@ test('with nothing suggested there is nothing to look at, and with no month to g
 
 test('the year and the suggestions each say when they could not be loaded, and try again', async () => {
   const year = failing(() => Promise.resolve(forecast('CAD', '1500.00')))
-  const counts = failing(() => Promise.resolve({ pairs: 50, rules: 0 }))
-  show({ answers: { getForecast: year.ask, countSuggestions: counts.ask } })
+  const answers: Suggestions = { pairs: 'fails', rules: 'fails' }
+  suggest(answers)
+  show({ savesBooks: true, answers: { getForecast: year.ask } })
   const going = await screen.findByRole('region', { name: 'Where this is going' })
   const look = await screen.findByRole('region', { name: 'To look at' })
   await within(going).findByRole('alert')
   year.fails = false
   fireEvent.click(within(going).getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(text(going)).toContain('1,500.00'))
-  counts.fails = false
+  expect(text(look)).not.toMatch(/\d/)
+  answers.pairs = 50
+  answers.rules = 3
   fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
   // The server suggests no more than fifty at a time.
   await waitFor(() => expect(text(group('To look at'))).toContain('50 or more pairs that look like transfers'))
+  await waitFor(() => expect(text(group('To look at'))).toContain('3 category rules suggested'))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+// The pairs that look like transfers, and the suggested category rules.
+
+test.each([
+  [1, 1, ['1 pair that looks like a transfer', '1 category rule suggested']],
+  [2, 3, ['2 pairs that look like transfers', '3 category rules suggested']],
+  [49, 50, ['49 pairs that look like transfers', '50 category rules suggested']],
+  [50, 0, ['50 or more pairs that look like transfers']],
+  [0, 2, ['2 category rules suggested']],
+  [0, 0, []],
+])('with %i pairs and %i rules, Home says so', async (pairs, rules, words) => {
+  suggest({ pairs, rules })
+  const { client } = show({ savesBooks: true })
+  await budgetsNamed()
+  await waitFor(() => expect(client.isFetching()).toBe(0))
+  const shown = screen.queryByRole('region', { name: 'To look at' })
+  expect([...(shown?.querySelectorAll('a') ?? [])].map(text)).toEqual(words)
+  expect(shown === null).toBe(words.length === 0)
+})
+
+test.each([
+  ['pairs', '1 category rule suggested', '2 pairs that look like transfers', PAIRS_ASKED],
+  ['rules', '2 pairs that look like transfers', '1 category rule suggested', RULES_ASKED],
+] as const)('when the %s fail, the rest stays, and only they are asked for again', async (name, stays, comes, again) => {
+  const answers: Suggestions = { pairs: 2, rules: 1, [name]: 'fails' }
+  const asked = suggest(answers)
+  const count = vi.fn(withoutCategory(4))
+  show({ savesBooks: true, answers: { listTransactions: count } })
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  await within(look).findByRole('alert')
+  await within(look).findByRole('link', { name: stays })
+  await within(look).findByRole('link', { name: '4 transactions without a category' })
+  expect(text(look)).toContain('Not all of this could be loaded.')
+  expect(within(look).queryByRole('link', { name: comes })).toBeNull()
+  // Neither a zero for what did not come.
+  expect(look.querySelectorAll('a')).toHaveLength(2)
+
+  asked.length = 0
+  answers[name] = name === 'pairs' ? 2 : 1
+  fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
+  await within(look).findByRole('link', { name: comes })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(asked).toEqual([again])
+  expect(count).toHaveBeenCalledTimes(1)
+})
+
+test('when only the count of transactions fails, the suggestions are not asked for again', async () => {
+  const asked = suggest({ pairs: 2, rules: 1 })
+  const count = failing(withoutCategory(4))
+  show({ savesBooks: true, answers: { listTransactions: count.ask } })
+  const look = await screen.findByRole('region', { name: 'To look at' })
+  await within(look).findByRole('alert')
+  await within(look).findByRole('link', { name: '1 category rule suggested' })
+  asked.length = 0
+  count.fails = false
+  fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
+  await within(look).findByRole('link', { name: '4 transactions without a category' })
+  expect(asked).toEqual([])
+})
+
+test('the pairs and rules are of all currencies, and stay when another one is shown', async () => {
+  const asked = suggest({ pairs: 2, rules: 1 })
+  show({ savesBooks: true })
+  await screen.findByRole('link', { name: '1 category rule suggested' })
+  const before = await rowsOf('To look at')
+  swipe(-120)
+  expect(figure()).toBe('-PHP 5.50')
+  expect(await rowsOf('To look at')).toEqual(before)
+  expect(asked.sort()).toEqual([RULES_ASKED, PAIRS_ASKED])
+})
+
+/** As many pairs and rules as the server could answer with. */
+const pairsOf = (count: number) =>
+  Array.from({ length: count }, (_, at) => {
+    const side = (id: string, accountName: string, amount: string) => ({
+      id,
+      date: '2030-12-20',
+      description: `Jar ${at}`,
+      accountName,
+      money: { amount, currency: 'CAD' },
+    })
+    return { id: `pair-${at}`, out: side(`out-${at}`, 'Daily', '-10.00'), in: side(`in-${at}`, 'Spare', '10.00') }
+  })
+const rulesOf = (count: number) =>
+  Array.from({ length: count }, (_, at) => ({
+    words: `harbour ${at}`,
+    categoryId: 'Food',
+    category: 'Living',
+    item: 'Food',
+    count: 2,
+    ruleId: null,
+  }))
+
+test.each([
+  [/pairs that look like transfers/, '/transfers', 'Transfers', /^Not a transfer: /, 3],
+  [/category rules suggested/, '/category-rules', 'Category rules', /^Dismiss the suggested rule: /, 2],
+])('the line %s opens its page, which has the same number', async (name, path, heading, ofOne, count) => {
+  suggest({ pairs: 3, rules: 2 })
+  const source = {
+    savesBooks: true,
+    listAccounts: () => Promise.resolve(ACCOUNTS),
+    listCategories: () => Promise.resolve([]),
+    listFavourites: () => Promise.resolve([]),
+    getAccountSummary: () => Promise.resolve(SUMMARY),
+    ...QUIET,
+    getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-05' }),
+    listCashFlowMonths: () => Promise.resolve(MONTHS),
+    listBudgets: () => Promise.resolve({ lines: LINES, totals: [] }),
+  } as unknown as DataSource
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <Home /> },
+      { path: '/transfers', element: <Transfers /> },
+      { path: '/category-rules', element: <CategoryRules /> },
+    ],
+    { initialEntries: ['/'] },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DataContext value={source}>
+        <RouterProvider router={router} />
+      </DataContext>
+    </QueryClientProvider>,
+  )
+  const link = await screen.findByRole('link', { name })
+  expect(text(link)).toMatch(new RegExp(`^${count} `))
+  fireEvent.click(link)
+
+  expect(router.state.location.pathname).toBe(path)
+  await screen.findByRole('heading', { level: 1, name: heading })
+  // Each of them can be said no to, once.
+  await waitFor(() => expect(screen.getAllByRole('button', { name: ofOne })).toHaveLength(count))
 })
 
 // How many transactions have no category.
@@ -428,13 +598,8 @@ test.each([
   [1234, '1,234 transactions without a category'],
   [1, '1 transaction without a category'],
 ])('%i without a category is the first line to look at, in the last group', async (payments, words) => {
-  show({
-    savesBooks: true,
-    answers: {
-      listTransactions: withoutCategory(payments),
-      countSuggestions: () => Promise.resolve({ pairs: 2, rules: 1 }),
-    },
-  })
+  suggest({ pairs: 2, rules: 1 })
+  show({ savesBooks: true, answers: { listTransactions: withoutCategory(payments) } })
   await budgetsNamed()
   await screen.findByRole('link', { name: words })
   await screen.findByRole('link', { name: /category rule suggested/ })
@@ -447,7 +612,8 @@ test.each([
 })
 
 test('with none without a category there is no line for it', async () => {
-  const { client } = show({ answers: { countSuggestions: () => Promise.resolve({ pairs: 1, rules: 0 }) } })
+  suggest({ pairs: 1, rules: 0 })
+  const { client } = show({ savesBooks: true })
   await screen.findByRole('region', { name: 'To look at' })
   await waitFor(() => expect(client.isFetching()).toBe(0))
   expect(lineWithout()).toBeNull()
@@ -471,12 +637,8 @@ test('the count says when it could not be loaded, tries again, and the rest of H
 })
 
 test('a failed count stands below the suggestions that did come', async () => {
-  show({
-    answers: {
-      listTransactions: () => Promise.reject(new Error('No answer')),
-      countSuggestions: () => Promise.resolve({ pairs: 0, rules: 1 }),
-    },
-  })
+  suggest({ pairs: 0, rules: 1 })
+  show({ savesBooks: true, answers: { listTransactions: () => Promise.reject(new Error('No answer')) } })
   const look = await screen.findByRole('region', { name: 'To look at' })
   await waitFor(() => expect(text(look)).toContain('Not all of this could be loaded.'))
   expect(text(look)).toContain('1 category rule suggested')
@@ -950,9 +1112,11 @@ test('without a complete month, it says that there is none to go by', async () =
 
 test('a failed forecast says so and tries again, and the rest of Home works', async () => {
   let fails = true
-  vi.stubGlobal('fetch', (url: string) =>
-    Promise.resolve(fails ? Response.json({}, { status: 500 }) : Response.json(forecastFor(url))),
-  )
+  vi.stubGlobal('fetch', (url: string) => {
+    // Only the forecast fails here.
+    if (url.includes('suggestions')) return Promise.resolve(Response.json([]))
+    return Promise.resolve(fails ? Response.json({}, { status: 500 }) : Response.json(forecastFor(url)))
+  })
   show({ savesBooks: true, answers: FROM_SERVER })
   const alert = await screen.findByRole('alert')
   expect(group(AHEAD_GROUP).contains(alert)).toBe(true)
