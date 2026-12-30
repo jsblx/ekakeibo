@@ -78,3 +78,31 @@ test('on the full page the graph keeps its height, and the room under it scrolls
   await swipe(page, { x: after.x + after.width / 2, y: after.y + 100 }, { x: after.x + after.width / 2 + 5, y: after.y + 20 })
   await expect(open).toHaveCount(0)
 })
+
+test('the full page of Home has the month ends behind the line and the accounts with their shares', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  await page.goto('/')
+  const hero = page.locator('[data-hero]')
+  await expect(page.getByRole('button', { name: 'Show the graph on the full page' })).toBeVisible()
+  const box = (await hero.boundingBox())!
+  const from = { x: box.x + box.width / 2, y: box.y + 30 }
+  await swipe(page, from, { x: from.x + 5, y: from.y + 200 })
+  await expect(page.locator('[data-hero][data-expanded]')).toBeVisible()
+
+  const more = page.locator('[data-hero-more]')
+  await expect(more.getByRole('heading', { name: 'At the end of each month' })).toBeVisible()
+  const months = more.getByRole('table')
+  await expect(months.getByRole('columnheader')).toHaveText(['In the accounts', 'Change'])
+  await expect(months.getByRole('row', { name: /^Jan / })).toContainText(/C\$[\d,]+\.\d\d/)
+
+  const accounts = more.getByRole('list', { name: /accounts$/ })
+  await accounts.scrollIntoViewIfNeeded()
+  await expect(more.getByRole('heading', { name: 'Where it is now' })).toBeVisible()
+  expect(await accounts.getByRole('listitem').count()).toBeGreaterThan(1)
+  await expect(accounts.getByRole('listitem').first()).toContainText(/\d+%.*C\$[\d,]+\.\d\d/)
+  // Nothing is wider than the phone.
+  expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+})

@@ -14,7 +14,16 @@ below the graph goes inside `HeroMore`. The parts to build it from are in
 
 ## Home
 
-To be filled in by the change for Home: what its full page shows, and why.
+Someone who opens Home asks how much there is, which way it is going, and where it is.
+
+- Key figures for the year so far: what is there now, the change since the year began (amount and
+  percent), and the highest and lowest month end. With the kept bars: kept in the year, best and worst month.
+- Where it is now: each account of the currency with its share of what is held, largest first, as a
+  bar. The small graph only has the sum. A debt is shown with its minus and no share.
+- The numbers behind the graph that shows: for the line, what was in the accounts at the end of each
+  month and the change from the month before; for the bars, kept per month with a running total.
+
+All of it is for the currency shown, from what Home had already loaded; no new query was needed.
 
 ## Transactions
 

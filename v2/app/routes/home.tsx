@@ -7,12 +7,13 @@ import { keptOf, KeptBars } from '../components/CashFlowGraph.tsx'
 import { useCurrencyChoice } from '../components/currency.ts'
 import { DataList, type Column } from '../components/DataList.tsx'
 import { EditIcon } from '../components/Controls.tsx'
+import { HomeGraphPage } from '../components/HomeGraphPage.tsx'
 import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { countText } from '../components/PagedList.tsx'
 import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
-import { Dots, Figure, GraphSwitch, Hero, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
+import { Dots, Figure, GraphSwitch, Hero, HeroMore, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
@@ -470,6 +471,19 @@ export default function Home() {
                 void flow.refetch()
               }}
             />
+            {/* Under the graph while it fills the page. */}
+            <HeroMore>
+              <HomeGraphPage
+                view={view}
+                cash={cash}
+                currency={currency}
+                month={month}
+                firstMonth={firstMonth}
+                months={months}
+                accounts={accounts.data}
+                balances={summary.data?.balances ?? []}
+              />
+            </HeroMore>
             {currencies.length > 1 && (
               <ul className={styles.also} aria-label="In other currencies">
                 {have

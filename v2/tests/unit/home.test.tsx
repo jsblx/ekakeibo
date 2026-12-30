@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ComponentType } from 'react'
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { accountShares, changeOf, monthEnds, runningKept } from '../../app/components/HomeGraphPage.tsx'
 import { Nav } from '../../app/components/Nav.tsx'
 import { countText } from '../../app/components/PagedList.tsx'
 import { READ_MS } from '../../app/components/Page.tsx'
@@ -1841,4 +1842,92 @@ test('a currency without any budget still opens Budgets in it, and another can b
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'CAD' }))
   expect((await screen.findAllByText('Far over')).length).toBeGreaterThan(0)
   expect(figure()).toContain('C$')
+})
+
+test('the change is an amount and a share of what there was, and there is no share of nothing or of a debt', () => {
+  expect(changeOf('1000.00', '1125.00')).toEqual({ amount: '125.00', percent: '12.5' })
+  expect(changeOf('800.00', '600.00')).toEqual({ amount: '-200.00', percent: '-25.0' })
+  expect(changeOf('0.00', '50.00').percent).toBeNull()
+  expect(changeOf('-10.00', '50.00').percent).toBeNull()
+})
+
+test('each month end has the change from the month before, January from what the year began with', () => {
+  expect(monthEnds({ before: '900.00', months: ['850.00', '975.00', '975.00'] }, '2030-03')).toEqual([
+    { month: '2030-01', amount: '850.00', change: '-50.00' },
+    { month: '2030-02', amount: '975.00', change: '125.00' },
+    { month: '2030-03', amount: '975.00', change: '0.00' },
+  ])
+})
+
+test('what was kept is added up month by month, from the first month with data, in one currency', () => {
+  expect(runningKept(MONTHS, 'CAD', '2030-10', '2030-12')).toEqual([
+    { month: '2030-10', kept: '0.00', total: '0.00' },
+    { month: '2030-11', kept: '-40.00', total: '-40.00' },
+    { month: '2030-12', kept: '25.00', total: '-15.00' },
+  ])
+  // From January when there was data before the year.
+  expect(runningKept(MONTHS, 'PHP', '2029-05', '2030-12').map((one) => one.total).slice(-2)).toEqual(['0.00', '-10.00'])
+})
+
+test('the accounts of a currency come largest first with their share of what is held, a debt last and without one', () => {
+  const accounts = [...ACCOUNTS, { id: 'd', name: 'Card', currency: 'CAD', ownerId: 'me', isMine: true }]
+  const balances = [
+    { accountId: 'a', balance: '250.00' },
+    { accountId: 'b', balance: '750.00' },
+    { accountId: 'c', balance: '99.00' },
+    { accountId: 'd', balance: '-120.00' },
+  ]
+  expect(accountShares(accounts, balances, 'CAD')).toEqual([
+    { id: 'b', name: 'Spare', balance: '750.00', share: 75 },
+    { id: 'a', name: 'Daily', balance: '250.00', share: 25 },
+    { id: 'd', name: 'Card', balance: '-120.00', share: null },
+  ])
+})
+
+test('on a phone the full page of Home lists the month ends and the accounts of the sample data, and the months kept', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
+  const source = createSampleSource()
+  cleanup()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DataContext value={source}>
+        <MemoryRouter>
+          <Home />
+        </MemoryRouter>
+      </DataContext>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the graph on the full page' }))
+  const section = (name: string) => screen.getByRole('heading', { name }).parentElement!
+  const money = /^-?C\$[\d,]+\.\d\d$/
+
+  // The numbers behind the line: every month of the year, each with what there was and the change.
+  const ends = within(await waitFor(() => section('At the end of each month'))).getAllByRole('row').slice(1)
+  expect(ends.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(
+    ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  )
+  for (const row of ends) {
+    expect(within(row).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      expect.stringMatching(money),
+      expect.stringMatching(money),
+    ])
+  }
+  expect(within(section('2030 so far')).getByText(/^Change in 2030/)).toBeTruthy()
+
+  // The accounts in CAD, as many as the sample data has, the largest first.
+  const cad = (await source.listAccounts()).filter((account) => account.currency === 'CAD')
+  const { balances } = await source.getAccountSummary({ month: '2030-12' })
+  const expected = accountShares(cad, balances, 'CAD')
+  const accounts = await waitFor(() => within(section('Where it is now')).getAllByRole('listitem'))
+  expect(accounts.map((item) => item.querySelector('span')!.textContent)).toEqual(expected.map((one) => one.name))
+  expect(accounts.length).toBeGreaterThan(1)
+  for (const item of accounts) expect(item.querySelector('b')!.textContent).toMatch(money)
+
+  // The other graph has its own numbers under it.
+  fireEvent.click(screen.getByRole('button', { name: /In the accounts/ }))
+  const kept = within(await waitFor(() => section('Kept each month')))
+  expect(kept.getAllByRole('columnheader').map((one) => one.textContent)).toEqual(['Kept', 'Total so far'])
+  expect(kept.getAllByRole('row').length).toBeGreaterThan(1)
+  expect(screen.queryByRole('heading', { name: 'At the end of each month' })).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Where it is now' })).toBeTruthy()
 })
