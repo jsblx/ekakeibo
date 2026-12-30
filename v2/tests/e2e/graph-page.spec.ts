@@ -107,6 +107,42 @@ test('the full page of Home has the month ends behind the line and the accounts 
   expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 
+test('the full page of Cash Flow has three graphs of the year, the month against its average and every month', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  await page.goto('/cash-flow')
+  const hero = page.locator('[data-hero]')
+  const box = (await hero.boundingBox())!
+  const from = { x: box.x + box.width / 2, y: box.y + 30 }
+  await swipe(page, from, { x: from.x + 5, y: from.y + 200 })
+  const more = page.locator('[data-hero][data-expanded] [data-hero-more]')
+  await expect(more).toBeVisible()
+
+  // What was kept, what came in and what went out, each with a bar for every month.
+  for (const name of ['Kept', 'Income', 'Spending']) {
+    const graph = more.getByRole('img', { name: `${name} in each month`, exact: true })
+    await expect(graph).toBeVisible()
+    await expect(graph.locator('[data-month]')).toHaveCount(12)
+  }
+  await expect(more.getByRole('heading', { name: /against the average month/ })).toBeVisible()
+  await expect(more.getByText(/^Savings rate, /).first()).toBeVisible()
+
+  // Every month in numbers, each amount with its symbol, within the width of the phone.
+  const list = more.locator('section', { has: page.getByRole('heading', { name: 'Every month' }) })
+  await expect(list.getByRole('columnheader')).toHaveText(['In', 'Out', 'Kept', 'Kept so far'])
+  await list.scrollIntoViewIfNeeded()
+  expect(await list.getByRole('row').count()).toBeGreaterThan(1)
+  await expect(list.getByRole('row').nth(1).getByRole('cell').first()).toHaveText(/^C\$[\d,]+\.\d\d$/)
+  expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  // The name of each month fits beside its four amounts.
+  const name = list.getByRole('row').nth(1).getByRole('rowheader')
+  expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  // The categories of the month are still there.
+  await expect(more.getByRole('heading', { name: 'Spending' })).toBeVisible()
+})
+
 test('the full page of Budgets has the figures of the month and a bar with a pace mark for each budget', async ({
   page,
   isMobile,

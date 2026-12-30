@@ -41,7 +41,21 @@ of the highest and lowest balance (only month ends are loaded, so "when" is a mo
 
 ## Cash Flow
 
-To be filled in by the change for Cash Flow: what its full page shows, and why.
+- Three small graphs of the year, each with its own scale and the shown month marked: kept (below a
+  zero line when more went out than came in), income, spending. One graph of the net hides whether a
+  bad month came from less income or more spending; side by side they answer that.
+- The month against the average month of the year up to it (in, out, kept, and the difference), and
+  the savings rate (kept as a share of income) for the month and for the year so far: is this month
+  usual, and how much of what comes in stays.
+- Every month in numbers (in, out, kept) with what was kept so far in the year: the figures behind
+  the bars, and where the year stands.
+- The categories of the month (spending with its share, income) stay at the end. Their change against
+  the month before is left out: the page loads the categories of one month only, so it would need a
+  new server query.
+
+The sums are in `v2/app/components/CashFlowYear.tsx`. For this, `MiniBars` got `out` (bars of
+spending rise while the amount keeps its minus), `KeyFigures` takes a `text` where a figure is no
+amount, and `AmountRows` sets a fourth column in smaller text so the names fit on a phone.
 
 ## Budgets
 

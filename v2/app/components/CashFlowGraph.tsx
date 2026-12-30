@@ -12,6 +12,7 @@ import {
 } from '../data/money.ts'
 import type { CashFlowLine, CashFlowMonth, CashFlowTotal } from '../data/types.ts'
 import styles from './CashFlowGraph.module.css'
+import { CashFlowYear } from './CashFlowYear.tsx'
 import { Money } from './Money.tsx'
 import { GraphSwitch, HeroMore } from './Page.tsx'
 
@@ -54,6 +55,15 @@ export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
       </div>
       {/* Under the graph while it fills the page. */}
       <HeroMore>
+        {shown.months && (
+          <CashFlowYear
+            currency={shown.total.currency}
+            month={shown.month}
+            thisMonth={shown.thisMonth}
+            firstMonth={shown.firstMonth}
+            months={shown.months}
+          />
+        )}
         <Categories lines={lines} currency={shown.total.currency} />
       </HeroMore>
     </>

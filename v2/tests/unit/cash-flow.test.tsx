@@ -4,7 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Nav } from '../../app/components/Nav.tsx'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { averageMonth, savingsRate, yearMonths } from '../../app/components/CashFlowYear.tsx'
+import { addAmounts } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
+import { createSampleSource } from '../../app/data/sample/source.ts'
 import { cashFlowTotals } from '../../app/data/totals.ts'
 import type { CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Kind } from '../../app/data/types.ts'
 import CashFlow from '../../app/routes/cash-flow.tsx'
@@ -464,4 +467,77 @@ test('opened again from the menu, the page starts as it always does', async () =
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Cash Flow' }))
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
   expect(new Set(asked.map((query) => query.month))).toEqual(new Set(['2030-06']))
+})
+
+const month = (name: string, income: string, spending: string, currency = 'CAD'): CashFlowMonth => ({
+  month: name,
+  currency,
+  income,
+  spending,
+  net: addAmounts(income, spending),
+})
+
+test('the year has each month with what was kept up to it, the average month and the savings rate', () => {
+  const months = [
+    month('2030-02', '3000.00', '-2000.00'),
+    month('2030-02', '9.00', '-1.00', 'PHP'),
+    month('2030-03', '3000.00', '-3500.50'),
+    month('2030-05', '1000.00', '-400.00'),
+  ]
+  // From the first month with data to the one of today; April has nothing.
+  const rows = yearMonths(months, 'CAD', '2030-03', '2030-02', '2030-06')
+  expect(rows.map((row) => [row.month, row.net, row.running])).toEqual([
+    ['2030-02', '1000.00', '1000.00'],
+    ['2030-03', '-500.50', '499.50'],
+    ['2030-04', '0.00', '499.50'],
+    ['2030-05', '600.00', '1099.50'],
+    ['2030-06', '0.00', '1099.50'],
+  ])
+  expect(averageMonth(rows.slice(0, 3), 'CAD')).toEqual({ income: '2000.00', spending: '-1833.50', net: '166.50' })
+  expect(averageMonth([], 'CAD').net).toBe('0.00')
+  expect(savingsRate('1000.00', '3000.00')).toBe('33.3')
+  expect(savingsRate('-500.50', '3000.00')).toBe('-16.7')
+  expect(savingsRate('-10.00', '0.00')).toBeNull()
+})
+
+test('on the full page, the sample data has the three graphs of the year, the month against the average and every month', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  mount(createSampleSource())
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the graph on the full page' }))
+  const more = within(document.querySelector<HTMLElement>('[data-hero-more]')!)
+  await more.findByRole('heading', { name: '2030, month by month' })
+  // Each graph has a bar for every month of the year, and June stands out.
+  for (const name of ['Kept', 'Income', 'Spending']) {
+    const bars = [...more.getByRole('img', { name: `${name} in each month` }).querySelectorAll<HTMLElement>('[data-month]')]
+    expect(bars.length).toBe(12)
+    expect(bars.filter((one) => one.className).map((one) => one.dataset.month)).toEqual(['2030-06'])
+  }
+  // What went out keeps its minus, and its bars stand up as those of what came in.
+  const spending = more.getByRole('img', { name: 'Spending in each month' })
+  expect(spending.parentElement!.querySelector('figcaption b')!.textContent).toMatch(/^-C\$/)
+  expect(spending.querySelector('[data-zero]')).toBeNull()
+
+  const cells = (row: HTMLElement) =>
+    within(row)
+      .getAllByRole('cell')
+      .map((one) => one.textContent)
+  const against = within(more.getByRole('heading', { name: /^Jun against the average month, \w+ to Jun, so far$/ }).parentElement!)
+  expect(against.getAllByRole('columnheader').map((one) => one.textContent)).toEqual(['Jun', 'Average', 'Difference'])
+  const [now, average, difference] = cells(against.getByRole('row', { name: /^Kept/ }))
+  expect(now).toMatch(/^-?C\$[\d,]+\.\d\d$/)
+  expect(average).toMatch(/^-?C\$[\d,]+\.\d\d$/)
+  expect(difference).toMatch(/^-?C\$[\d,]+\.\d\d$/)
+  expect(against.getByText('Savings rate, Jun').nextElementSibling!.textContent).toMatch(/^-?[\d.]+%$/)
+
+  // Every month in numbers, to June, and the last of what was kept so far is the sum of what was kept.
+  const list = within(more.getByRole('heading', { name: 'Every month' }).parentElement!)
+  expect(list.getAllByRole('columnheader').map((one) => one.textContent)).toEqual(['In', 'Out', 'Kept', 'Kept so far'])
+  const rows = list.getAllByRole('row').slice(1)
+  expect(rows.at(-1)!.textContent).toMatch(/^Jun/)
+  expect(rows.at(-1)!.className).not.toBe('')
+  const plain = (shown: string) => shown.replace(/[C$,]/g, '')
+  expect(plain(cells(rows.at(-1)!)[3]!)).toBe(addAmounts('0.00', ...rows.map((row) => plain(cells(row)[2]!))))
+  expect(cells(rows[0]!)[1]).toMatch(/^-C\$/)
+  // The categories of the month are still there.
+  expect(more.getByRole('heading', { name: 'Spending' })).toBeTruthy()
 })

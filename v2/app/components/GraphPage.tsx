@@ -21,7 +21,8 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 /**
  * Rows of a name and one to three amounts, each with its symbol and, where money went out, its minus.
- * The amounts of a column end on one line, so their decimal points stand under each other.
+ * The amounts of a column end on one line, so their decimal points stand under each other. With a
+ * fourth column the text is smaller, so that the names still fit beside them on a phone.
  */
 export function AmountRows({
   columns,
@@ -33,7 +34,7 @@ export function AmountRows({
   rows: readonly { label: string; amounts: readonly Value[]; on?: boolean }[]
 }) {
   return (
-    <table className={styles.rows}>
+    <table className={`${styles.rows} ${columns && columns.length > 3 ? styles.dense : ''}`}>
       {columns && (
         <thead>
           <tr>
@@ -62,15 +63,15 @@ export function AmountRows({
   )
 }
 
-/** Two to four figures side by side, each a small label over its amount. */
-export function KeyFigures({ figures }: { figures: readonly { label: string; money: Value }[] }) {
+/** Two to four figures side by side, each a small label over its amount, or over `text` where it is no amount. */
+export function KeyFigures({ figures }: { figures: readonly { label: string; money?: Value; text?: string }[] }) {
   return (
     <dl className={styles.figures}>
       {figures.map((figure) => (
         <div key={figure.label}>
           <dt>{figure.label}</dt>
           <dd>
-            <Money money={figure.money} />
+            {figure.money ? <Money money={figure.money} /> : figure.text}
           </dd>
         </div>
       ))}
@@ -88,14 +89,18 @@ export function MiniBars({
   currency,
   months,
   month,
+  out = false,
 }: {
   title: string
   currency: Currency
   months: readonly { month: string; amount: string }[]
   /** The month that the page shows. */
   month: string
+  /** The amounts are of what went out: the more, the higher the bar, and the amount keeps its minus. */
+  out?: boolean
 }) {
-  const amounts = months.map((one) => one.amount)
+  const sizes = months.map((one) => ({ month: one.month, amount: out ? negate(one.amount) : one.amount }))
+  const amounts = sizes.map((one) => one.amount)
   const high = amounts.reduce(larger, '0')
   const low = negate(amounts.map(negate).reduce(larger, '0'))
   const range = subtract(high, low)
@@ -112,7 +117,7 @@ export function MiniBars({
         )}
       </figcaption>
       <div className={styles.bars} role="img" aria-label={`${title} in each month`}>
-        {months.map((one) => {
+        {sizes.map((one) => {
           const height = percentOf(absolute(one.amount), range)
           const below = signOf(one.amount) < 0
           return (

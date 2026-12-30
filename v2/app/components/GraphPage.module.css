@@ -35,6 +35,16 @@
   font-size: var(--text-tab);
 }
 
+/* Four amounts beside a name. */
+.dense {
+  font-size: var(--text-tab);
+}
+
+.dense th,
+.dense td {
+  padding-left: var(--space-2);
+}
+
 /* The name takes the room that the amounts leave. */
 .rows tbody th {
   width: 100%;

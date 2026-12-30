@@ -234,3 +234,8 @@
   margin: 0;
   color: var(--color-on-field-muted);
 }
+
+/* The savings rates, under the month against its average. */
+.rates {
+  margin-top: var(--space-3);
+}
