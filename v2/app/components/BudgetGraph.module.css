@@ -42,8 +42,9 @@
   outline-offset: 3px;
 }
 
-/* A bar for what was spent in a month, a line for its budget. */
+/* A bar for what was spent in a month, a line for the budgets. */
 .bars {
+  position: relative;
   display: flex;
   height: 68px;
   margin-top: 10px;
@@ -73,25 +74,35 @@
   background-color: var(--color-graph);
 }
 
-.bars em {
+/* The budgets, as one line over the bars. Of the same width however far the drawing is stretched. */
+.bars svg {
   position: absolute;
-  right: 0;
-  left: 0;
-  height: 2px;
-  margin-bottom: -1px;
-  background-color: var(--color-on-field);
-  box-shadow:
-    0 1.5px var(--color-field),
-    0 -1.5px var(--color-field);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
 
-/* Today's budget, where that of the month is not known. Three dashes a month, also over a bar. */
-.bars em.guess {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--color-on-field) 0 20%,
-    var(--color-field) 20% calc(100% / 3)
-  );
+.bars polyline {
+  fill: none;
+  stroke: var(--color-on-field);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Keeps the line apart from the bars it crosses. */
+.bars polyline.halo {
+  stroke: var(--color-field);
+  stroke-width: 5;
+}
+
+/* Today's budget, where that of the month is not known. */
+.bars polyline.guess {
+  stroke-dasharray: 5 4;
+  stroke-linecap: butt;
 }
 
 /* Over the budget: an arrow on top of the bar. */

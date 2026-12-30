@@ -54,8 +54,9 @@ function UsedSoFar({ lines, currency, today }: { lines: BudgetLine[]; currency: 
 }
 
 /**
- * What was spent in each month as a bar, and its budget as a line. For a month before budgets were
- * kept, the line is dashed and stands for today's budget: such a month is never called over.
+ * What was spent in each month as a bar, and the budgets as one line across the months. For the months
+ * before budgets were kept, the line is dashed and stands for today's budget: such a month is never
+ * called over.
  */
 function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: string; currency: Currency }) {
   const last = months.length - 1
@@ -72,6 +73,12 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
   const bar = bars[at]!
   const unknown = bars.some((one) => !one.kept)
   const over = bars.filter((one) => one.over).map((one) => formatMonth(one.month))
+
+  // The line goes through the middle of each month. Dashed up to the first month with a budget of its own.
+  const point = (one: (typeof bars)[number], i: number) => `${i + 0.5},${100 - size(one.planned, largest)}`
+  const first = bars.findIndex((one) => one.kept)
+  const guessed = (first < 0 ? bars : bars.slice(0, first + 1)).map(point).join(' ')
+  const kept = first < 0 ? '' : bars.slice(first).map((one, i) => point(one, first + i)).join(' ')
 
   const show = (amount: string) => formatMoney({ amount, currency })
   const difference = subtract(bar.spent, bar.planned)
@@ -108,10 +115,14 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
           {bars.map((one, i) => (
             <span key={one.month} className={i === at ? styles.on : undefined} data-month={one.month}>
               <i style={{ height: `${size(one.spent, largest)}%` }} />
-              <em className={one.kept ? undefined : styles.guess} style={{ bottom: `${size(one.planned, largest)}%` }} />
               {one.over && <u style={{ bottom: `${size(one.spent, largest)}%` }} />}
             </span>
           ))}
+          <svg viewBox={`0 0 ${bars.length} 100`} preserveAspectRatio="none">
+            <polyline className={styles.halo} points={bars.map(point).join(' ')} />
+            {first !== 0 && <polyline className={styles.guess} points={guessed} data-budget="guessed" />}
+            {kept && <polyline points={kept} data-budget="kept" />}
+          </svg>
         </div>
         <div className={styles.letters}>
           {bars.map((one, i) => (

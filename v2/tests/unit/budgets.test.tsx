@@ -170,19 +170,22 @@ const MONTHS: BudgetMonth[] = Array.from({ length: 12 }, (_, i) => ({
 const slider = () => screen.findByRole<HTMLInputElement>('slider', { name: /^Spent against budget/ })
 const columns = () => [...document.querySelectorAll('[data-month]')]
 
-test('the graph has a bar for each month and its budget, and marks the months that went over', async () => {
+test('the graph has a bar for each month and a line for the budgets, and marks the months that went over', async () => {
   show([budget({})], MONTHS)
   const input = await slider()
   expect(columns().map((column) => column.getAttribute('data-month'))).toEqual(MONTHS.map(({ month }) => month))
   // An arrow only where more was spent than what was planned then, also by one cent.
   expect(columns().flatMap((column, i) => (column.querySelector('u') ? [i] : []))).toEqual([5, 11])
-  // Before budgets were kept, the line is dashed and at today's budget, however much was spent.
-  const guessed = columns().flatMap((column, i) => (column.querySelector(`em.${graphStyles.guess}`) ? [i] : []))
-  expect(guessed).toEqual([0, 1])
-  // The largest of all is the whole height: 500 spent, so a budget of 100 is a fifth of it.
+  // The budgets are one line through the middle of each month. Before budgets were kept it is dashed
+  // and at today's budget, however much was spent. The largest of all is the whole height: 500 spent,
+  // so a budget of 100 is a fifth of it, and one of 120 a little more.
+  const line = (which: string) => document.querySelector(`polyline[data-budget="${which}"]`)!
+  expect(line('guessed').getAttribute('class')).toBe(graphStyles.guess)
+  expect(line('guessed').getAttribute('points')).toBe('0.5,80 1.5,80 2.5,80')
+  expect(line('kept').getAttribute('points')).toBe(
+    '2.5,80 3.5,80 4.5,80 5.5,76 6.5,80 7.5,80 8.5,80 9.5,80 10.5,80 11.5,80',
+  )
   expect((columns()[0]!.querySelector('i') as HTMLElement).style.height).toBe('100%')
-  expect((columns()[0]!.querySelector('em') as HTMLElement).style.bottom).toBe('20%')
-  expect((columns()[11]!.querySelector('em') as HTMLElement).style.bottom).toBe('20%')
   expect(screen.getByText('Dashed: today’s budget, not that of then.')).toBeTruthy()
   expect(input.getAttribute('aria-label')).toMatch(/Over the budget in \w+ \d{4} and \w+ \d{4}$/)
 })
