@@ -3,7 +3,17 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { CategoryDetails } from '../../app/data/books-types.ts'
 import { REPORTS, type RatiosReport } from '../../app/data/report-types.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
-import type { AccountSummary, BudgetList, CashFlow, LooseEntry, LooseEntryPage, Page, TransactionPage } from '../../app/data/types.ts'
+import type {
+  AccountSummary,
+  BudgetList,
+  BudgetMonths,
+  CashFlow,
+  LooseEntry,
+  LooseEntryPage,
+  Page,
+  SharedPayment,
+  TransactionPage,
+} from '../../app/data/types.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
 import type { ReviewedRow, SavedImport } from '../../app/data/import-types.ts'
 import { readWorkbook } from '../read-xlsx.ts'
@@ -369,9 +379,12 @@ describe.each([
     expect((await shared.get<LooseEntryPage>('loose-entries')).items).toEqual([])
     expect(await shared.get<TransactionPage>(`transactions?account=${privateAccount}`)).toMatchObject({ notes: [], noteCount: 0 })
 
-    // Budgets, projects and how often a category is used stay with the owner.
+    // Budgets, projects and how often a category is used stay with the owner. What was spent on the
+    // shared account counts in the months of the member, who has no budget of their own here.
     expect((await shared.get<BudgetList>(`budgets?today=${TODAY}`)).lines).toEqual([])
-    expect(await shared.get('budgets/months?from=2030-06&until=2030-06')).toEqual([])
+    expect(await shared.get('budgets/months?from=2030-06&until=2030-06')).toEqual([
+      { currency: 'CAD', months: [{ month: '2030-06', spent: '12.50', budget: null }] },
+    ])
     expect(await shared.get('projects')).toEqual([])
     expect(await shared.get('favourites/budgets')).toEqual([])
     expect(await shared.get('category-rules')).toEqual([])
@@ -427,7 +440,6 @@ describe.each([
         ['GET', `transactions/${splitPayment}`],
         ['PUT', `transactions/${privateTransaction}/category-and-notes`, notesFor(category)],
         ['PUT', `transactions/${splitPayment}/category-and-notes`, notesFor(null)],
-        ['POST', 'transactions', transaction(sharedAccount, { categoryId: null })],
         ['POST', 'transactions', transaction(privateAccount, { categoryId: null })],
         // One's own account with a category of the owner, and the other way round.
         ['POST', 'transactions', transaction(own)],
@@ -444,7 +456,6 @@ describe.each([
         ['PATCH', `projects/${project}/entries/${entry}`, ENTRY],
         ['DELETE', `projects/${project}/entries/${entry}`],
         ['PUT', `transactions/${privateTransaction}/category`, { categoryId: null }],
-        ['POST', 'transactions', transaction(sharedAccount, { parts: PARTS })],
         ['POST', 'transactions', transaction(own, { parts: [{ ...PARTS[0], categoryId: category }, PARTS[1]] })],
         ['PUT', `transactions/${privateTransaction}/note`, { note: 'Taken' }],
         ['PUT', `transactions/${splitPayment}/note`, { note: null }],
@@ -487,8 +498,13 @@ describe.each([
           ['DELETE', `transactions/${id}`, { version: versionOf[id] }],
         )
       }
-      if (visitor !== shared) {
+      if (visitor === shared) {
+        // On the shared account they may add, but not with a category of their own.
+        changes.push(['POST', 'transactions', transaction(sharedAccount, { categoryId: ownCategory })])
+      } else {
         changes.push(
+          ['POST', 'transactions', transaction(sharedAccount, { categoryId: null })],
+          ['POST', 'transactions', transaction(sharedAccount, { parts: PARTS })],
           ['GET', `transactions/${sharedTransaction}`],
           ['PUT', `transactions/${sharedTransaction}/category-and-notes`, notesFor(category)],
           ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: null }],
@@ -534,6 +550,85 @@ describe.each([
     expect((await owner.request('GET', `loose-entries/${secret}`)).status).toBe(404)
     expect((await owner.request('DELETE', `loose-entries/${secret}`, { version })).status).toBe(404)
     await shared.make('DELETE', `loose-entries/${secret}`, { version })
+  })
+
+  test('on a shared account, a member can add a transaction, which belongs to the owner', async () => {
+    const add = (visitor: Visitor, body: object) => visitor.request('POST', 'transactions', body)
+    const response = await add(shared, transaction(sharedAccount, { description: 'Bakery by the member', note: 'For us' }))
+    expect(response.status).toBe(201)
+    const { id } = (await response.json()) as { id: string }
+
+    const forOwner = (await owner.get<TransactionPage>('transactions')).items.find((item) => item.id === id)!
+    expect(forOwner).toMatchObject({ description: 'Bakery by the member', isMine: true, categoryId: category, note: 'For us' })
+    expect(forOwner.addedBy).toMatch(/^shared/)
+    expect(forOwner.noteBy).toMatch(/^shared/)
+    const forMember = await shared.get<SharedPayment>(`transactions/${id}`)
+    expect(forMember).toMatchObject({ isMine: false, note: 'For us' })
+    expect(forMember.addedBy).toMatch(/^shared/)
+    const { rows } = await t.owner.query('select owner_id, author_id from ekakeibo.transactions where id = $1', [id])
+    expect(rows).toEqual([{ owner_id: owner.id, author_id: shared.id }])
+    // What the owner adds has no author.
+    expect((await owner.get<TransactionPage>('transactions')).items.find((item) => item.id === sharedTransaction)).not.toHaveProperty('addedBy')
+
+    // Not on the other account, not split, and nobody else at all.
+    expect((await add(shared, transaction(privateAccount, { categoryId: null }))).status).toBe(404)
+    const split = await add(shared, transaction(sharedAccount, { parts: PARTS }))
+    expect([split.status, await split.json()]).toEqual([403, { error: 'not_the_owner' }])
+    for (const visitor of [member, stranger]) {
+      expect((await add(visitor, transaction(sharedAccount, { categoryId: null }))).status).toBe(404)
+    }
+    // Having added it gives no right to change or delete it.
+    const version = await owner.version(id)
+    for (const [method, path, body] of [
+      ['PATCH', `transactions/${id}`, transaction(sharedAccount, { version })],
+      ['PATCH', `transactions/${id}`, transaction(sharedAccount, { parts: PARTS, version })],
+      ['DELETE', `transactions/${id}`, { version }],
+      ['PUT', `transactions/${id}/split`, { parts: PARTS, version }],
+    ] as [Method, string, object][]) {
+      expect((await shared.request(method, path, body)).status, `${method} ${path}`).toBe(404)
+    }
+    await owner.make('DELETE', `transactions/${id}`, { version })
+
+    // And no longer once the owner ends the share.
+    const account = await owner.make('POST', 'accounts', { name: 'Trip', currency: 'CAD' })
+    const share = `accounts/${account}/shares/${group}/${shared.id}`
+    await owner.make('PUT', share)
+    expect((await add(shared, transaction(account))).status).toBe(201)
+    await owner.make('DELETE', share)
+    expect((await add(shared, transaction(account))).status).toBe(404)
+    expect((await owner.get<TransactionPage>(`transactions?account=${account}`)).total).toBe(1)
+    await owner.make('DELETE', `accounts/${account}`)
+  })
+
+  test('a shared account counts in the budgets of the member, until the share ends', async () => {
+    // The same code as the category of the owner, written differently.
+    const own = await member.make('POST', 'categories', {
+      code: 'outflow:GROCERIES',
+      item: 'Food shopping',
+      category: 'Living',
+      kind: 'spending',
+    })
+    await member.make('POST', 'budgets', { categoryId: own, currency: 'CAD', amount: '50.00', period: 'monthly' })
+    const used = async () => (await member.get<BudgetList>(`budgets?today=${TODAY}`)).lines.map((line) => line.used)
+    const spent = async () =>
+      (await member.get<BudgetMonths[]>('budgets/months?from=2030-06&until=2030-06'))
+        .filter(({ currency }) => currency === 'CAD')
+        .map(({ months }) => months[0]!.spent)
+    expect([await used(), await spent()]).toEqual([['0.00'], ['0.00']])
+
+    const account = await owner.make('POST', 'accounts', { name: 'Trip', currency: 'CAD' })
+    const share = `accounts/${account}/shares/${group}/${member.id}`
+    await owner.make('PUT', share)
+    await owner.make('POST', 'transactions', transaction(account))
+    await member.make('POST', 'transactions', transaction(account, { amount: '-4.00' }))
+    // Without a category: spending of the month, but in no budget.
+    await member.make('POST', 'transactions', transaction(account, { amount: '-1.00', categoryId: null }))
+    expect([await used(), await spent()]).toEqual([['16.50'], ['17.50']])
+
+    await owner.make('DELETE', share)
+    expect([await used(), await spent()]).toEqual([['0.00'], ['0.00']])
+    await owner.make('DELETE', `accounts/${account}`)
+    await member.make('DELETE', `categories/${own}`)
   })
 
   test('on a shared account, a member can add a note to a payment, and change only their own', async () => {

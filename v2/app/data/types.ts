@@ -71,6 +71,8 @@ export interface Transaction {
   /** About this part of a split alone. */
   partNote?: string
   partNoteBy?: string
+  /** Who added it, if not the owner of the account: somebody it is shared with. */
+  addedBy?: string
   /**
    * Only on a side of a transfer between accounts, which counts neither as spending nor as income.
    * `other` is null if the account of the other side is not shared with the person.
@@ -94,6 +96,7 @@ export type SharedPayment = Pick<
   | 'noteBy'
   | 'partNote'
   | 'partNoteBy'
+  | 'addedBy'
 > & {
   /** There if it is a side of a transfer. */
   transfer?: object

@@ -143,9 +143,15 @@ export async function readBudgetLines(
   const { rows } = await query<Omit<BudgetLine, 'accrued' | 'budgetToDate' | 'remaining'>>(
     `select b.id, c.id as "categoryId", c.item, c.category, c.kind, b.period, b.currency,
        b.amount::text as budget,
+       -- Also what is on accounts shared with the person, under a category of the account's owner with
+       -- the same code as the budget's own.
        (select coalesce(sum(t.amount), 0) from ekakeibo.transactions t
           join ekakeibo.accounts a on a.id = t.account_id and a.currency = b.currency
-        where t.category_id = b.category_id and t.owner_id = $1 and t.transfer_id is null
+          left join ekakeibo.categories tc on tc.id = t.category_id
+        where t.transfer_id is null
+          and ((t.owner_id = $1 and t.category_id = b.category_id)
+            or (t.owner_id <> $1 and lower(tc.code) = lower(c.code)
+              and t.account_id in (select s.account_id from ekakeibo.account_shares s where s.person_id = $1)))
           and t.date >= case b.period when 'monthly' then $4::date else $5::date end
           and t.date < $6::date)::text as used
      from ekakeibo.budgets b join ekakeibo.categories c on c.id = b.category_id
@@ -163,7 +169,7 @@ export async function readBudgetLines(
 
 /**
  * What the person $1 spent in each month from `from` to `until`, both "YYYY-MM", against the budgets
- * as they were then. Only their own books, as for the budgets themselves.
+ * as they were then. The spending is that on all accounts they see, as in Cash Flow; the budgets are their own.
  */
 async function readBudgetMonths(query: Query, personId: string, from: string, until: string): Promise<BudgetMonths[]> {
   const { rows } = await query<{
@@ -182,7 +188,7 @@ async function readBudgetMonths(query: Query, personId: string, from: string, un
        from ekakeibo.transactions t
        join ekakeibo.accounts a on a.id = t.account_id
        left join ekakeibo.categories c on c.id = t.category_id
-       where t.owner_id = $1 and t.transfer_id is null
+       where t.account_id = any (array(${VISIBLE_ACCOUNTS})) and t.transfer_id is null
          and t.date >= $2::date and t.date < $3::date + interval '1 month'
          and (c.kind = 'spending' or (t.category_id is null and t.amount < 0))
        group by 1, 2
@@ -449,7 +455,10 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
         filter,
       )
       const { rows } = await query<
-        Omit<Transaction, 'money' | 'splitId' | 'allParts' | 'transfer' | 'note' | 'noteBy' | 'partNote' | 'partNoteBy'> & {
+        Omit<
+          Transaction,
+          'money' | 'splitId' | 'allParts' | 'transfer' | 'note' | 'noteBy' | 'partNote' | 'partNoteBy' | 'addedBy'
+        > & {
           seq: string
           place: string
           currency: string
@@ -463,6 +472,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
           noteBy: string | null
           partNote: string | null
           partNoteBy: string | null
+          addedBy: string | null
           isTransfer: boolean
           other: { date: string; accountName: string; amount: string; currency: string } | null
         }
@@ -487,6 +497,8 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine",
            page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other,
            page.note, page.part_note as "partNote",
+           -- Who added it, if not the owner of the account.
+           case when page.author_id <> page.owner_id then added_by.display_name end as "addedBy",
            -- Who wrote it, if it was somebody else.
            case when page.note is not null and page.note_author_id is distinct from $1
              then coalesce(author.display_name, 'Somebody who left') end as "noteBy",
@@ -496,6 +508,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
          left join ekakeibo.categories c on c.id = page.category_id
          left join ekakeibo.people author on author.id = page.note_author_id
          left join ekakeibo.people part_author on part_author.id = page.part_note_author_id
+         left join ekakeibo.people added_by on added_by.id = page.author_id
          -- The other side of a transfer, only if this person sees its account too.
          left join lateral (
            select json_build_object('date', o.date, 'accountName', oa.name, 'amount', o.amount::text,
@@ -589,6 +602,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             noteBy,
             partNote,
             partNoteBy,
+            addedBy,
             isTransfer,
             other,
             ...row
@@ -613,6 +627,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             ...(noteBy === null ? {} : { noteBy }),
             ...(partNote === null ? {} : { partNote }),
             ...(partNoteBy === null ? {} : { partNoteBy }),
+            ...(addedBy === null ? {} : { addedBy }),
             ...(isTransfer ? { transfer: { other: other && toOtherSide(other) } } : {}),
           }),
         ),
@@ -883,11 +898,13 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       noteBy: string | null
       partNote: string | null
       partNoteBy: string | null
+      addedBy: string | null
     }>(
       `select t.id, t.date::text, t.description, t.category_id as "categoryId", t.account_id as "accountId",
          a.name as "accountName", a.currency, t.amount::text, t.owner_id = $1 as "isMine",
          t.split_id as "splitId", t.transfer_id is not null as "isTransfer",
          t.note, t.part_note as "partNote",
+         case when t.author_id <> t.owner_id then added_by.display_name end as "addedBy",
          case when t.note is not null and t.note_author_id is distinct from $1
            then coalesce(author.display_name, 'Somebody who left') end as "noteBy",
          case when t.part_note is not null and t.part_note_author_id is distinct from $1
@@ -895,11 +912,12 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
        from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
        left join ekakeibo.people author on author.id = t.note_author_id
        left join ekakeibo.people part_author on part_author.id = t.part_note_author_id
+       left join ekakeibo.people added_by on added_by.id = t.author_id
        where t.id = $2 and t.account_id = any (array(${VISIBLE_ACCOUNTS}))`,
       [me, transaction],
     )
     if (!rows[0]) throw notFound()
-    const { amount, currency, splitId, isTransfer, note, noteBy, partNote, partNoteBy, ...row } = rows[0]
+    const { amount, currency, splitId, isTransfer, note, noteBy, partNote, partNoteBy, addedBy, ...row } = rows[0]
     return {
       ...row,
       money: { amount, currency },
@@ -909,6 +927,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       ...(noteBy === null ? {} : { noteBy }),
       ...(partNote === null ? {} : { partNote }),
       ...(partNoteBy === null ? {} : { partNoteBy }),
+      ...(addedBy === null ? {} : { addedBy }),
     }
   }
 

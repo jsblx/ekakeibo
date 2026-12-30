@@ -64,7 +64,9 @@ Every read and save goes through `app/data/`. Pages use the hooks there (`querie
 ## Who sees what
 
 - **(O)** People belong to households or groups. Each account has an owner.
-- **(O)** Members see only what is shared with them. On that, they may set categories and add notes, and nothing else.
+- **(O)** Members see only what is shared with them. On that, they may set categories, add notes and add transactions, and nothing else. An account shared with them counts in their Budgets as it does in their Cash Flow.
+
+A transaction added by a member belongs to the account's owner and takes one of the owner's categories or none. Its author is kept in `transactions.author_id` (null = the owner) and shown as "Added by <name>". The member cannot change or delete it afterwards.
 
 ## Security
 

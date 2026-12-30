@@ -330,6 +330,43 @@ describe('changing without any condition', () => {
     }
   })
 
+  test('somebody with the share can add a plain transaction in their own name, and nobody else', async () => {
+    const add = (visitor: Visitor, account: string, author: string | null, inSplit = false) =>
+      run(
+        visitor,
+        `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount, split_id)
+         values ($1, $2, $3, '2030-01-01', 'X', 1, $4) returning id`,
+        [owner.id, account, author, inSplit ? randomUUID() : null],
+      )
+    expect((await add(shared, sharedAccount, shared.id)).rowCount).toBe(1)
+    // Not on the other account, in the name of another or of nobody, or as a part of a split.
+    await expect(add(shared, privateAccount, shared.id)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, member.id)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, owner.id)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, null)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, shared.id, true)).rejects.toThrow('row-level security')
+    for (const visitor of [member, stranger]) {
+      await expect(add(visitor, sharedAccount, visitor.id)).rejects.toThrow('row-level security')
+    }
+    // What they added they can neither change nor delete.
+    const { rows } = await t.owner.query<{ id: string }>(
+      `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount)
+       values ($1, $2, $3, '2030-01-01', 'By the member', 1) returning id`,
+      [owner.id, sharedAccount, shared.id],
+    )
+    expect((await run(shared, `update ekakeibo.transactions set description = 'Taken' where id = $1`, [rows[0]!.id])).rowCount).toBe(0)
+    expect((await run(shared, 'delete from ekakeibo.transactions where id = $1', [rows[0]!.id])).rowCount).toBe(0)
+    await t.owner.query('delete from ekakeibo.transactions where id = $1', [rows[0]!.id])
+
+    // And not after the share is deleted.
+    await t.owner.query('delete from ekakeibo.account_shares where account_id = $1 and person_id = $2', [sharedAccount, shared.id])
+    await expect(add(shared, sharedAccount, shared.id)).rejects.toThrow('row-level security')
+    await t.owner.query(
+      'insert into ekakeibo.account_shares (account_id, owner_id, group_id, person_id) values ($1, $2, $3, $4)',
+      [sharedAccount, owner.id, group, shared.id],
+    )
+  })
+
   test('the function for the category works only on what the person sees, and only with a category of its owner', async () => {
     const { rows: known } = await t.owner.query<{ id: string; account_id: string }>(
       'select id, account_id from ekakeibo.transactions',
