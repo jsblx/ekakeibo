@@ -2,6 +2,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import { addApiRoutes } from './api.ts'
+import { addAskRoute } from './ask.ts'
 import { DatabaseUnavailable, type Database } from './database.ts'
 import { Refusal } from './request.ts'
 import type { SignInContext, SignInMethod } from './sign-in.ts'
@@ -57,6 +58,9 @@ export function createApp({ checkDatabase, clientDir, database, signInMethod, tr
       return c.json({ server: 'ok', database: 'unreachable' }, 503)
     }
   })
+
+  // Before the routes behind sign-in: it uses no database, so it also answers when there is none.
+  addAskRoute(app)
 
   if (database) {
     const context = { database, trustedProxies }
