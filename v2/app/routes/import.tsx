@@ -1,5 +1,5 @@
 import { useIsMutating } from '@tanstack/react-query'
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ComponentProps } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { SelectField, TickField, Toolbar } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
@@ -59,7 +59,7 @@ export default function Import() {
   const [saved, setSaved] = useState('')
   const opened = useRef(0)
   const [undoing, setUndoing] = useState<SavedImport | null>(null)
-  // A file is chosen and checked on a bigger screen. One that is open already stays open on a phone.
+  // A phone has the whole page too. Only its header and the list of earlier imports differ.
   const phone = useIsPhone()
   // What is being saved must stay on the screen until it is known how that went.
   const saving = useIsMutating() > 0
@@ -111,7 +111,6 @@ export default function Import() {
       <PageHeader
         title="Import"
         back={phone ? { to: '/more', label: 'Back to More' } : undefined}
-        short={phone && !file ? 'On a bigger screen' : undefined}
         actions={
           phone ? undefined : (
             <Link to="/category-rules" className={headerLink}>
@@ -120,9 +119,7 @@ export default function Import() {
           )
         }
       />
-      {phone && !file ? (
-        <PhoneImport problem={problem} saved={saved} sampleButton={sampleButton} />
-      ) : !mine ? (
+      {!mine ? (
         <LoadState failed={accounts.isError} onRetry={() => void accounts.refetch()} />
       ) : !account ? (
         <div className={notice.notice}>
@@ -178,14 +175,12 @@ export default function Import() {
               account={account}
               file={file}
               saving={saving}
-              // A phone has no place to choose another one.
-              closeLabel={phone ? 'Close' : 'Choose another file'}
               onClose={close}
             />
           ) : (
             <>
               <SavedNotice message={saved} />
-              <EarlierImports onUndo={setUndoing} />
+              <EarlierImports phone={phone} onUndo={setUndoing} />
             </>
           )}
         </>
@@ -200,26 +195,6 @@ export default function Import() {
           onClose={() => setUndoing(null)}
         />
       )}
-    </>
-  )
-}
-
-function PhoneImport({ problem, saved, sampleButton }: { problem: string; saved: string; sampleButton: ReactNode }) {
-  return (
-    <>
-      <p className={`${styles.text} ${styles.after}`}>
-        <strong>Open eKakeibo on a computer to import a bank file.</strong> You check every row before it is saved, and
-        that needs the width.
-      </p>
-      {sampleButton && <Steps step={1} />}
-      {sampleButton}
-      {problem && (
-        <p className={`${controls.error} ${styles.text}`} role="alert">
-          {problem}
-        </p>
-      )}
-      <SavedNotice message={saved} />
-      <EarlierImports />
     </>
   )
 }
@@ -240,13 +215,11 @@ function FileReview({
   account,
   file,
   saving,
-  closeLabel,
   onClose,
 }: {
   account: AccountDetails
   file: OpenFile
   saving: boolean
-  closeLabel: string
   onClose: (message?: string) => void
 }) {
   const [dateOrder, setDateOrder] = useState<DateOrder>()
@@ -258,7 +231,7 @@ function FileReview({
   )
   const closeButton = (
     <button type="button" className={controls.quietButton} onClick={() => onClose()}>
-      {closeLabel}
+      Choose another file
     </button>
   )
 
@@ -386,13 +359,13 @@ const PHONE_COLUMNS: Column<SavedImport>[] = [
   },
 ]
 
-/** Without `onUndo`, as on a phone, they are only for looking at: undoing one is for a bigger screen. */
-function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
+/** On a phone an earlier import is listed and leads to its transactions; it is undone on a wide screen. */
+function EarlierImports({ phone, onUndo }: { phone: boolean; onUndo: (saved: SavedImport) => void }) {
   const query = useImports()
   const navigate = useNavigate()
   const columns = useMemo(
     (): Column<SavedImport>[] =>
-      !onUndo
+      phone
         ? PHONE_COLUMNS
         : [
             { header: 'File', width: 'minmax(0, 1.6fr)', phone: 'title', cell: (saved) => saved.fileName },
@@ -432,21 +405,19 @@ function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
               ),
             },
           ],
-    [onUndo],
+    [phone, onUndo],
   )
   const rowOf = (saved: SavedImport): RowDetails => {
-    const see = { label: 'See transactions', onSelect: () => void navigate('/transactions') }
-    if (onUndo) {
-      return {
-        name: saved.fileName,
-        actions: [see, { label: 'Undo import…', danger: true, onSelect: () => onUndo(saved) }],
-      }
-    }
     return {
       name: saved.fileName,
-      about: `${saved.transactions.toLocaleString('en-CA')} ${saved.transactions === 1 ? 'line' : 'lines'}`,
-      facts: [['Undo', 'on a bigger screen']],
-      actions: [see],
+      about: phone
+        ? `${saved.transactions.toLocaleString('en-CA')} ${saved.transactions === 1 ? 'line' : 'lines'}`
+        : undefined,
+      actions: [
+        { label: 'See transactions', onSelect: () => void navigate('/transactions') },
+        // Undoing deletes transactions: it stays on the wide screen.
+        ...(phone ? [] : [{ label: 'Undo import…', danger: true, onSelect: () => onUndo(saved) }]),
+      ],
     }
   }
   const shared = { label: 'Earlier imports', columns, emptyText: 'Nothing imported yet.', rowOf }
@@ -455,7 +426,7 @@ function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
       <h2 className={styles.heading}>Earlier imports</h2>
       {!query.data ? (
         <LoadState failed={query.isError} onRetry={() => void query.refetch()} />
-      ) : onUndo ? (
+      ) : !phone ? (
         <PagedList {...shared} noun={['import', 'imports']} query={query} tableFrom={ON_WIDE_SCREENS} />
       ) : (
         // As the design shows it on a phone: no number of records over the list.

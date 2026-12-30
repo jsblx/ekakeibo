@@ -135,27 +135,27 @@ test('beside the navigation at 769px, the earlier imports and the rules are tabl
   expect(stackedRows()).toBe(1)
 })
 
-test('on a phone, Import says where to do it and only shows the earlier imports', async () => {
+test('on a phone, Import takes a file too, and the menu of an earlier import does not offer to undo it', async () => {
   phone = true
   const router = show(<Import />)
   const row = await screen.findByRole('button', { name: 'made-up.csv' })
-  expect(screen.getByText('Open eKakeibo on a computer to import a bank file.')).toBeTruthy()
+  expect(document.body.textContent).not.toMatch(/computer|bigger screen/i)
   expect(screen.getByRole('link', { name: 'Back to More' })).toBeTruthy()
   expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Import', 'Earlier imports'])
   expect(screen.queryByRole('link', { name: 'Category rules' })).toBeNull()
-  expect(fileInput()).toBeNull()
-  expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull()
+  expect(fileInput()).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Into account' })).toBeTruthy()
+  expect(step()).toBe('1Import')
   expect(headers()).toEqual(['File', 'Saved', 'Lines'])
   expect(screen.queryByText(/^\d+ imports?$/)).toBeNull()
   expect(screen.getByText(`${formatDay('2026-12-02')}, Made-up Chequing`)).toBeTruthy()
   expect(screen.getByRole('table').textContent).toContain('62 lines')
 
   fireEvent.click(row, { detail: 1 })
-  expect(screen.getByText('on a bigger screen')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Actions for made-up.csv' }))
   const menu = screen.getByRole('dialog')
   expect(menu.textContent).toContain('62 lines')
-  expect(within(menu).queryByRole('button', { name: /Undo/ })).toBeNull()
+  expect(within(menu).queryByRole('button', { name: /undo/i })).toBeNull()
+  expect(menu.textContent).not.toMatch(/computer|bigger screen/i)
   fireEvent.click(within(menu).getByRole('button', { name: 'See transactions' }))
   await screen.findByText('Elsewhere')
   expect(router.state.location.pathname).toBe('/transactions')
@@ -189,7 +189,7 @@ test('a file that is being looked through stays, with every choice, when the wid
 
   resize(true)
   fireEvent.click(screen.getByRole('button', { name: 'Close without saving' }))
-  expect(screen.getByText(/on a computer/)).toBeTruthy()
+  expect(fileInput()).toBeTruthy()
 })
 
 test('the question about undoing an import stays when the width changes', async () => {
@@ -285,7 +285,7 @@ function madeUpFile(text = CSV) {
   return { file, read }
 }
 async function openReview(text = CSV) {
-  await screen.findByRole('button', { name: 'Undo import of made-up.csv' })
+  await screen.findByLabelText('CSV file from your bank')
   const { file, read } = madeUpFile(text)
   fireEvent.change(fileInput()!, { target: { files: [file] } })
   read()
@@ -336,7 +336,6 @@ test('a file chosen just before the window narrows still opens', async () => {
   const { file, read } = madeUpFile()
   fireEvent.change(fileInput()!, { target: { files: [file] } })
   resize(true)
-  expect(screen.getByText(/on a computer/)).toBeTruthy()
   await act(() => {
     read()
     return Promise.resolve()
@@ -346,16 +345,14 @@ test('a file chosen just before the window narrows still opens', async () => {
   expect(screen.queryByText(/on a computer/)).toBeNull()
 })
 
-test.each([
-  [false, 'Choose another file'],
-  [true, 'Close'],
-])('the way out of an unusable file (phone: %s)', async (narrow, name) => {
+test.each([false, true])('the way out of an unusable file (phone: %s)', async (narrow) => {
   show(<Import />)
   await openReview('nothing of use')
   await screen.findByRole('alert')
   resize(narrow)
-  fireEvent.click(screen.getByRole('button', { name }))
-  expect(screen.queryByText(/on a computer/) !== null).toBe(narrow)
+  fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }))
+  expect(fileInput()).toBeTruthy()
+  expect(screen.queryByText(/on a computer/)).toBeNull()
 })
 
 test('the undo question stays from a phone to a wide screen too, and deletes once', async () => {
@@ -576,6 +573,8 @@ const FLAGS = [
 test.each([false, true])(
   'three steps: staged, flagged with match and recommendation, overridden both ways, and only the confirmed rows are saved (phone: %s)',
   async (narrow) => {
+    // On a phone the file is chosen there too: the width is that of a phone from the start.
+    phone = narrow
     answers['imports/review'] = FLAGS
     show(<Import />)
     expect(await screen.findByRole('list', { name: 'Steps of an import' })).toBeTruthy()
@@ -584,7 +583,6 @@ test.each([false, true])(
 
     // Step 1: staged in the browser. The server has not heard of the file.
     await screen.findByRole('button', { name: 'Detect duplicates' })
-    resize(narrow)
     expect(step()).toBe('1Import')
     expect(screen.getByText(/card\.csv: 4 rows staged, read as: .+\. Nothing is saved yet\./)).toBeTruthy()
     expect(screen.getByText('1 line is left out:')).toBeTruthy()

@@ -135,12 +135,30 @@ test('on a phone, Category rules shows the sample rules and the one suggestion',
   noError()
 })
 
-test('on a phone, Import shows the earlier sample imports', async () => {
+test('on a phone, Import shows the earlier sample imports, and a chosen file goes through to confirm', async () => {
   phone = true
   show(<Import />)
   await screen.findByRole('button', { name: 'chequing-2030-05.csv' })
   expect(screen.getByRole('table').textContent).toContain('Everyday Chequing')
   expect(screen.getByRole('table').textContent).toContain('Pocket Wallet')
+  expect(document.body.textContent).not.toMatch(/computer|bigger screen/i)
+  // The made-up file stays beside the person's own.
+  expect(screen.getByRole('button', { name: 'Try a made-up file' })).toBeTruthy()
+
+  const text = 'Date,Description,Amount\n2030-06-04,Corner grocery,-200\n2030-06-05,Made-up kiosk,-3\n'
+  const file = new File([text], 'phone.csv', { type: 'text/csv' })
+  // jsdom's files cannot be read this way.
+  file.arrayBuffer = () => Promise.resolve(new TextEncoder().encode(text).buffer)
+  fireEvent.change(screen.getByLabelText('CSV file from your bank'), { target: { files: [file] } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
+  const flagged = within(await screen.findByRole('table', { name: 'Flagged rows' }))
+  fireEvent.change(flagged.getByRole('combobox'), { target: { value: 'skip' } })
+  expect(flagged.getByText('Overridden')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+  expect(document.body.textContent).toContain('Recommendations overridden1')
+  fireEvent.click(screen.getByRole('button', { name: 'Save 1 transaction' }))
+  await screen.findByText('1 transaction saved to Everyday Chequing.')
+  await screen.findByRole('button', { name: 'phone.csv' })
   noError()
 })
 

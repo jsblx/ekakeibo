@@ -378,35 +378,53 @@ test.describe('at the size of a phone', () => {
   test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch })
   const WIDE = { width: 1280, height: 800 }
 
-  test('Import says where to do it and lists the earlier imports', async ({ page }) => {
-    // Something to list, saved where that is done.
-    await page.setViewportSize(WIDE)
-    await openImport(page)
-    await choose(page, { name: 'phone.csv', text: 'Date,Description,Amount\n2031-05-05,Paper Boat,-12\n' })
-    await detect(page)
-    await confirmAndSave(page, 1)
-    await page.setViewportSize(viewport)
-
+  test('a file is chosen on the phone and goes through the three steps to confirm', async ({ page }) => {
     // The way to it: "More", where the category rules are too.
     await page.goto(`${app.origin}/category-rules`)
     await expect(page.getByRole('heading', { level: 1, name: 'Category rules' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Back to More' }).click()
     await page.getByRole('main').getByRole('link', { name: 'Import', exact: true }).click()
-    await expect(page.getByText('Open eKakeibo on a computer to import a bank file.')).toBeVisible()
-    await expect(page.getByLabel('CSV file from your bank')).toHaveCount(0)
+    await expect(page.getByRole('main')).not.toContainText(/computer|bigger screen/i)
+    await expect(page.getByLabel('Into account')).toBeVisible()
+    await expect(page.getByLabel('CSV file from your bank')).toBeVisible()
     // The made-up file is only offered with the sample data.
     await expect(page.getByRole('button', { name: 'Try a made-up file' })).toHaveCount(0)
-    await expect(row(page, 'phone.csv')).toContainText('1 line')
-    await expect(page.getByRole('button', { name: /Undo/ })).toHaveCount(0)
     await expectGoodLayout(page)
     await screenshot(page, 'import-phone', { fullPage: false })
 
-    await page.getByRole('button', { name: 'phone.csv', exact: true }).click()
-    await expect(row(page, 'phone.csv')).toContainText('on a bigger screen')
-    await hold(row(page, 'phone.csv'))
+    // Saved once, so that the second time its row is flagged.
+    const file = { name: 'phone.csv', text: 'Date,Description,Amount\n2031-05-05,Paper Boat,-12\n2031-05-06,Reed Flute,-8\n' }
+    await choose(page, file)
+    await detect(page)
+    await confirmAndSave(page, 2)
+    await expect(row(page, 'phone.csv')).toContainText('2 lines')
+
+    await choose(page, { ...file, text: `${file.text}2031-05-07,Glass Pier,-5\n` })
+    await expectGoodLayout(page)
+    await detect(page)
+    await expect(page.getByText(/^2 of 3 staged rows are flagged/)).toBeVisible()
+    await expect(flaggedRow(page, 'Paper Boat')).toContainText('Recommended: Skip')
+    await expect(flaggedRow(page, 'Paper Boat')).toContainText('-C$12.00')
+    await decision(page, 'Paper Boat').selectOption('Import')
+    await expect(flaggedRow(page, 'Paper Boat')).toContainText('Overridden')
+    await page.getByRole('button', { name: /^Category of Glass Pier/ }).click()
+    await page.getByRole('dialog').getByLabel('Category').selectOption('Dining out')
+    await page.getByRole('dialog').getByRole('button', { name: 'Set category' }).click()
+    await settled(page)
+    await expectGoodLayout(page)
+    await screenshot(page, 'import-flagged-phone')
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'Rows staged': 3, 'To add': 2, 'Skipped as duplicates': 1, 'Recommendations overridden': 1 })
+    await expectGoodLayout(page)
+    await page.getByRole('button', { name: 'Save 2 transactions' }).click()
+    await expect(page.getByText(/^2 transactions saved to/)).toBeVisible()
+
+    // The menu of an earlier import leads to its transactions; it does not offer to undo it.
+    await hold(row(page, 'phone.csv').first())
     const menu = page.getByRole('dialog')
-    await expect(menu.getByRole('button', { name: /Undo/ })).toHaveCount(0)
+    await expect(menu.getByRole('button', { name: /undo/i })).toHaveCount(0)
+    await expect(menu).not.toContainText(/computer|bigger screen/i)
     await menu.getByRole('button', { name: 'See transactions' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
   })

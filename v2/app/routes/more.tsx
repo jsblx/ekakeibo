@@ -52,10 +52,11 @@ export default function More() {
   const pages = [
     ...MORE_ITEMS.filter(({ to }) => to !== '/import' && to !== '/export'),
     { to: '/sharing', label: 'Accounts and sharing' },
+    page('/import'),
     page('/export'),
     { to: '/ask', label: 'Ask' },
   ]
-  const bigger = [page('/import'), { to: '/category-rules', label: 'Category rules' }]
+  const bigger = [{ to: '/category-rules', label: 'Category rules' }]
 
   const list = (items: { to: string; label: string }[]) => (
     <ul className={styles.list}>
