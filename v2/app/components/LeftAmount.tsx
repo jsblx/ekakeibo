@@ -10,10 +10,12 @@ interface Props {
   line: Pick<BudgetLine, 'kind' | 'currency' | 'used' | 'budgetToDate' | 'remaining'>
   once?: boolean
   smallCode?: boolean
+  /** The words of the column, where it has others than these. */
+  units?: readonly string[]
 }
 
 /** What is left of a budget, with its colour and word: the same in Budgets and in Projects. */
-export function LeftAmount({ line, once, smallCode }: Props) {
+export function LeftAmount({ line, once, smallCode, units = LEFT_WORDS }: Props) {
   return (
     <Amount
       once={once}
@@ -21,7 +23,7 @@ export function LeftAmount({ line, once, smallCode }: Props) {
       money={{ amount: absolute(line.remaining), currency: line.currency }}
       tone={amountTone(line)}
       unit={remainingWords(line.kind, line.remaining)}
-      units={LEFT_WORDS}
+      units={units}
     />
   )
 }

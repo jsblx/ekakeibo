@@ -140,14 +140,19 @@ test('the currency code is smaller and greyer than its number, in a row and in t
   expect(rule).toContain('font-size: min(var(--text-small), 0.85em)')
 })
 
-test('the budget line shows no code, which screen readers still get', async () => {
+test('the budget line keeps its symbol in view, as each project has its own currency', async () => {
   show([project({})])
   await screen.findByRole('table', { name: 'Projects' })
   const line = screen.getAllByRole('row')[1]!.querySelector(`.${list.detail}`)!
-  expect(words(line.querySelector(`.${money.unseen}`))).toBe('C$')
-  const seen = line.cloneNode(true) as Element
-  seen.querySelector(`.${money.unseen}`)!.remove()
-  expect(words(seen)).toBe('of 100.00')
+  expect(line.querySelector(`.${money.unseen}`)).toBeNull()
+  expect(words(line)).toBe('of C$100.00')
+})
+
+test('the amounts keep room for the words of projects only, so that they end at one place near the arrow', async () => {
+  show([project({}), project({ id: 'two', budget: null })])
+  await screen.findByRole('table', { name: 'Projects' })
+  const rooms = screen.getAllByRole('row').slice(1).map((row) => row.querySelector(`.${money.room}`)!.getAttribute('data-units'))
+  expect(rooms).toEqual(['left\nover\nspent', 'left\nover\nspent'])
 })
 
 test.each([

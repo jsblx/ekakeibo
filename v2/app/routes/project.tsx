@@ -162,8 +162,8 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         <div className={own.phone}>
           {budget !== null && (
             <p className={own.used}>
-              <Money once money={{ amount: negate(project.total), currency }} /> of{' '}
-              <Money once money={{ amount: budget, currency }} /> used
+              {/* With their symbols: the page has two currencies. */}
+              {money(negate(project.total))} of {money(budget)} used
             </p>
           )}
           <p className={own.all}>

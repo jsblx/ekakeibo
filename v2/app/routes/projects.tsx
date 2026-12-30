@@ -4,7 +4,7 @@ import { progress } from '../components/budgetState.ts'
 import { DataList, toEntries, type Column } from '../components/DataList.tsx'
 import list from '../components/DataList.module.css'
 import { Icon } from '../components/Icon.tsx'
-import { LEFT_WORDS, LeftAmount } from '../components/LeftAmount.tsx'
+import { LeftAmount } from '../components/LeftAmount.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import styles from '../components/PagedList.module.css'
@@ -24,14 +24,17 @@ function budgetOf({ budget, total, currency }: Project) {
   return { kind: 'spending', currency, used: total, budgetToDate: budget, remaining } as const
 }
 
-/** The line under the name in a stacked row. The amount beside it shows the currency. */
+/** The words beside the amounts of the list. Those of a budget that a project never has would only keep the amounts from the edge. */
+const WORDS = ['left', 'over', 'spent']
+
+/** The line under the name in a stacked row. Each project has its own currency, so the symbol stays. */
 function budgetLine(project: Project) {
   const line = budgetOf(project)
   if (!line) return 'no budget'
   const state = progress(line).state.toLowerCase()
   return (
     <>
-      of <Money once money={{ amount: line.budgetToDate, currency: line.currency }} />
+      of <Money money={{ amount: line.budgetToDate, currency: line.currency }} />
       {state && `, ${state}`}
     </>
   )
@@ -50,13 +53,13 @@ function moreLine({ entries, totalOther, otherCurrency }: Project) {
 /** The amount of a stacked row: what is left of the budget, or without one, what was spent. */
 function rowAmount(project: Project) {
   const line = budgetOf(project)
-  if (line) return <LeftAmount smallCode line={line} />
+  if (line) return <LeftAmount smallCode line={line} units={WORDS} />
   return (
     <Amount
       smallCode
       money={{ amount: negate(project.total), currency: project.currency }}
       unit="spent"
-      units={[...LEFT_WORDS, 'spent']}
+      units={WORDS}
     />
   )
 }

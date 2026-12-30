@@ -102,6 +102,13 @@ test.each([
   expect(wide(container).at(-1)).toBe(percent)
 })
 
+test('what is used shows the symbol of both of its amounts', async () => {
+  const container = await show()
+  const used = container.querySelector(`.${own.phone} p`)!
+  expect(used.querySelector(`.${money.unseen}`)).toBeNull()
+  expect(words(used)).toBe('-C$40.00 of C$100.00 used')
+})
+
 test('without a budget the figure is what was spent, and nothing is said to be used', async () => {
   const container = await show({ budget: null })
   expect(large(container)).toBe('spent-C$40.00')
