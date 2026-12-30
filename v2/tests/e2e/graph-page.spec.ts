@@ -61,8 +61,9 @@ test('on the full page the graph keeps its height, and the room under it scrolls
   await expect(more.getByRole('heading', { name: 'Spending' })).toBeVisible()
   const room = (await more.boundingBox())!
   expect(room.y).toBeGreaterThanOrEqual(after.y + after.height)
-  const close = (await page.getByRole('button', { name: 'Close' }).boundingBox())!
-  expect(room.y + room.height).toBeLessThanOrEqual(close.y + 1)
+  // The way back comes to rest under it, once the full page has opened all the way.
+  const close = page.getByRole('button', { name: 'Close' })
+  await expect.poll(async () => (await close.boundingBox())!.y + 1).toBeGreaterThanOrEqual(room.y + room.height)
 
   // It scrolls, by a finger too, and neither closes the page nor moves the page behind it.
   expect(await more.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)

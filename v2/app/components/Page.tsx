@@ -6,9 +6,8 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type TouchEvent,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { splitMoney, symbolOf, type Currency, type Money } from '../data/money.ts'
 import controls from './Controls.module.css'
@@ -17,7 +16,7 @@ import { Icon } from './Icon.tsx'
 import styles from './Page.module.css'
 import { useIsPhone } from './useIsPhone.ts'
 import { ChoiceList, Sheet } from './Sheet.tsx'
-import { at, canSlide, rest, slide } from './slide.ts'
+import { at, canSlide, rest, slide, SLIDE } from './slide.ts'
 import { useSwipeDrag } from './useSwipeDrag.ts'
 
 interface Props {
@@ -270,6 +269,12 @@ export const READ_MS = 400
 /** How far a finger moves down or up before it opens or closes the full page. */
 const SWIPE = 50
 
+/** The full page with this much of its lower end cut away. */
+const cutBy = (gap: number) => `inset(0 0 ${gap}px 0)`
+
+/** The handle that far up, at the edge of the cut. */
+const upBy = (gap: number) => `translateY(${-gap}px)`
+
 /** How far a finger or a mouse may move and still have tapped. */
 const TAP = 10
 
@@ -320,7 +325,23 @@ export function Hero({
   const hero = useRef<HTMLDivElement>(null)
   /** What moves: the green stays. */
   const content = useRef<HTMLDivElement>(null)
-  const start = useRef<{ x: number; y: number; at: number; reads: boolean; top: boolean } | null>(null)
+  const handle = useRef<HTMLButtonElement>(null)
+  const start = useRef<{
+    x: number
+    y: number
+    at: number
+    reads: boolean
+    top: boolean
+    /** Unknown until the finger has moved by TAP. */
+    axis: 'x' | 'y' | null
+  } | null>(null)
+  /** How much of the full page is cut away at its lower end: nothing when it is open. */
+  const gap = useRef(0)
+  /** The cut that leaves what the figure shows when it is closed. */
+  const closed = useRef(0)
+  /** A finger that opens or closes the full page: the cut and where the finger was when it began. */
+  const pull = useRef<{ gap: number; y: number } | null>(null)
+  const settling = useRef<Animation[]>([])
   const pressed = useRef<{ x: number; y: number } | null>(null)
   const touch = useRef<{ at: number; held: number; reads: boolean } | null>(null)
   /** The side the content went out to, until what comes next has come in from the other. */
@@ -333,7 +354,7 @@ export function Hero({
   const under = useContext(UnderFigure)
   const phone = useIsPhone()
   // Where the full page starts and ends.
-  const [expanded, setExpanded] = useState<{ top: number; bottom: number } | null>(null)
+  const [expanded, setExpanded] = useState<{ top: number; bottom: number; room: number } | null>(null)
   const [more, setMore] = useState<HTMLElement | null>(null)
   const canExpand = expandable && phone
   const open = canExpand ? expanded : null
@@ -347,30 +368,106 @@ export function Hero({
     }
   }, [open])
 
+  /** Cuts the full page to where it is open now. The handle stands at the edge of the cut. */
+  function cut() {
+    if (!hero.current) return
+    hero.current.style.clipPath = gap.current ? cutBy(gap.current) : ''
+    if (handle.current) handle.current.style.transform = gap.current ? upBy(gap.current) : ''
+  }
+
+  // Before it is painted: the full page starts as high as the figure was, and closed it has no cut.
+  useLayoutEffect(() => {
+    if (!open) gap.current = 0
+    cut()
+  }, [open])
+
+  /** Puts the full page in the place of the figure, cut to the height of the figure. */
   function expand() {
+    const element = hero.current
+    if (!element) return
+    const box = element.getBoundingClientRect()
     // Under the edge of the header, so that nothing of the page shows between them.
     const top = Math.floor(document.querySelector('[data-header]')?.getBoundingClientRect().bottom ?? 0)
     const nav = document.querySelector('nav')?.getBoundingClientRect().top ?? window.innerHeight
-    setExpanded({ top, bottom: window.innerHeight - nav })
+    closed.current = Math.max(0, nav - box.bottom)
+    gap.current = closed.current
+    const room = box.height + (parseFloat(getComputedStyle(element).marginBottom) || 0)
+    // At once, so that the finger never moves a figure that is not yet the full page.
+    flushSync(() => setExpanded({ top, bottom: window.innerHeight - nav, room }))
   }
 
-  /** A swipe down opens it over the page and one up closes it. Says whether the finger did either. */
-  function upOrDown(event: TouchEvent<HTMLDivElement>) {
-    const from = start.current
-    const to = event.changedTouches[0]
-    start.current = null
-    if (!from || !to) return false
-    if (from.reads && event.timeStamp - from.at > READ_MS) return false
-    const x = to.clientX - from.x
-    const y = to.clientY - from.y
-    if (canExpand && Math.abs(y) > SWIPE && Math.abs(y) > Math.abs(x)) {
-      if (!open && y > 0 && from.top) expand()
-      // Up, on the graph or the handle: the room under them scrolls, and never gets here.
-      if (open && y < 0) setExpanded(null)
-      return true
+  /** Moves the edge of the full page to where it is open (0) or closed, and then closes it. */
+  function settle(opens: boolean) {
+    const element = hero.current
+    const from = gap.current
+    const to = opens ? 0 : closed.current
+    const then = () => {
+      settling.current = []
+      if (!opens) setExpanded(null)
     }
-    return false
+    for (const one of settling.current) one.cancel()
+    gap.current = to
+    // The style already says where it ends, so nothing is painted in between when the movement is over.
+    cut()
+    if (!element || from === to || !canSlide(element)) return then()
+    const moving = element.animate([{ clipPath: cutBy(from) }, { clipPath: cutBy(to) }], SLIDE)
+    settling.current = [moving]
+    if (handle.current) {
+      settling.current.push(handle.current.animate([{ transform: upBy(from) }, { transform: upBy(to) }], SLIDE))
+    }
+    moving.onfinish = then
   }
+
+  /** A finger that goes down on the figure draws the full page open, and one that goes up closes it. */
+  function follow(finger: { clientX: number; clientY: number } | undefined, time: number) {
+    const from = start.current
+    if (!canExpand || !from || !finger) return
+    if (!pull.current) {
+      const x = finger.clientX - from.x
+      const y = finger.clientY - from.y
+      if (from.axis || Math.hypot(x, y) < TAP) return
+      from.axis = Math.abs(y) > Math.abs(x) ? 'y' : 'x'
+      if (from.axis === 'x' || (from.reads && time - from.at > READ_MS)) return
+      if (!hero.current?.hasAttribute('data-expanded')) {
+        if (y < 0 || !from.top) return
+        expand()
+      }
+      for (const one of settling.current) one.cancel()
+      settling.current = []
+      pull.current = { gap: gap.current, y: from.y }
+    }
+    gap.current = Math.min(closed.current, Math.max(0, pull.current.gap - (finger.clientY - pull.current.y)))
+    cut()
+  }
+
+  /** The finger has left. Says whether it opened or closed the full page, or tried to. */
+  function release(completes: boolean) {
+    const from = pull.current
+    start.current = null
+    pull.current = null
+    if (!from) return false
+    const wasOpen = from.gap < closed.current / 2
+    const moved = Math.abs(gap.current - from.gap) > Math.min(SWIPE, closed.current / 2)
+    settle(completes && moved ? !wasOpen : wasOpen)
+    return true
+  }
+
+  // A finger that draws the full page does not scroll or reload the page behind it. React listens
+  // to moves without the right to say so.
+  useEffect(() => {
+    const element = hero.current
+    if (!element || !canExpand) return
+    const hold = (event: TouchEvent) => {
+      const from = start.current
+      const finger = event.touches[0]
+      if (!from || !finger || !event.cancelable) return
+      const y = finger.clientY - from.y
+      const down = from.top && y > 0 && y > Math.abs(finger.clientX - from.x)
+      if (pull.current || element.hasAttribute('data-expanded') || down) event.preventDefault()
+    }
+    element.addEventListener('touchmove', hold, { passive: false })
+    return () => element.removeEventListener('touchmove', hold)
+  }, [canExpand])
 
   const enter = (side: -1 | 1) => {
     const element = content.current
@@ -465,6 +562,8 @@ export function Hero({
 
   return (
     <>
+      {/* The full page stands over the page, and this keeps its room in it. */}
+      {open && <div style={{ height: open.room }} />}
       <div
         ref={hero}
         className={[styles.hero, onTap && styles.tappable, canExpand && styles.expandable, open && styles.expanded]
@@ -511,15 +610,28 @@ export function Hero({
                   at: event.timeStamp,
                   reads: target.closest('[data-reads]') !== null,
                   top: window.scrollY === 0,
+                  axis: null,
                 }
               : null
+          pull.current = null
           drag.onTouchStart(event)
+        }}
+        onTouchMove={(event) => {
+          follow(event.touches[0], event.timeStamp)
+          // A finger that goes up or down does not swipe sideways.
+          if (pull.current) drag.onTouchCancel()
+          else drag.onTouchMove(event)
         }}
         onTouchEnd={(event) => {
           if (touch.current) touch.current.held = event.timeStamp - touch.current.at
-          // A finger that went up or down did not swipe sideways.
-          if (upOrDown(event)) drag.onTouchCancel()
+          // Where the finger left, in case no move was told for it.
+          follow(event.changedTouches[0], event.timeStamp)
+          if (release(true)) drag.onTouchCancel()
           else drag.onTouchEnd(event)
+        }}
+        onTouchCancel={() => {
+          release(false)
+          drag.onTouchCancel()
         }}
       >
         <div ref={content}>
@@ -532,9 +644,13 @@ export function Hero({
           <button
             type="button"
             className={styles.handle}
+            ref={handle}
             data-hero-handle
             aria-label={open ? 'Close' : 'Show the graph on the full page'}
-            onClick={() => (open ? setExpanded(null) : expand())}
+            onClick={() => {
+              if (!open) expand()
+              settle(!open)
+            }}
           >
             <Icon name="down" />
           </button>
