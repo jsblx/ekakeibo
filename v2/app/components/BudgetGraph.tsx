@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react'
 import { budgetOfMonth, daysLeft, leftPerDay, paceShare } from '../data/budget-figures.ts'
+import { graphScale, placeOn } from '../data/graph-scale.ts'
 import { daysBetween, formatMonth, formatMonthName, formatShortMonth, monthEnd } from '../data/dates.ts'
 import {
   absolute,
@@ -17,6 +18,7 @@ import styles from './BudgetGraph.module.css'
 import { AmountRows, KeyFigures, Section } from './GraphPage.tsx'
 import { Money } from './Money.tsx'
 import { Dots, GraphSwitch, HeroMore } from './Page.tsx'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
 
 /** What the graph under the figure of Budgets shows. */
 export type BudgetView = 'used' | 'months'
@@ -74,13 +76,18 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
     planned: budget ?? todays,
     over: budget !== null && signOf(subtract(spent, budget)) > 0,
   }))
-  const largest = bars.reduce((most, bar) => larger(most, larger(bar.spent, bar.planned)), '0')
+  // Zoomed in on the months: only as far as what was spent and planned goes. With a month in which
+  // nothing was spent, and with amounts that are all the same, the scale starts at zero.
+  const zoomed = graphScale(bars.flatMap((one) => [one.spent, one.planned]))
+  const scale = zoomed.high === zoomed.low ? { low: '0', high: zoomed.high, cut: false } : zoomed
+  const from = { amount: scale.low, currency }
+  const place = (amount: string) => Math.min(Math.max(placeOn(scale, amount), 0), 100)
   const bar = bars[at]!
   const unknown = bars.some((one) => !one.kept)
   const over = bars.filter((one) => one.over).map((one) => formatMonth(one.month))
 
   // The line goes through the middle of each month. Dashed up to the first month with a budget of its own.
-  const point = (one: (typeof bars)[number], i: number) => `${i + 0.5},${100 - size(one.planned, largest)}`
+  const point = (one: (typeof bars)[number], i: number) => `${i + 0.5},${100 - place(one.planned)}`
   const first = bars.findIndex((one) => one.kept)
   const guessed = (first < 0 ? bars : bars.slice(0, first + 1)).map(point).join(' ')
   const kept = first < 0 ? '' : bars.slice(first).map((one, i) => point(one, first + i)).join(' ')
@@ -111,16 +118,16 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
         max={last}
         step={1}
         value={at}
-        aria-label={`Spent against budget, choose a month. Over the budget in ${over.join(' and ') || 'no month'}`}
+        aria-label={`Spent against budget, choose a month. Over the budget in ${over.join(' and ') || 'no month'}${scale.cut ? `; ${cutSaid(from)}` : ''}`}
         aria-valuetext={said}
         onChange={(event) => setChosen(Number(event.target.value))}
       />
       <div aria-hidden="true">
-        <div className={styles.bars}>
+        <div className={styles.bars} data-cut={scale.cut || undefined}>
           {bars.map((one, i) => (
             <span key={one.month} className={i === at ? styles.on : undefined} data-month={one.month}>
-              <i style={{ height: `${size(one.spent, largest)}%` }} />
-              {one.over && <u style={{ bottom: `${size(one.spent, largest)}%` }} />}
+              <i style={{ height: `${place(one.spent)}%` }} />
+              {one.over && <u style={{ bottom: `${place(one.spent)}%` }} />}
             </span>
           ))}
           <svg viewBox={`0 0 ${bars.length} 100`} preserveAspectRatio="none">
@@ -128,6 +135,7 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
             {first !== 0 && <polyline className={styles.guess} points={guessed} data-budget="guessed" />}
             {kept && <polyline points={kept} data-budget="kept" />}
           </svg>
+          {scale.cut && <ScaleCut from={from} />}
         </div>
         <div className={styles.letters}>
           {bars.map((one, i) => (

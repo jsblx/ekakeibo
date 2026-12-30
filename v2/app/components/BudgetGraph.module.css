@@ -51,7 +51,7 @@
   border-bottom: 1px solid var(--color-on-field-muted);
 }
 
-.bars span {
+.bars [data-month] {
   position: relative;
   flex: 1;
 }
@@ -74,8 +74,30 @@
   background-color: var(--color-graph);
 }
 
+/*
+ * A scale that does not start at zero: the mark lies along the base, in the same height. The bars and
+ * the line end above it, and the bars are torn off at the bottom: they do not stand on the base.
+ */
+.bars[data-cut] {
+  padding-bottom: 14px;
+  border-bottom: 0;
+}
+
+.bars[data-cut] i {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 75% calc(100% - 3px), 50% 100%, 25% calc(100% - 3px), 0 100%);
+}
+
+.bars[data-cut] > svg {
+  height: calc(100% - 14px);
+}
+
+.bars [data-scale-cut] {
+  padding-inline: 0;
+  color: var(--color-on-field-muted);
+}
+
 /* The budgets, as one line over the bars. Of the same width however far the drawing is stretched. */
-.bars svg {
+.bars > svg {
   position: absolute;
   inset: 0;
   width: 100%;

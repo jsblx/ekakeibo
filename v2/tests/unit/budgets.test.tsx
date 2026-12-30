@@ -180,17 +180,49 @@ test('the graph has a bar for each month and a line for the budgets, and marks t
   // An arrow only where more was spent than what was planned then, also by one cent.
   expect(columns().flatMap((column, i) => (column.querySelector('u') ? [i] : []))).toEqual([5, 11])
   // The budgets are one line through the middle of each month. Before budgets were kept it is dashed
-  // and at today's budget, however much was spent. The largest of all is the whole height: 500 spent,
-  // so a budget of 100 is a fifth of it, and one of 120 a little more.
+  // and at today's budget, however much was spent. The scale starts at zero here, as the smallest
+  // amount is far below the largest, and ends a tenth of what lies between them above the largest:
+  // at 546, so 500 spent is 92% of the height and a budget of 100 is 18%.
   const line = (which: string) => document.querySelector(`polyline[data-budget="${which}"]`)!
   expect(line('guessed').getAttribute('class')).toBe(graphStyles.guess)
-  expect(line('guessed').getAttribute('points')).toBe('0.5,80 1.5,80 2.5,80')
+  expect(line('guessed').getAttribute('points')).toBe('0.5,82 1.5,82 2.5,82')
   expect(line('kept').getAttribute('points')).toBe(
-    '2.5,80 3.5,80 4.5,80 5.5,76 6.5,80 7.5,80 8.5,80 9.5,80 10.5,80 11.5,80',
+    '2.5,82 3.5,82 4.5,82 5.5,78 6.5,82 7.5,82 8.5,82 9.5,82 10.5,82 11.5,82',
   )
-  expect((columns()[0]!.querySelector('i') as HTMLElement).style.height).toBe('100%')
+  expect((columns()[0]!.querySelector('i') as HTMLElement).style.height).toBe('92%')
+  expect(document.querySelector('[data-cut], [data-scale-cut]')).toBeNull()
   expect(screen.getByText('Dashed: today’s budget, not that of then.')).toBeTruthy()
   expect(input.getAttribute('aria-label')).toMatch(/Over the budget in \w+ \d{4} and \w+ \d{4}$/)
+})
+
+/** Months that are much alike: between 4,200 and 5,000 spent, against a budget of 4,800. */
+const ALIKE: BudgetMonth[] = ['4200.00', '4600.00', '5000.00', '4400.00'].map((spent, i) => ({
+  month: addMonths(today().slice(0, 7), i - 3),
+  spent,
+  budget: '4800.00',
+}))
+const heights = () => columns().map((column) => parseFloat((column.querySelector('i') as HTMLElement).style.height))
+
+test('months of similar spending are zoomed in on, and the graph says where its scale starts', async () => {
+  show([budget({})], ALIKE)
+  const input = await slider()
+  // From 4,200 less 15% of the 800 between the months, to 5,000 and 10% more: 4,080 to 5,080.
+  expect(heights()).toEqual([12, 52, 92, 32])
+  expect(Math.min(...heights())).toBeLessThan(Math.max(...heights()) / 2)
+  // The budget and the arrow of the month that went over are on the same scale.
+  expect(document.querySelector('polyline[data-budget="kept"]')!.getAttribute('points')).toBe('0.5,28 1.5,28 2.5,28 3.5,28')
+  expect((columns()[2]!.querySelector('u') as HTMLElement).style.bottom).toBe('92%')
+  expect(document.querySelector(`.${graphStyles.bars}`)!.hasAttribute('data-cut')).toBe(true)
+  expect(document.querySelector('[data-scale-cut]')!.textContent).toBe('from C$4,080.00')
+  expect(input.getAttribute('aria-label')).toMatch(/; the scale starts at C\$4,080\.00, not at zero$/)
+})
+
+test('with a month in which nothing was spent the scale starts at zero, without the mark', async () => {
+  show([budget({})], [...ALIKE.slice(0, 3), { ...ALIKE[3]!, spent: '0.00' }])
+  const input = await slider()
+  expect(heights()).toEqual([84, 92, 100, 0])
+  expect(document.querySelector('[data-cut], [data-scale-cut]')).toBeNull()
+  expect(input.getAttribute('aria-label')).not.toContain('scale starts')
 })
 
 test('the slider of the graph reads out each month with both amounts', async () => {
