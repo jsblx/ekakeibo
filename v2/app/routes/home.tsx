@@ -153,6 +153,8 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
   )
 }
 
+const OVER = ['over']
+
 /** The amount of a row, with its code small before it. A screen reader finds the code in the amount. */
 function RowAmount(props: Omit<ComponentProps<typeof Amount>, 'once'>) {
   return (
@@ -411,6 +413,8 @@ export default function Home() {
   const spending = lines && budgetTotals(lines).find((one) => one.kind === 'spending')
   const left = spending && subtract(spending.budgetToDate, spending.used)
   const over = left !== undefined && signOf(left) < 0
+  // With "over" beside one amount, the others keep its room, so that the numbers end on one line.
+  const overRoom = over ? OVER : undefined
   const days = daysBetween(day, monthEnd(month)) - 1
 
   const to = (page: string) => `${page}?${new URLSearchParams({ currency: currency ?? '' })}`
@@ -526,7 +530,7 @@ export default function Home() {
                       </>
                     }
                   >
-                    <RowAmount signed money={{ amount: total.net, currency }} />
+                    <RowAmount signed money={{ amount: total.net, currency }} units={overRoom} />
                   </Row>
                 )}
                 {lines && (
@@ -545,6 +549,7 @@ export default function Home() {
                         money={{ amount: absolute(left), currency }}
                         tone={over ? 'over' : undefined}
                         unit={over ? 'over' : undefined}
+                        units={overRoom}
                       />
                     )}
                   </Row>
@@ -575,7 +580,7 @@ export default function Home() {
                 }
               >
                 {/* Without a month to go by, it would only say what is there now once more. */}
-                {ahead.basedOn > 0 && <RowAmount money={{ amount: ahead.cashAtYearEnd, currency }} />}
+                {ahead.basedOn > 0 && <RowAmount money={{ amount: ahead.cashAtYearEnd, currency }} units={overRoom} />}
               </Row>
             )}
           </Group>

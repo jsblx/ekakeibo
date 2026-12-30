@@ -35,12 +35,28 @@ export function Money({ money, signed, once, quiet, mark, smallCode }: Props) {
 /**
  * The amount of a row. The colour follows the tone; a word beside it or under the name has to say the
  * same, since nothing is told by colour alone.
+ *
+ * `units` are all the words that the amounts of one column may have beside them. Each amount then
+ * keeps the room of the widest, also without a word, so that the numbers end on one line.
  */
-export function Amount({ tone, unit, ...money }: Props & { tone?: Tone; unit?: string }) {
+export function Amount({
+  tone,
+  unit,
+  units,
+  ...money
+}: Props & { tone?: Tone; unit?: string; units?: readonly string[] }) {
   return (
     <span className={`${styles.amount} ${tone ? styles[tone] : ''}`} data-tone={tone}>
       <Money {...money} />
-      {unit && <small className={styles.unit}> {unit}</small>}
+      {(unit || units) && (
+        <>
+          {/* Without a word, the space before it is still there, but is not text. */}
+          {unit ? ' ' : <span className={styles.gap} />}
+          <small className={`${styles.unit} ${units ? styles.room : ''}`} data-units={units?.join('\n')}>
+            {unit}
+          </small>
+        </>
+      )}
     </span>
   )
 }

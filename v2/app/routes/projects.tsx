@@ -4,7 +4,7 @@ import { progress } from '../components/budgetState.ts'
 import { DataList, toEntries, type Column } from '../components/DataList.tsx'
 import list from '../components/DataList.module.css'
 import { Icon } from '../components/Icon.tsx'
-import { LeftAmount } from '../components/LeftAmount.tsx'
+import { LEFT_WORDS, LeftAmount } from '../components/LeftAmount.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import styles from '../components/PagedList.module.css'
@@ -51,7 +51,14 @@ function moreLine({ entries, totalOther, otherCurrency }: Project) {
 function rowAmount(project: Project) {
   const line = budgetOf(project)
   if (line) return <LeftAmount smallCode line={line} />
-  return <Amount smallCode money={{ amount: project.total, currency: project.currency }} unit="spent" />
+  return (
+    <Amount
+      smallCode
+      money={{ amount: project.total, currency: project.currency }}
+      unit="spent"
+      units={[...LEFT_WORDS, 'spent']}
+    />
+  )
 }
 
 const COLUMNS: Column<Project>[] = [

@@ -3,6 +3,9 @@ import type { BudgetLine } from '../data/types.ts'
 import { amountTone, remainingWords } from './budgetState.ts'
 import { Amount } from './Money.tsx'
 
+/** Every word of `remainingWords`: what a column with such amounts keeps room for. */
+export const LEFT_WORDS = ['over', 'left', 'to come', 'above plan']
+
 interface Props {
   line: Pick<BudgetLine, 'kind' | 'currency' | 'used' | 'budgetToDate' | 'remaining'>
   once?: boolean
@@ -18,6 +21,7 @@ export function LeftAmount({ line, once, smallCode }: Props) {
       money={{ amount: absolute(line.remaining), currency: line.currency }}
       tone={amountTone(line)}
       unit={remainingWords(line.kind, line.remaining)}
+      units={LEFT_WORDS}
     />
   )
 }
