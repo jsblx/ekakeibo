@@ -6,6 +6,8 @@ import { cursorAfterNote, firstPage } from '../note-places.ts'
 import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
+import { categoryDetails } from './books-extra.ts'
+import { categoryRules, earlierImports, reviewRows, ruleSuggestions } from './imports.ts'
 import { sampleProjects } from './projects.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
 import { sampleReport } from './reports.ts'
@@ -62,7 +64,6 @@ function withBalances(newestFirst: Omit<Transaction, 'balance'>[]): Transaction[
  * Made-up data held in memory: what is saved is gone when the page reloads. Nothing is written to
  * localStorage or IndexedDB.
  */
-const noPage = { items: [], nextCursor: null, total: 0 }
 
 export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const records = makeRecords(today)
@@ -350,8 +351,8 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
       return Promise.resolve()
     },
 
-    // What the pages behind More ask for. Where nothing is made up for them yet, the answer is empty.
-    listCategoryDetails: () => Promise.resolve(categories.map((category) => ({ ...category, uses: 0 }))),
+    // What the pages behind More ask for.
+    listCategoryDetails: () => Promise.resolve(categoryDetails(categories, transactions)),
 
     getReport: (name, asked) => Promise.resolve(sampleReport(name, asked, today, transactions)),
 
@@ -361,10 +362,11 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     listAccountDetails: () => Promise.resolve(sharing.accounts),
     listGroups: () => Promise.resolve(sharing.groups),
     listInvitations: () => Promise.resolve(sharing.invitations),
-    reviewImport: () => Promise.resolve([]),
-    listImports: () => Promise.resolve(noPage),
-    listCategoryRules: () => Promise.resolve([]),
-    listRuleSuggestions: () => Promise.resolve([]),
+    reviewImport: (_accountId, rows) => Promise.resolve(reviewRows(rows)),
+    listImports: () => Promise.resolve(earlierImports(today, transactions)),
+    listCategoryRules: () => Promise.resolve(categoryRules()),
+    listRuleSuggestions: () =>
+      Promise.resolve(ruleSuggestions(transactions.filter((t) => t.description === 'Pizza night').length)),
     listTransferCandidates: (id, account) => Promise.resolve(transfers.candidates(id, account)),
     listTransferSuggestions: () => Promise.resolve(transfers.suggestions),
     getSplit: (id) => Promise.resolve(transfers.split(id)),
