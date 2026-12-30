@@ -9,6 +9,8 @@ import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, Da
 import { sampleProjects } from './projects.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
 import { sampleReport } from './reports.ts'
+import { sampleSharing } from './sharing.ts'
+import { sampleTransfers } from './transfers.ts'
 
 export const PAGE_SIZE = 100
 
@@ -79,6 +81,8 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
   ].sort((a, b) => a.category.localeCompare(b.category) || a.item.localeCompare(b.item))
   const favourites = new Map<string, Favourite[]>()
   const projects = sampleProjects(transactions, today)
+  const sharing = sampleSharing(transactions)
+  const transfers = sampleTransfers(transactions, looseEntries)
 
   /** The sum for each item and currency, of the transactions in the months that start with `period`. */
   function sumsFor(period: string) {
@@ -354,59 +358,18 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     listProjects: () => Promise.resolve(projects.list),
     listProjectEntries: (id, cursor) => Promise.resolve(projects.entries(id, cursor)),
 
-    listAccountDetails: () =>
-      Promise.resolve(
-        ACCOUNTS.map((account) => {
-          const openingBalance = fromMinorUnits(OPENING[account.id] ?? 0n, 2)
-          const balance = transactions.find((t) => t.accountId === account.id)?.balance ?? openingBalance
-          return { ...account, ownerName: '', openingBalance, balance, shares: [] }
-        }),
-      ),
-
-    listGroups: () => Promise.resolve([]),
-    listInvitations: () => Promise.resolve([]),
+    listAccountDetails: () => Promise.resolve(sharing.accounts),
+    listGroups: () => Promise.resolve(sharing.groups),
+    listInvitations: () => Promise.resolve(sharing.invitations),
     reviewImport: () => Promise.resolve([]),
     listImports: () => Promise.resolve(noPage),
     listCategoryRules: () => Promise.resolve([]),
     listRuleSuggestions: () => Promise.resolve([]),
-    listTransferCandidates: () => Promise.resolve([]),
-    listTransferSuggestions: () => Promise.resolve([]),
-
-    getSplit: () =>
-      Promise.resolve({
-        date: today,
-        description: '',
-        accountId: ACCOUNTS[0]!.id,
-        accountName: ACCOUNTS[0]!.name,
-        money: { amount: '0.00', currency: ACCOUNTS[0]!.currency },
-        note: null,
-        parts: [],
-        version: '',
-      }),
-
-    getLooseEntry: (id) =>
-      Promise.resolve({
-        id,
-        date: today,
-        description: '',
-        categoryId: null,
-        item: null,
-        money: { amount: '0.00', currency: ACCOUNTS[0]!.currency },
-        note: null,
-        version: '',
-      }),
-
-    getSharedPayment: (id) =>
-      Promise.resolve({
-        id,
-        date: today,
-        description: '',
-        categoryId: null,
-        accountId: ACCOUNTS[0]!.id,
-        accountName: ACCOUNTS[0]!.name,
-        money: { amount: '0.00', currency: ACCOUNTS[0]!.currency },
-        isMine: false,
-      }),
+    listTransferCandidates: (id, account) => Promise.resolve(transfers.candidates(id, account)),
+    listTransferSuggestions: () => Promise.resolve(transfers.suggestions),
+    getSplit: (id) => Promise.resolve(transfers.split(id)),
+    getLooseEntry: (id) => Promise.resolve(transfers.looseEntry(id)),
+    getSharedPayment: (id) => Promise.resolve(transfers.sharedPayment(id)),
 
     // Nothing lasts: the page goes on as if it were saved.
     change: () => Promise.resolve(),

@@ -131,14 +131,10 @@ describe('the sample source', () => {
   test('the lists and pages not yet made up are empty, a change and signing out do nothing', async () => {
     const data = source()
     const empty = { items: [], nextCursor: null, total: 0 }
-    expect(await data.listGroups()).toEqual([])
-    expect(await data.listInvitations()).toEqual([])
     expect(await data.reviewImport('a1', [row])).toEqual([])
     expect(await data.listImports()).toEqual(empty)
     expect(await data.listCategoryRules()).toEqual([])
     expect(await data.listRuleSuggestions()).toEqual([])
-    expect(await data.listTransferCandidates('t1', '')).toEqual([])
-    expect(await data.listTransferSuggestions()).toEqual([])
     expect(await data.change({ method: 'DELETE', path: 'groups/g1' }, {})).toBeUndefined()
     expect(await data.signOut('sign-out')).toBeUndefined()
   })

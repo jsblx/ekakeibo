@@ -19,6 +19,7 @@ import { SignIn } from './components/SignIn.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
 import { createPersonClient } from './data/person-client.ts'
 import { DataContext } from './data/queries.ts'
+import { SAMPLE_PERSON } from './data/sample/sharing.ts'
 import { createSampleSource } from './data/sample/source.ts'
 import { createServerSource, createUnavailableSource } from './data/server-source.ts'
 import type { Person } from './data/sharing-types.ts'
@@ -136,7 +137,7 @@ export default function App() {
 
 /** Nobody is signed in with the sample data, so somebody is made up for the pages that name the person. */
 const SAMPLE_SESSION = {
-  person: { id: 'me', name: 'Sample Person', email: 'sample.person@example.com' },
+  person: SAMPLE_PERSON,
   refresh: () => Promise.resolve(),
 }
 
