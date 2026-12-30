@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import styles from './Nav.module.css'
 import { at, canSlide, matches, rest, slide, SLIDE } from './slide.ts'
@@ -108,15 +108,30 @@ const isPhone = () => matches('(max-width: 768px)')
  * the finger. From the last it goes round to the first, and from the first to the last. Not one across the header of the page or its figure, which is swiped for what it shows,
  * and not one in a sheet or a dialog. A tap in the bar slides the same way.
  *
- * Only one page is drawn at a time: a copy of this one slides out while the next slides in beside it.
+ * The next page is drawn as soon as the finger has chosen a side, so it is there before the finger
+ * leaves, and nothing has to wait then. It takes the place of this one, and a copy of this one moves
+ * beside it. A finger that lets go too early brings this page back.
  */
 export function useTabSwipe() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   /** What moves: the page, not the bar. */
   const page = useRef<HTMLElement | null>(null)
-  /** The page before, as it stood when it was left, until the next one has come in beside it. */
-  const left = useRef<{ side: -1 | 1; offset: number; copy: HTMLElement } | null>(null)
+  /** The page before, from when it was left until the next one stands in its place. */
+  const left = useRef<{
+    /** Where it goes out: -1 to the left, 1 to the right. */
+    side: -1 | 1
+    offset: number
+    copy: HTMLElement
+    /** The finger is still down, and the pages follow it. */
+    held: boolean
+    /** The next page is drawn, beside the copy. */
+    ready: boolean
+    /** Whether the next page stays. Known when the finger has left. */
+    goes: boolean
+    /** The finger let go too early, and this page is being drawn again. */
+    back: boolean
+  } | null>(null)
   const busy = useRef(false)
   /** The address of the page that is drawn; none before the first. */
   const shown = useRef<string | null>(null)
@@ -125,11 +140,46 @@ export function useTabSwipe() {
   const beside = (direction: -1 | 1) =>
     tabs.includes(pathname) ? tabs[(tabs.indexOf(pathname) - direction + tabs.length) % tabs.length] : undefined
 
-  // Before the new page is painted, so it is never seen in its place before it slides there.
+  /** Both pages where the finger is. Against the side the page left to, they give a little, and no more. */
+  const follow = (element: HTMLElement) => {
+    const from = left.current
+    if (!from) return
+    const x = from.offset * from.side > 0 ? from.offset : from.offset * 0.3
+    if (!from.ready) {
+      element.style.transform = at(x)
+      return
+    }
+    from.copy.style.transform = at(x)
+    element.style.transform = at(x - from.side * window.innerWidth)
+  }
+
+  /** The finger has left, or there was none: both pages move on to where they belong. */
+  const settle = (element: HTMLElement) => {
+    const from = left.current
+    if (!from) return
+    const { side, copy } = from
+    const width = window.innerWidth
+    if (from.goes) {
+      left.current = null
+      slide(copy, side * width, () => copy.remove())
+      slide(element, 0, () => {
+        rest(element)
+        busy.current = false
+      })
+      return
+    }
+    // Back: the page before is drawn again under its copy, which then goes.
+    slide(copy, 0, () => undefined)
+    slide(element, -side * width, () => {
+      from.back = true
+      void navigate(-1)
+    })
+  }
+
+  // Before the new page is painted, so it is never seen in its place before it stands beside the other.
   useLayoutEffect(() => {
     const element = page.current
     const from = left.current
-    left.current = null
     const first = shown.current === null
     const same = shown.current === pathname
     shown.current = pathname
@@ -139,25 +189,25 @@ export function useTabSwipe() {
       if (!first && !same && main && canSlide(main)) main.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE)
       return
     }
-    // The page before goes on out as a copy while the new one comes in beside it, so the screen is
-    // never empty between the two.
-    const { side, offset, copy } = from
-    const width = window.innerWidth
-    element.before(copy)
-    slide(copy, side * width, () => copy.remove())
-    element.style.transform = at(offset - side * width)
-    slide(element, 0, () => {
+    if (from.back) {
+      left.current = null
+      from.copy.remove()
       rest(element)
       busy.current = false
-    })
+      return
+    }
+    // The page before goes on as a copy with the new one beside it, so the screen is never empty
+    // between the two.
+    element.before(from.copy)
+    from.ready = true
+    follow(element)
+    if (!from.held) settle(element)
+    // Only when the address changes: what it calls reads what is kept in the refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
 
-  /**
-   * Goes to the page on the other side. The page stays where the finger left it until the next one
-   * is ready: only then do both move.
-   */
-  const leave = (element: HTMLElement, side: -1 | 1, to: string, offset = 0) => {
-    busy.current = true
+  /** Goes to the page on the other side. This page stays where it is until the next one is ready. */
+  const leave = (element: HTMLElement, side: -1 | 1, to: string, held = false) => {
     const copy = element.cloneNode(true) as HTMLElement
     copy.inert = true
     copy.setAttribute('aria-hidden', 'true')
@@ -167,9 +217,10 @@ export function useTabSwipe() {
       top: `${-window.scrollY}px`,
       left: '0',
       right: '0',
-      transform: at(offset),
+      transform: '',
+      willChange: 'transform',
     })
-    left.current = { side, offset, copy }
+    left.current = { side, offset: 0, copy, held, ready: false, goes: true, back: false }
     void navigate(to)
   }
 
@@ -192,18 +243,33 @@ export function useTabSwipe() {
       const element = page.current
       if (!element) return
       element.style.willChange = 'transform'
+      const next = beside(offset < 0 ? -1 : 1)
+      // The first move says which side: the page there is drawn now, while the finger is still down.
+      if (!left.current && next && canSlide(element)) leave(element, offset < 0 ? -1 : 1, next, true)
+      if (left.current) {
+        left.current.offset = offset
+        follow(element)
+        return
+      }
       // With no page on that side, as on a page that is not in the bar, it gives a little, and no more.
-      element.style.transform = at(beside(offset < 0 ? -1 : 1) ? offset : offset * 0.3)
+      element.style.transform = at(next ? offset : offset * 0.3)
     },
-    onEnd({ completed, direction, offset }) {
+    onEnd({ completed, direction }) {
       const element = page.current
       if (!element) return
+      const from = left.current
+      if (from) {
+        busy.current = true
+        from.held = false
+        from.goes = completed && direction === from.side
+        // A page that is not drawn yet settles when it is.
+        if (from.ready) settle(element)
+        return
+      }
       const next = completed ? beside(direction) : undefined
       if (!canSlide(element)) {
         rest(element)
         if (next) void navigate(next)
-      } else if (next) {
-        leave(element, direction, next, offset)
       } else {
         busy.current = true
         slide(element, 0, () => {
@@ -215,7 +281,32 @@ export function useTabSwipe() {
   })
 
   return {
-    ...drag,
+    onTouchStart(event: TouchEvent<HTMLElement>) {
+      drag.onTouchStart(event)
+      // The next page takes the place of what the finger is on, and what is taken out of the page
+      // still hears of its finger, but the shell does not any more. So the rest is heard there.
+      const heard = new AbortController()
+      const options = { signal: heard.signal, passive: true }
+      const on = event.target
+      const touch = (native: Event) => native as unknown as TouchEvent<HTMLElement>
+      on.addEventListener('touchmove', (native) => drag.onTouchMove(touch(native)), options)
+      on.addEventListener(
+        'touchend',
+        (native) => {
+          heard.abort()
+          drag.onTouchEnd(touch(native))
+        },
+        options,
+      )
+      on.addEventListener(
+        'touchcancel',
+        () => {
+          heard.abort()
+          drag.onTouchCancel()
+        },
+        options,
+      )
+    },
     onClickCapture(event: MouseEvent<HTMLElement>) {
       const link = (event.target as Element).closest('nav a')
       const to = link?.getAttribute('href')
@@ -227,6 +318,7 @@ export function useTabSwipe() {
       // The link does not go there itself: the page goes out beside the one that comes in.
       event.preventDefault()
       page.current = element
+      busy.current = true
       leave(element, tabs.indexOf(to) > from ? -1 : 1, to)
     },
   }

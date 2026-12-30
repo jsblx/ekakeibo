@@ -153,6 +153,22 @@ test('a swipe between the tabs never leaves the screen empty', async ({ page, is
     })
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await touch.detach()
+    // The next page was drawn while the finger was down, so the pages move on at once.
+    const waited = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const at = () => document.querySelector('main')!.getBoundingClientRect().left
+          const from = at()
+          let frames = 0
+          const frame = () => {
+            frames += 1
+            if (at() !== from || frames > 30) resolve(frames)
+            else requestAnimationFrame(frame)
+          }
+          requestAnimationFrame(frame)
+        }),
+    )
+    expect(waited, 'the pages stood still after the finger left').toBeLessThanOrEqual(3)
     if (shot) {
       await page.waitForTimeout(60)
       const file = testInfo.outputPath(`${shot}.png`)
