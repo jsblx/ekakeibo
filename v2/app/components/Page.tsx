@@ -17,6 +17,8 @@ import { Icon } from './Icon.tsx'
 import styles from './Page.module.css'
 import { useIsPhone } from './useIsPhone.ts'
 import { ChoiceList, Sheet } from './Sheet.tsx'
+import { at, canSlide, rest, slide } from './slide.ts'
+import { useSwipeDrag } from './useSwipeDrag.ts'
 
 interface Props {
   title: string
@@ -259,42 +261,65 @@ export const headerButton = styles.iconButton!
 /** And a link in words. */
 export const headerLink = styles.textLink!
 
-/** How far a finger moves sideways before it means the next one. */
-const SWIPE = 50
-
 /**
  * On a part of the figure that is read by sliding across it, marked `data-reads`, a slide that takes
  * longer than this reads and does not swipe.
  */
 export const READ_MS = 400
 
+/** How far a finger moves down or up before it opens or closes the full page. */
+const SWIPE = 50
+
 /** How far a finger or a mouse may move and still have tapped. */
 const TAP = 10
 
+/** How one graph gives way to another. */
+const FADE = { duration: 150, easing: 'ease-out' }
+
 /**
  * The green area under the header with the answer of the page. A swipe across it goes to the next
- * or previous of what the page shows one of; each can also be chosen with a button. So can what a tap
- * on it changes, with `onTap`.
+ * or previous of what the page shows one of, and what it shows follows the finger; each can also be
+ * chosen with a button. So can what a tap on it changes, with `onTap`.
  */
 /** Whether the figure a child stands in fills the page, so that it can show more there. */
 export const HeroExpanded = createContext(false)
 
 export function Hero({
   onSwipe,
+  canSwipe,
+  at: position,
   onTap,
   expandable = false,
   children,
 }: {
   onSwipe?: (by: -1 | 1) => void
+  /** Whether there is a next (1) or a previous (-1) one. Without one, the drag gives a little and comes back. */
+  canSwipe?: (by: -1 | 1) => boolean
+  /**
+   * Where what is shown stands among what a swipe goes through. When it changes, by a swipe or by a
+   * button, the new one slides in from the side it lies on.
+   */
+  at?: number
   onTap?: () => void
   /** On a phone, a swipe down on it opens it over the whole page, between the header and the tabs. */
   expandable?: boolean
   children: ReactNode
 }) {
+  const hero = useRef<HTMLDivElement>(null)
+  /** What moves: the green stays. */
+  const content = useRef<HTMLDivElement>(null)
   const start = useRef<{ x: number; y: number; at: number; reads: boolean; top: boolean; handle: boolean } | null>(
     null,
   )
   const pressed = useRef<{ x: number; y: number } | null>(null)
+  const touch = useRef<{ at: number; held: number; reads: boolean } | null>(null)
+  /** The side the content went out to, until what comes next has come in from the other. */
+  const left = useRef<-1 | 1 | null>(null)
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const busy = useRef(false)
+  const was = useRef(position)
+  /** What was shown before a tap, to fade away over what comes. */
+  const ghost = useRef<HTMLElement | null>(null)
   const under = useContext(UnderFigure)
   const phone = useIsPhone()
   // Where the full page starts and ends, and how much higher than the figure it is.
@@ -323,12 +348,13 @@ export function Hero({
     })
   }
 
-  function end(event: TouchEvent<HTMLDivElement>) {
+  /** A swipe down opens it over the page and one up closes it. Says whether the finger did either. */
+  function upOrDown(event: TouchEvent<HTMLDivElement>) {
     const from = start.current
     const to = event.changedTouches[0]
     start.current = null
-    if (!from || !to) return
-    if (from.reads && event.timeStamp - from.at > READ_MS) return
+    if (!from || !to) return false
+    if (from.reads && event.timeStamp - from.at > READ_MS) return false
     const x = to.clientX - from.x
     const y = to.clientY - from.y
     const hero = event.currentTarget
@@ -337,15 +363,104 @@ export function Hero({
       // Up: on the handle, or anywhere while there is nothing to scroll.
       if (open && y < 0 && (from.handle || (hero.scrollTop === 0 && hero.scrollHeight <= hero.clientHeight)))
         setExpanded(null)
-      return
+      return true
     }
-    // A finger that moves mostly up or down scrolls the page.
-    if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(y)) onSwipe?.(x > 0 ? -1 : 1)
+    return false
   }
+
+  const enter = (side: -1 | 1) => {
+    const element = content.current
+    left.current = null
+    clearTimeout(waiting.current)
+    if (!element) return
+    element.style.transform = at(-side * (hero.current?.clientWidth ?? window.innerWidth))
+    slide(element, 0, () => {
+      rest(element)
+      busy.current = false
+    })
+  }
+
+  // Before the new one is painted, so it is never seen in its place before it slides there.
+  useLayoutEffect(() => {
+    const before = was.current
+    was.current = position
+    const side =
+      left.current ?? (before === undefined || position === undefined || before === position ? null : position > before ? -1 : 1)
+    if (side && content.current && canSlide(content.current)) enter(side)
+  }, [position])
+
+  // After a tap, the graph before fades away over the one that comes.
+  useLayoutEffect(() => {
+    const old = ghost.current
+    const element = content.current
+    if (!old || !element || !hero.current) return
+    ghost.current = null
+    old.className = styles.ghost!
+    old.setAttribute('aria-hidden', 'true')
+    old.style.top = `${element.offsetTop}px`
+    old.style.left = `${element.offsetLeft}px`
+    old.style.width = `${element.offsetWidth}px`
+    hero.current.append(old)
+    old.animate([{ opacity: 1 }, { opacity: 0 }], FADE).onfinish = () => old.remove()
+    element.animate([{ opacity: 0 }, { opacity: 1 }], FADE)
+  })
+
+  /** Keeps what is shown now, for when a tap changes it. */
+  function keep() {
+    const element = content.current
+    if (!element || busy.current || !canSlide(element)) return
+    ghost.current = element.cloneNode(true) as HTMLElement
+    // A tap that changed nothing leaves nothing to fade.
+    setTimeout(() => (ghost.current = null), 100)
+  }
+
+  const drag = useSwipeDrag({
+    accept(event) {
+      const target = event.target as Element
+      // Not from a sheet opened here, which stands elsewhere in the document.
+      if (!onSwipe || busy.current || !event.currentTarget.contains(target)) return false
+      touch.current = { at: event.timeStamp, held: 0, reads: target.closest('[data-reads]') !== null }
+      return true
+    },
+    onMove(offset) {
+      const element = content.current
+      // A finger on what is read by sliding reads, and nothing follows it.
+      if (!element || touch.current?.reads) return
+      element.style.willChange = 'transform'
+      // With no other on that side it gives a little, and no more.
+      element.style.transform = at(canSwipe?.(offset < 0 ? 1 : -1) === false ? offset * 0.3 : offset)
+    },
+    onEnd({ completed, direction }) {
+      const element = content.current
+      const from = touch.current
+      if (!element || !from || !onSwipe) return
+      const by = direction < 0 ? 1 : -1
+      const goes = completed && canSwipe?.(by) !== false && !(from.reads && from.held > READ_MS)
+      if (!canSlide(element)) {
+        rest(element)
+        if (goes) onSwipe(by)
+      } else if (goes) {
+        busy.current = true
+        slide(element, direction * (hero.current?.clientWidth ?? window.innerWidth), () => {
+          left.current = direction
+          onSwipe(by)
+          // Should nothing else come, the same comes back.
+          waiting.current = setTimeout(() => enter(direction), 300)
+        })
+      } else if (!from.reads) {
+        busy.current = true
+        slide(element, 0, () => {
+          rest(element)
+          busy.current = false
+        })
+      }
+    },
+  })
 
   return (
     <>
       <div
+        ref={hero}
         className={[styles.hero, onTap && styles.tappable, canExpand && styles.expandable, open && styles.expanded]
           .filter(Boolean)
           .join(' ')}
@@ -361,36 +476,46 @@ export function Hero({
         }}
         onClick={(event) => {
           const target = event.target as Element
-          // Not from a sheet opened here, and not what does something of its own.
-          if (!event.currentTarget.contains(target) || target.closest('button, a, input, select')) return
+          // Not from a sheet opened here.
+          if (!event.currentTarget.contains(target)) return
+          // The name of the graph changes it as a tap does.
+          if (target.closest('[data-graph-switch]')) keep()
+          // Not what does something of its own.
+          if (target.closest('button, a, input, select')) return
           const from = pressed.current
           // A drag is a swipe or reads, never a tap. A keyboard, with no detail, has not dragged.
           if (event.detail && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP) return
+          keep()
           onTap?.()
         }}
+        {...drag}
         onTouchStart={(event) => {
-          // From a sheet opened here, which stands elsewhere in the document.
-          if (!event.currentTarget.contains(event.target as Node)) {
-            start.current = null
-            return
-          }
-          const touch = event.touches[0]
+          const finger = event.touches[0]
           const target = event.target as Element
+          // Not from a sheet opened here, which stands elsewhere in the document.
           start.current =
-            touch && event.touches.length === 1
+            finger && event.touches.length === 1 && event.currentTarget.contains(target)
               ? {
-                  x: touch.clientX,
-                  y: touch.clientY,
+                  x: finger.clientX,
+                  y: finger.clientY,
                   at: event.timeStamp,
                   reads: target.closest('[data-reads]') !== null,
                   top: window.scrollY === 0,
                   handle: target.closest('[data-hero-handle]') !== null,
                 }
               : null
+          drag.onTouchStart(event)
         }}
-        onTouchEnd={end}
+        onTouchEnd={(event) => {
+          if (touch.current) touch.current.held = event.timeStamp - touch.current.at
+          // A finger that went up or down did not swipe sideways.
+          if (upOrDown(event)) drag.onTouchCancel()
+          else drag.onTouchEnd(event)
+        }}
       >
-        <HeroExpanded value={open !== null}>{children}</HeroExpanded>
+        <div ref={content}>
+          <HeroExpanded value={open !== null}>{children}</HeroExpanded>
+        </div>
         {canExpand && (
           <button
             type="button"
@@ -496,6 +621,7 @@ export function GraphSwitch<View extends string>({
       type="button"
       className={styles.graphSwitch}
       title="Next graph"
+      data-graph-switch
       onClick={() => onView(views[(at + 1) % views.length]![0])}
     >
       {views[at]?.[1]}

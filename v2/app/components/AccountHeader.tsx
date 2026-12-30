@@ -246,7 +246,7 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, chos
   }
 
   return (
-    <Hero expandable onSwipe={turn}>
+    <Hero expandable onSwipe={turn} at={at}>
       <div className={styles.header} onClick={tap}>
         {isLoose ? (
           <NoAccount totals={loose} />

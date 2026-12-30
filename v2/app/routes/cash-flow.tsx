@@ -349,7 +349,12 @@ function CashFlowPage() {
             onPointerDown={(event) => (pressed.current = { x: event.clientX, y: event.clientY })}
             onClick={tap}
           >
-            <Hero expandable onSwipe={(by) => (by < 0 ? back() : on())}>
+            <Hero
+              expandable
+              onSwipe={(by) => (by < 0 ? back() : on())}
+              canSwipe={(by) => (by < 0 ? canGoBack : canGoOn)}
+              at={Number(month.replace('-', ''))}
+            >
               <Figure
                 currencies={currencies}
                 onCurrency={setCurrency}

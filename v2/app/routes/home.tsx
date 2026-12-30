@@ -439,7 +439,7 @@ export default function Home() {
         add={savesBooks && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
       >
         {have && cash && balance !== undefined && currency && (
-          <Hero expandable onSwipe={swipe} onTap={() => show(view === 'accounts' ? 'kept' : 'accounts')}>
+          <Hero expandable onSwipe={swipe} canSwipe={() => currencies.length > 1} at={currencies.indexOf(currency)} onTap={() => show(view === 'accounts' ? 'kept' : 'accounts')}>
             <Figure
               currencies={currencies}
               onCurrency={chooseCurrency}

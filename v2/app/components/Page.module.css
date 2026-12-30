@@ -257,6 +257,14 @@
   background-color: var(--color-field);
   color: var(--color-on-field);
   touch-action: pan-y;
+  /* What it shows slides out of it and in again, and the graph before fades away over the next. */
+  position: relative;
+  overflow-x: clip;
+}
+
+.ghost {
+  position: absolute;
+  pointer-events: none;
 }
 
 /* A tap changes what is under the figure. */

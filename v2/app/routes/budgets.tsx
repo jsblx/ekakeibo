@@ -216,6 +216,8 @@ export default function Budgets() {
           <Hero
             expandable
             onSwipe={turn}
+            canSwipe={() => currencies.length > 1}
+            at={currencies.indexOf(currency)}
             onTap={spent.length ? () => setView(view === 'months' ? 'used' : 'months') : undefined}
           >
             <Figure

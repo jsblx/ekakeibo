@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import styles from './Nav.module.css'
+import { at, canSlide, matches, rest, slide, SLIDE } from './slide.ts'
 import { useSwipeDrag } from './useSwipeDrag.ts'
 
 interface NavItem {
@@ -100,31 +101,7 @@ export function Nav({ basic = false }: { basic?: boolean }) {
   )
 }
 
-/** As the sheet comes up: see Sheet.module.css. */
-const SLIDE = { duration: 200, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
-
-const matches = (query: string) => Boolean(window.matchMedia?.(query).matches)
 const isPhone = () => matches('(max-width: 768px)')
-/** Not for someone who asked for less motion, and not where nothing can move. */
-const canSlide = (element: HTMLElement) =>
-  typeof element.animate === 'function' && !matches('(prefers-reduced-motion: reduce)')
-
-const at = (x: number) => `translateX(${x}px)`
-
-/** Moves the page from where it is to `x`, and leaves it there. */
-function slide(page: HTMLElement, x: number, then: () => void) {
-  const from = page.style.transform || at(0)
-  page.style.willChange = 'transform'
-  // The style already says where it ends, so nothing is painted in between when the movement is over.
-  page.style.transform = at(x)
-  page.animate([{ transform: from }, { transform: at(x) }], SLIDE).onfinish = then
-}
-
-/** At rest nothing is left on the page, so what is fixed or sticky in it stands as before. */
-function rest(page: HTMLElement) {
-  page.style.transform = ''
-  page.style.willChange = ''
-}
 
 /**
  * On a phone, a swipe across a page of the bar goes to the page beside it there, and the page follows
