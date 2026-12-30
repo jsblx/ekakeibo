@@ -13,6 +13,7 @@ import {
 import type { CashFlowLine, CashFlowMonth, CashFlowTotal } from '../data/types.ts'
 import styles from './CashFlowGraph.module.css'
 import { Money } from './Money.tsx'
+import { GraphSwitch } from './Page.tsx'
 
 /**
  * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
@@ -48,14 +49,9 @@ export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
         {view === 'flow' ? <InAndOut total={shown.total} /> : view === 'month' ? <ByMonth {...shown} /> : <Breakdown lines={lines} />}
       </div>
       {/* One name, and a dot for each graph: a tap goes to the next. */}
-      <button type="button" className={styles.switch} title="Next graph" onClick={() => onView(nextView(view))}>
-        {NAMES[view]}
-        <span aria-hidden="true">
-          {GRAPH_VIEWS.map((one) => (
-            <i key={one} className={one === view ? styles.on : undefined} />
-          ))}
-        </span>
-      </button>
+      <div className={styles.switch}>
+        <GraphSwitch views={GRAPH_VIEWS.map((one) => [one, NAMES[one]] as const)} view={view} onView={onView} />
+      </div>
     </>
   )
 }

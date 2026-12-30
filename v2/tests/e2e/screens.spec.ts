@@ -194,7 +194,7 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await expect(hero.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
   expect((await rows.boundingBox())!.y).toBe(top)
   await screenshot(page, 'home-month-by-month')
-  await hero.getByRole('button', { name: 'In the accounts' }).click()
+  await hero.getByRole('button', { name: 'Monthly' }).click()
   await expect(reading).toBeVisible()
   expect((await rows.boundingBox())!.y).toBe(top)
   // The currency and the two names.
@@ -447,7 +447,7 @@ test('budgets on a phone open with the graph of the months and six rows under it
 
   await page.getByRole('heading', { level: 1, name: 'Budgets' }).scrollIntoViewIfNeeded()
   await page.locator('[data-hero] dt').first().click()
-  await expect(page.getByRole('button', { name: 'Used so far' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Used so far' })).toBeVisible()
   await screenshot(page, 'budgets-used')
 })
 
@@ -470,7 +470,7 @@ test('the graph of budgets moves nothing under it: not from month to month, nor 
       await expect(slider).toHaveValue(String(month))
       expect(await top(), `month ${month} at ${width}px`).toBe(start)
     }
-    await page.getByRole('button', { name: 'Used so far' }).click()
+    await page.getByRole('button', { name: 'Monthly' }).click()
     await expect(page.getByText('Yearly budgets count from January.')).toBeVisible()
     await expect(slider).toHaveCount(0)
     expect(await top(), `used so far at ${width}px`).toBe(start)

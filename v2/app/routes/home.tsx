@@ -12,7 +12,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { countText } from '../components/PagedList.tsx'
 import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
-import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
+import { Dots, Figure, GraphSwitch, Hero, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
@@ -173,7 +173,7 @@ function Retry({ onClick }: { onClick: () => void }) {
 type GraphView = 'accounts' | 'kept'
 
 /**
- * Under the large figure: what explains it, the graph, and the two names that change the graph. While
+ * Under the large figure: what explains it, the graph, and the name with the dots that changes the graph. While
  * the line is read, what was in the accounts then stands where the explanation was.
  */
 function History({
@@ -262,11 +262,7 @@ function History({
         )}
       </div>
       <div className={graphNames.names} role="group" aria-label="Graph">
-        {names.map(([id, name]) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
-            {name}
-          </button>
-        ))}
+        <GraphSwitch views={names} view={view} onView={onView} />
         <span className={graphNames.end}>
           {currencies.length > 1 ? (
             <Dots all={currencies} current={currency} />

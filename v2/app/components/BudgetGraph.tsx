@@ -15,7 +15,7 @@ import {
 import type { BudgetLine, BudgetMonth, Period } from '../data/types.ts'
 import styles from './BudgetGraph.module.css'
 import { Money } from './Money.tsx'
-import { Dots } from './Page.tsx'
+import { Dots, GraphSwitch } from './Page.tsx'
 
 /** What the graph under the figure of Budgets shows. */
 export type BudgetView = 'used' | 'months'
@@ -187,7 +187,7 @@ interface Props {
   today: string
 }
 
-/** The graph under the figure of Budgets, with the two names that switch it. */
+/** The graph under the figure of Budgets, with the name and the dots that switch it. */
 export function BudgetGraph({ view, onView, currency, currencies, lines, months, failed, onRetry, today }: Props) {
   const total = (period: Period) =>
     addAmounts('0', ...lines.filter((line) => line.period === period).map((line) => line.budget))
@@ -220,11 +220,7 @@ export function BudgetGraph({ view, onView, currency, currencies, lines, months,
         </div>
       </div>
       <div className={styles.names} role="group" aria-label="Graph">
-        {names.map(([id, name]) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
-            {name}
-          </button>
-        ))}
+        <GraphSwitch views={names} view={view} onView={onView} />
         <span className={styles.end}>
           {currencies.length > 1 ? (
             <Dots all={currencies} current={currency} />

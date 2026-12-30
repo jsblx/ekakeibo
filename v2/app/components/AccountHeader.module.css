@@ -178,23 +178,6 @@
   margin: 0 calc(-1 * var(--space-2));
 }
 
-.switch button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  background: none;
-  border: 0;
-  color: var(--color-on-field-muted);
-  font-size: var(--text-label);
-  font-weight: 600;
-}
-
-.switch button[aria-pressed='true'] {
-  color: var(--color-on-field);
-  text-decoration: underline 2px;
-  text-underline-offset: 6px;
-}
-
 /* Where one is while swiping: the current dot is longer and filled, the others are outlines. */
 .dots {
   display: flex;

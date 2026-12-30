@@ -388,6 +388,38 @@
   border-color: var(--color-on-field);
 }
 
+/* The name of the graph, which a tap changes, and a dot for each graph there is. */
+.graphSwitch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.graphSwitch span {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.graphSwitch i {
+  width: 6px;
+  height: 6px;
+  background-color: var(--color-on-field-muted);
+  border-radius: var(--radius-full);
+  opacity: 0.5;
+}
+
+.graphSwitch i.on {
+  background-color: var(--color-on-field);
+  opacity: 1;
+}
+
 /* Words that follow the header directly need room; a list or a figure may touch it. */
 .bar + p {
   margin-top: var(--space-3);

@@ -278,9 +278,11 @@ const rowsOf = async (name: string | RegExp) =>
     .then((links) => links.map((link) => `${text(link)} > ${link.getAttribute('href')}`))
 const hero = () => document.querySelector<HTMLElement>('[data-hero]')!
 const figure = () => text(hero().querySelector('dd')!)
-/** The name under the graph that changes it. */
+/** The name under the graph, which a tap changes: of the one that shows. */
+const graphSwitch = () => within(screen.getByRole('group', { name: 'Graph' })).getByRole('button')
+/** As a click that goes to that graph, if it is not the one that shows. */
 const graphName = (name: 'In the accounts' | 'Monthly') =>
-  within(screen.getByRole('group', { name: 'Graph' })).getByRole('button', { name })
+  graphSwitch().textContent === name ? document.createElement('button') : graphSwitch()
 const lineOfAccounts = () => screen.findByRole('img', { name: /^Money in [A-Z]{3} accounts at the end of each month/ })
 const lineSays = async () => (await lineOfAccounts()).getAttribute('aria-label')!.replaceAll('\u00a0', ' ')
 /** Changes to the bars, if they are not there, and finds them. */
@@ -338,7 +340,7 @@ test('leads with what is in the accounts, then the month and the budgets low or 
   await waitFor(() => expect(text(hero())).toContain('in 2 accounts, +C$25.00 this month'))
   expect(others()).toBe('-₱5.50')
   // The line is the graph at first.
-  expect(graphName('In the accounts').getAttribute('aria-pressed')).toBe('true')
+  expect(graphSwitch().textContent).toBe('In the accounts')
   expect(await lineSays()).toContain('Sep 900.00, Oct 850.00, Nov 975.00, Dec 1,000.00')
   expect(screen.queryByRole('img', { name: /^Kept/ })).toBeNull()
   expect(await barsSay()).toContain('Nov -40.00, Dec +25.00')
@@ -766,15 +768,15 @@ function tap(element: Element) {
   pointer(element, 'click', 100)
 }
 
-test('a tap on the green area or on a name below it switches between the two graphs', async () => {
+test('a tap on the green area or on the name below it switches between the two graphs', async () => {
   show()
   await lineOfAccounts()
   const shows = async (graph: 'line' | 'bars') => {
     expect(screen.queryByRole('img', { name: /^Money in / }) !== null).toBe(graph === 'line')
     if (graph === 'bars') await screen.findByRole('img', { name: /^Kept in/ })
     else expect(screen.queryByRole('img', { name: /^Kept in/ })).toBeNull()
-    expect(graphName('In the accounts').getAttribute('aria-pressed')).toBe(String(graph === 'line'))
-    expect(graphName('Monthly').getAttribute('aria-pressed')).toBe(String(graph === 'bars'))
+    expect(graphSwitch().textContent).toBe(graph === 'line' ? 'In the accounts' : 'Monthly')
+    expect(graphSwitch().querySelectorAll('i')).toHaveLength(2)
   }
 
   tap(hero())
@@ -783,12 +785,9 @@ test('a tap on the green area or on a name below it switches between the two gra
   await shows('line')
   tap(await lineOfAccounts())
   await shows('bars')
-  fireEvent.click(graphName('In the accounts'))
+  fireEvent.click(graphSwitch())
   await shows('line')
-  // The name of the graph that is shown leaves it there.
-  fireEvent.click(graphName('In the accounts'))
-  await shows('line')
-  fireEvent.click(graphName('Monthly'))
+  fireEvent.click(graphSwitch())
   await shows('bars')
 
   // A drag is not a tap.
@@ -981,7 +980,6 @@ test.each([
     expect(outside.map(nameOf)).toEqual([
       ...(savesBooks ? ['Add transaction'] : []),
       `Currency: ${name}. Change`,
-      'In the accounts',
       'Monthly',
     ])
     expect(screen.queryByRole('link', { name: /add|edit|delete|favourite/i })).toBeNull()

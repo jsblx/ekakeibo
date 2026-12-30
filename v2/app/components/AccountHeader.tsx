@@ -17,7 +17,7 @@ import type { Account, AccountSummary, CurrencySummary } from '../data/types.ts'
 import styles from './AccountHeader.module.css'
 import { NOT_IN_ACCOUNT, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import { Money } from './Money.tsx'
-import { Figure, Hero, HeroNote } from './Page.tsx'
+import { Figure, GraphSwitch, Hero, HeroNote } from './Page.tsx'
 
 /** What the graph under the balance shows. */
 export type AccountView = 'flow' | 'months'
@@ -224,7 +224,7 @@ interface Props {
 
 /**
  * The balance of the chosen account or of all of them, with a graph. A swipe goes to the next
- * account, a tap switches the graph; the account in the title and the two names do the same.
+ * account, a tap switches the graph; the account in the title and the name of the graph do the same.
  */
 export function AccountHeader({ loose, summary, month, accounts, accountId, chosenId, onAccount, view, onView }: Props) {
   const ids = ['', ...accounts.map(({ id }) => id), NOT_IN_ACCOUNT]
@@ -277,18 +277,16 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, chos
         )}
         <div className={styles.switch}>
           {!isLoose && (
-            <div role="group" aria-label="Graph">
-              {(
+            <GraphSwitch
+              views={
                 [
                   ['flow', 'In and out'],
                   ['months', 'Monthly'],
                 ] as const
-              ).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
+              }
+              view={view}
+              onView={onView}
+            />
           )}
           <span className={styles.dots} role="img" aria-label={`${name}, ${at + 1} of ${ids.length}`}>
             {ids.map((id) => (

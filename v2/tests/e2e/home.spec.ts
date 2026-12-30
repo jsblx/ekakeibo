@@ -34,7 +34,10 @@ async function openPage(page: Page, name: string) {
 
 /** What Home says was kept: the row, and the bars, which this changes to. */
 async function thisMonth(page: Page) {
-  await page.getByRole('button', { name: 'Monthly', exact: true }).click()
+  // The name of the graph that shows: a tap goes to the other one.
+  const line = page.getByRole('button', { name: 'In the accounts', exact: true })
+  await expect(page.getByRole('group', { name: 'Graph' })).toBeVisible()
+  if (await line.isVisible()) await line.click()
   const kept = page.getByRole('link', { name: /^Kept/ })
   const bars = page.getByRole('img', { name: /^Kept in each month of 2026, in CAD/ })
   await expect(bars).toBeVisible()

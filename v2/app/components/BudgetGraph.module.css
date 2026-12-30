@@ -208,20 +208,15 @@
   text-align: center;
 }
 
-.state button,
-.names button {
+.state button {
   min-width: 44px;
   min-height: 44px;
   padding: 0 var(--space-2);
   background: none;
   border: 0;
-  color: var(--color-on-field-muted);
+  color: var(--color-on-field);
   font-size: var(--text-label);
   font-weight: 600;
-}
-
-.state button {
-  color: var(--color-on-field);
   text-decoration: underline;
 }
 
@@ -229,12 +224,6 @@
   display: flex;
   align-items: center;
   margin-inline: calc(-1 * var(--space-2));
-}
-
-.names button[aria-pressed='true'] {
-  color: var(--color-on-field);
-  text-decoration: underline 2px;
-  text-underline-offset: 6px;
 }
 
 .end {

@@ -203,11 +203,11 @@ test('the slider of the graph reads out each month with both amounts', async () 
   expect(said()).toMatch(/: -C\$500\.00 spent, the budget of then is not known, today’s budget is C\$100\.00$/)
 })
 
-test('a tap on the figure switches the graph, and so do the two names; a drag does not', async () => {
+test('a tap on the figure switches the graph, and so does its name; a drag does not', async () => {
   show([budget({ used: '40.00' })], MONTHS)
   await slider()
   const hero = document.querySelector('[data-hero]')!
-  const pressed = () => within(screen.getByRole('group', { name: 'Graph' })).getByRole('button', { pressed: true })
+  const pressed = () => within(screen.getByRole('group', { name: 'Graph' })).getByRole('button')
   expect(pressed().textContent).toBe('Monthly')
 
   fireEvent.click(hero.querySelector('dl')!)
@@ -215,7 +215,8 @@ test('a tap on the figure switches the graph, and so do the two names; a drag do
   expect(screen.queryByRole('slider')).toBeNull()
   expect(hero.textContent).toContain('Yearly budgets count from January.')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
+  expect(pressed().querySelectorAll('i')).toHaveLength(2)
+  fireEvent.click(pressed())
   expect(screen.getByRole('slider')).toBeTruthy()
 
   fireEvent.pointerDown(hero, { clientX: 10, clientY: 10 })
@@ -358,8 +359,8 @@ test('choosing a currency at the figure keeps the focus on its button', async ()
 test('the graph starts at this month again after it was switched away', async () => {
   show([budget({})], MONTHS)
   fireEvent.change(await slider(), { target: { value: '3' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Used so far' }))
   fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Used so far' }))
   expect((await slider()).value).toBe('11')
 })
 

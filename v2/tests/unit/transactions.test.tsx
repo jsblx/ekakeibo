@@ -240,14 +240,15 @@ test('month by month shows the change in each month, chosen by name or by a tap 
   await list()
   const months = () => screen.queryAllByRole('img', { name: /^Change in each month of 2030/ })
   expect(months()).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
+  fireEvent.click(screen.getByRole('button', { name: 'In and out' }))
   await waitFor(() => expect(months()).toHaveLength(2))
+  expect(screen.getByRole('button', { name: 'Monthly' }).querySelectorAll('i')).toHaveLength(2)
   expect(plain(months()[0]!.getAttribute('aria-label'))).toBe(
     'Change in each month of 2030, in CAD: Jan C$0.00, Feb C$0.00, Mar C$0.00, Apr C$0.00, May +C$8.00, Jun -C$82.50',
   )
   fireEvent.click(document.querySelector('[data-hero] dl')!)
   expect(months()).toHaveLength(0)
-  expect(screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'In and out' })).toBeTruthy()
 })
 
 test('a swipe on the header goes to the next account, and round', async () => {
@@ -339,7 +340,7 @@ test('"Not in an account" shows what is lent, owed or paid ahead, each currency 
   expect(figures).toEqual(['in no account+C$26.00', 'in no account-₱850.00'])
   expect(screen.getByText('Lent, owed or paid ahead. In no balance.')).toBeTruthy()
   // There are no months of it to switch to.
-  expect(screen.queryByRole('button', { name: 'Monthly' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'In and out' })).toBeNull()
   expect(screen.getByText('3 entries')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Lent for the bus' }))

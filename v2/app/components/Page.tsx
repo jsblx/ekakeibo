@@ -410,6 +410,37 @@ export function Dots({ all, current }: { all: string[]; current: string | undefi
   )
 }
 
+/**
+ * Under a figure with several graphs: the name of the one that shows, and a dot for each. A tap goes
+ * to the next.
+ */
+export function GraphSwitch<View extends string>({
+  views,
+  view,
+  onView,
+}: {
+  views: readonly (readonly [id: View, name: string])[]
+  view: View
+  onView: (view: View) => void
+}) {
+  const at = views.findIndex(([id]) => id === view)
+  return (
+    <button
+      type="button"
+      className={styles.graphSwitch}
+      title="Next graph"
+      onClick={() => onView(views[(at + 1) % views.length]![0])}
+    >
+      {views[at]?.[1]}
+      <span aria-hidden="true">
+        {views.map(([id]) => (
+          <i key={id} className={id === view ? styles.on : undefined} />
+        ))}
+      </span>
+    </button>
+  )
+}
+
 /** The answer of a page in words: a large figure, and under it smaller ones for other currencies. */
 export function Figure({
   figures,
