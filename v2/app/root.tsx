@@ -1,6 +1,15 @@
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState, type ReactNode } from 'react'
-import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
+import { QueryClient, QueryClientProvider, useQueryClient, type Query } from '@tanstack/react-query'
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  isRouteErrorResponse,
+  Link,
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  useLocation,
+} from 'react-router'
 import type { Route } from './+types/root'
 import { ConnectionNotice } from './components/ConnectionNotice.tsx'
 import { EmptyPage } from './components/EmptyPage.tsx'
@@ -44,6 +53,57 @@ export function Layout({ children }: { children: ReactNode }) {
 // Fixed while building ("--mode sample"), so the normal build has no sample data in it.
 const isSample = import.meta.env.MODE === 'sample'
 
+/** Asked for by the page that is being drawn, and not answered or failed yet. */
+const isFirstLoad = (query: Query) =>
+  query.state.status === 'pending' &&
+  query.state.fetchFailureCount === 0 &&
+  (query.options as { enabled?: unknown }).enabled !== false
+
+/**
+ * Holds a new page back until its data is there. Moving to a page is a transition, and while this
+ * waits, the page before stays on the screen. Without it the new page was drawn once with only
+ * "Loading…" and then jumped to its full height.
+ *
+ * It stands after the page, so the page has asked for everything by the time this is drawn. Only a
+ * move to another address waits: what a page asks for later shows its own loading state, as does
+ * what failed once and is tried again.
+ */
+function HeldBack() {
+  const cache = useQueryClient().getQueryCache()
+  const { key } = useLocation()
+  const shown = useRef<string>(null)
+  useEffect(() => {
+    shown.current = key
+  }, [key])
+  // The ref is read while drawing: state would be lost with every wait. Nothing is loaded where
+  // index.html is made.
+  // eslint-disable-next-line react-hooks/refs
+  if (shown.current === key || typeof document === 'undefined') return null
+  const first = cache.getAll().filter(isFirstLoad)
+  if (first.length === 0) return null
+  // A page that is not on the screen yet has not started loading: that happens here, all at once.
+  for (const query of first) void query.fetch().catch(() => undefined)
+  // A promise that is thrown is how a part says it waits.
+  // eslint-disable-next-line @typescript-eslint/only-throw-error
+  throw new Promise<void>((resolve) => {
+    const stop = cache.subscribe(() => {
+      if (cache.getAll().some(isFirstLoad)) return
+      stop()
+      resolve()
+    })
+  })
+}
+
+/** The page of the address. Empty only while the app opens: see HeldBack. */
+function Page() {
+  return (
+    <Suspense>
+      <Outlet />
+      <HeldBack />
+    </Suspense>
+  )
+}
+
 function Shell({ children }: { children?: ReactNode }) {
   const swipe = useTabSwipe(isSample)
   return (
@@ -80,7 +140,7 @@ function SampleApp() {
     <DataContext value={source}>
       <Shell>
         <Toasts />
-        <Outlet />
+        <Page />
       </Shell>
     </DataContext>
   )
@@ -123,7 +183,7 @@ function Workspace({ person }: { person: Person | null }) {
               </p>
             )}
             <Toasts connection />
-            <Outlet />
+            <Page />
           </Shell>
         </DataContext>
       </PersonContext>
