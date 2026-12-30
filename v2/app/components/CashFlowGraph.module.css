@@ -176,3 +176,22 @@
 .switch {
   margin: 0 calc(-1 * var(--space-2));
 }
+
+/* Over the whole page: as much higher as there is room. The ring stands over its list. */
+:global([data-expanded]) .bars {
+  height: calc(48px + var(--hero-room, 0px));
+}
+
+:global([data-expanded]) .pie {
+  flex-direction: column;
+}
+
+:global([data-expanded]) .pie svg {
+  width: clamp(88px, calc(var(--hero-room, 0px) - var(--space-4)), 60vw);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+:global([data-expanded]) .pie ul {
+  align-self: stretch;
+}

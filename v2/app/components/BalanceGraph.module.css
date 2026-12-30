@@ -47,3 +47,8 @@
 .at {
   stroke: var(--color-on-field-muted);
 }
+
+/* Over the whole page: as much higher as there is room. */
+:global([data-expanded]) .reading svg {
+  height: calc(78px + var(--hero-room, 0px));
+}

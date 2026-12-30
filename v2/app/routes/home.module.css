@@ -208,3 +208,8 @@
     border-bottom-color: transparent;
   }
 }
+
+/* Over the whole page: as much higher as there is room. */
+:global([data-expanded]) .graph {
+  height: calc(var(--space-2) + 68px + 3em + var(--hero-room, 0px));
+}

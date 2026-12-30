@@ -214,6 +214,7 @@ export default function Budgets() {
       >
         {lines && !text && currency && left && (
           <Hero
+            expandable
             onSwipe={turn}
             onTap={spent.length ? () => setView(view === 'months' ? 'used' : 'months') : undefined}
           >

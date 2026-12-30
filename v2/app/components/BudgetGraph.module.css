@@ -236,3 +236,8 @@
 .end > span {
   margin-top: 0;
 }
+
+/* Over the whole page: as much higher as there is room. */
+:global([data-expanded]) .bars {
+  height: calc(68px + var(--hero-room, 0px));
+}

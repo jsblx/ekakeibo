@@ -234,3 +234,12 @@
     padding-left: var(--space-2);
   }
 }
+
+/* Over the whole page: as much higher as there is room. Not the small bars of a table of currencies. */
+:global([data-expanded]) .bars {
+  height: calc(48px + var(--hero-room, 0px));
+}
+
+:global([data-expanded]) .accounts .bars {
+  height: 19px;
+}

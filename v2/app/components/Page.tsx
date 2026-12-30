@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type TouchEvent,
 } from 'react'
@@ -14,6 +15,7 @@ import controls from './Controls.module.css'
 import type { CurrencyChoice } from './currency.ts'
 import { Icon } from './Icon.tsx'
 import styles from './Page.module.css'
+import { useIsPhone } from './useIsPhone.ts'
 import { ChoiceList, Sheet } from './Sheet.tsx'
 
 interface Props {
@@ -274,35 +276,86 @@ const TAP = 10
  * or previous of what the page shows one of; each can also be chosen with a button. So can what a tap
  * on it changes, with `onTap`.
  */
+/** Whether the figure a child stands in fills the page, so that it can show more there. */
+export const HeroExpanded = createContext(false)
+
 export function Hero({
   onSwipe,
   onTap,
+  expandable = false,
   children,
 }: {
   onSwipe?: (by: -1 | 1) => void
   onTap?: () => void
+  /** On a phone, a swipe down on it opens it over the whole page, between the header and the tabs. */
+  expandable?: boolean
   children: ReactNode
 }) {
-  const start = useRef<{ x: number; y: number; at: number; reads: boolean } | null>(null)
+  const start = useRef<{ x: number; y: number; at: number; reads: boolean; top: boolean; handle: boolean } | null>(
+    null,
+  )
   const pressed = useRef<{ x: number; y: number } | null>(null)
   const under = useContext(UnderFigure)
+  const phone = useIsPhone()
+  // Where the full page starts and ends, and how much higher than the figure it is.
+  const [expanded, setExpanded] = useState<{ top: number; bottom: number; room: number } | null>(null)
+  const canExpand = expandable && phone
+  const open = canExpand ? expanded : null
 
-  function end(event: TouchEvent) {
+  // The page below does not scroll behind it.
+  useEffect(() => {
+    if (!open) return
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = ''
+    }
+  }, [open])
+
+  function expand(hero: HTMLElement) {
+    // Under the edge of the header, so that nothing of the page shows between them.
+    const top = Math.floor(document.querySelector('[data-header]')?.getBoundingClientRect().bottom ?? 0)
+    const nav = document.querySelector('nav')?.getBoundingClientRect().top ?? window.innerHeight
+    setExpanded({
+      top,
+      bottom: window.innerHeight - nav,
+      // The bar that closes it is higher than the handle that opens it.
+      room: Math.max(0, nav - top - hero.offsetHeight - 34),
+    })
+  }
+
+  function end(event: TouchEvent<HTMLDivElement>) {
     const from = start.current
     const to = event.changedTouches[0]
     start.current = null
     if (!from || !to) return
     if (from.reads && event.timeStamp - from.at > READ_MS) return
     const x = to.clientX - from.x
+    const y = to.clientY - from.y
+    const hero = event.currentTarget
+    if (canExpand && Math.abs(y) > SWIPE && Math.abs(y) > Math.abs(x)) {
+      if (!open && y > 0 && from.top) expand(hero)
+      // Up: on the handle, or anywhere while there is nothing to scroll.
+      if (open && y < 0 && (from.handle || (hero.scrollTop === 0 && hero.scrollHeight <= hero.clientHeight)))
+        setExpanded(null)
+      return
+    }
     // A finger that moves mostly up or down scrolls the page.
-    if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(to.clientY - from.y)) onSwipe?.(x > 0 ? -1 : 1)
+    if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(y)) onSwipe?.(x > 0 ? -1 : 1)
   }
 
   return (
     <>
       <div
-        className={onTap ? `${styles.hero} ${styles.tappable}` : styles.hero}
+        className={[styles.hero, onTap && styles.tappable, canExpand && styles.expandable, open && styles.expanded]
+          .filter(Boolean)
+          .join(' ')}
+        style={
+          open
+            ? ({ top: open.top, bottom: open.bottom, '--hero-room': `${open.room}px` } as CSSProperties)
+            : undefined
+        }
         data-hero
+        data-expanded={open ? '' : undefined}
         onPointerDown={(event) => {
           pressed.current = { x: event.clientX, y: event.clientY }
         }}
@@ -322,19 +375,33 @@ export function Hero({
             return
           }
           const touch = event.touches[0]
+          const target = event.target as Element
           start.current =
             touch && event.touches.length === 1
               ? {
                   x: touch.clientX,
                   y: touch.clientY,
                   at: event.timeStamp,
-                  reads: (event.target as Element).closest('[data-reads]') !== null,
+                  reads: target.closest('[data-reads]') !== null,
+                  top: window.scrollY === 0,
+                  handle: target.closest('[data-hero-handle]') !== null,
                 }
               : null
         }}
         onTouchEnd={end}
       >
-        {children}
+        <HeroExpanded value={open !== null}>{children}</HeroExpanded>
+        {canExpand && (
+          <button
+            type="button"
+            className={styles.handle}
+            data-hero-handle
+            aria-label={open ? 'Close' : 'Show the graph on the full page'}
+            onClick={(event) => (open ? setExpanded(null) : expand(event.currentTarget.parentElement!))}
+          >
+            <Icon name="down" />
+          </button>
+        )}
       </div>
       {under}
     </>

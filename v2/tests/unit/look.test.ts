@@ -70,7 +70,7 @@ test('the dark version has its own value for every plain colour', () => {
 })
 
 test('colours come only from tokens.css, and every name that is used exists', () => {
-  const own = new Set(['--columns', '--count', '--cell', '--name']) // set by their components
+  const own = new Set(['--columns', '--count', '--cell', '--name', '--hero-room']) // set by their components
   const problems: string[] = []
   for (const file of styleSheets) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '')
