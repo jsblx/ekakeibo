@@ -9,11 +9,11 @@ interface Props {
   signed?: boolean
   /** The page shows this currency only, and names it in its header. Screen readers still get the code. */
   once?: boolean
-  /** The currency code is small and muted beside the number. */
+  /** The currency code is small beside the number. */
   quiet?: boolean
   /** Only with `quiet`: what stands before the amount, such as "≈ ". */
   mark?: string
-  /** The code is shown smaller and greyer than its number, also where the number is in small text. */
+  /** The code is shown smaller than its number, also where the number is in small text. */
   smallCode?: boolean
 }
 

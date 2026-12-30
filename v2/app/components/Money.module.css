@@ -2,9 +2,12 @@
   white-space: nowrap;
 }
 
+.unit {
+  color: var(--color-text-muted);
+}
+
 .unit,
 .quiet {
-  color: var(--color-text-muted);
   font-family: var(--font-body);
   font-size: var(--text-small);
   font-weight: 500;
@@ -33,9 +36,8 @@
   content: ' ';
 }
 
-/* A code beside its number that is not the main thing. It stays grey where the number has a colour. */
+/* A code beside its number that is not the main thing. It has the colour of its number. */
 .code {
-  color: var(--color-text-muted);
   font-family: var(--font-body);
   font-size: min(var(--text-small), 0.85em);
   font-weight: 500;

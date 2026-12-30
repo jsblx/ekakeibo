@@ -36,12 +36,12 @@ import styles from './budgets.module.css'
 /** The columns after the name. */
 const COLUMNS = [BUDGET_COLUMN, USED_COLUMN, USAGE_COLUMN, STATE_COLUMN, LEFT_COLUMN]
 
-/** In a heading of the table. The currency is in the header, so the code is not repeated. */
+/** In a heading of the table. */
 const totalText = ({ kind, currency, used, budgetToDate }: BudgetTotal) => (
   <span key={`${currency} ${used} ${budgetToDate}`}>
     {/* Money out carries a minus. */}
-    <Money once money={{ amount: kind === 'spending' && signOf(used) > 0 ? negate(used) : used, currency }} /> of{' '}
-    <Money once money={{ amount: budgetToDate, currency }} />
+    <Money money={{ amount: kind === 'spending' && signOf(used) > 0 ? negate(used) : used, currency }} /> of{' '}
+    <Money money={{ amount: budgetToDate, currency }} />
   </span>
 )
 

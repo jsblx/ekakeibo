@@ -46,7 +46,6 @@
 }
 
 .also small {
-  color: var(--color-on-field-muted);
   font-family: var(--font-body);
   font-size: var(--text-small);
   font-weight: 600;

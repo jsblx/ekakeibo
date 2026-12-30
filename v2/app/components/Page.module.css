@@ -308,7 +308,7 @@
 .big small,
 .code,
 .currency {
-  color: var(--color-on-field-muted);
+  color: inherit;
   font-family: var(--font-body);
   font-size: var(--text-name);
   font-weight: 600;

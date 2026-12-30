@@ -43,7 +43,6 @@ function UsedSoFar({ lines, currency, today }: { lines: BudgetLine[]; currency: 
             <span>
               {/* What was used is money out: it carries a minus. The bar keeps the amount as it is. */}
               <Money
-                once
                 money={{ amount: label === 'Used' && signOf(amount!) > 0 ? negate(amount!) : amount!, currency }}
               />
             </span>
@@ -148,11 +147,11 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
               </b>
               <span>
                 <i className={styles.barKey} />
-                <Money once money={{ amount: signOf(one.spent) > 0 ? negate(one.spent) : one.spent, currency }} /> spent
+                <Money money={{ amount: signOf(one.spent) > 0 ? negate(one.spent) : one.spent, currency }} /> spent
               </span>
               <span>
                 <i className={one.kept ? styles.lineKey : styles.guessKey} />
-                <Money once money={{ amount: one.planned, currency }} /> {one.kept ? 'budget' : 'today’s budget'}
+                <Money money={{ amount: one.planned, currency }} /> {one.kept ? 'budget' : 'today’s budget'}
               </span>
             </p>
           ))}

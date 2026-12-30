@@ -121,13 +121,13 @@ test('projects in different currencies each keep their code, with one link and o
   expect(screen.getByRole('link', { name: 'Second sample' }).getAttribute('href')).toBe('/projects/b')
 })
 
-/** The codes within an element that are smaller and greyer than their numbers. */
+/** The codes within an element that are smaller than their numbers. */
 const quiet = (element: Element) => [...element.querySelectorAll(`.${money.code}`)].map(words)
 
 const sheet = (file: string) =>
   readFileSync(path.resolve(import.meta.dirname, '../../app', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
-test('the currency code is smaller and greyer than its number, in a row and in the table', async () => {
+test('the currency code is smaller than its number and has its colour, in a row and in the table', async () => {
   show([project({})])
   await screen.findByRole('table', { name: 'Projects' })
   const cells = screen.getAllByRole('cell')
@@ -136,7 +136,7 @@ test('the currency code is smaller and greyer than its number, in a row and in t
   expect(quiet(amount)).toEqual(['C$'])
   expect(words(amount)).toBe('C$60.00 left')
   const rule = /\.code \{([^}]*)\}/.exec(sheet('components/Money.module.css'))?.[1]
-  expect(rule).toContain('color: var(--color-text-muted)')
+  expect(rule).not.toContain('color:')
   expect(rule).toContain('font-size: min(var(--text-small), 0.85em)')
 })
 
