@@ -498,6 +498,11 @@
   overscroll-behavior: contain;
 }
 
+/* What is higher than the page scrolls; nothing is pressed together. */
+.expanded > * {
+  flex: none;
+}
+
 /* The way back: a bar that stays at the bottom, with an arrow that points up. */
 .expanded .handle {
   position: sticky;

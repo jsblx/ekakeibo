@@ -195,3 +195,61 @@
 :global([data-expanded]) .pie ul {
   align-self: stretch;
 }
+
+/* Every category of the month, under the graph while it fills the page. */
+.categories {
+  margin-top: var(--space-3);
+  font-size: var(--text-label);
+}
+
+.categories h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.categories ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.categories li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.categories li i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.categories li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.categories li b {
+  font-weight: 600;
+}
+
+.categories li small {
+  flex: none;
+  width: 4ch;
+  color: var(--color-on-field-muted);
+  font-size: inherit;
+  text-align: right;
+}
+
+.categories p {
+  margin: 0;
+  color: var(--color-on-field-muted);
+}

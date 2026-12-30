@@ -1,4 +1,5 @@
 import { addMonths, formatShortMonth, monthsFrom } from '../data/dates.ts'
+import { useContext } from 'react'
 import {
   absolute,
   addAmounts,
@@ -13,7 +14,7 @@ import {
 import type { CashFlowLine, CashFlowMonth, CashFlowTotal } from '../data/types.ts'
 import styles from './CashFlowGraph.module.css'
 import { Money } from './Money.tsx'
-import { GraphSwitch } from './Page.tsx'
+import { GraphSwitch, HeroExpanded } from './Page.tsx'
 
 /**
  * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
@@ -42,6 +43,7 @@ interface Props {
 }
 
 export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
+  const expanded = useContext(HeroExpanded)
   return (
     <>
       {/* Of one height, so that nothing below moves when the graph changes. */}
@@ -52,7 +54,66 @@ export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
       <div className={styles.switch}>
         <GraphSwitch views={GRAPH_VIEWS.map((one) => [one, NAMES[one]] as const)} view={view} onView={onView} />
       </div>
+      {expanded && <Categories lines={lines} currency={shown.total.currency} />}
     </>
+  )
+}
+
+/**
+ * The categories of one kind with the sum of their lines, the largest first: the most spent, or the
+ * most that came in. Spending that got more back than it cost comes last.
+ */
+export function categoriesOf(lines: CashFlowLine[], kind: CashFlowLine['kind']) {
+  const of = lines.filter((line) => line.kind === kind)
+  return [...new Set(of.map((line) => line.category))]
+    .map((category) => ({
+      name: category === 'Uncategorized' ? 'No category' : category,
+      amount: addAmounts('0.00', ...of.filter((line) => line.category === category).map((line) => line.money.amount)),
+    }))
+    .sort((a, b) => signOf(subtract(a.amount, b.amount)) * (kind === 'spending' ? 1 : -1))
+}
+
+/** Every category of the month, under the graph while it fills the page. */
+function Categories({ lines, currency }: { lines: CashFlowLine[]; currency: Currency }) {
+  const spending = categoriesOf(lines, 'spending')
+  const income = categoriesOf(lines, 'income')
+  const spent = spending.filter((one) => signOf(one.amount) < 0)
+  const all = negate(addAmounts('0.00', ...spent.map((one) => one.amount)))
+  return (
+    <div className={styles.categories}>
+      <h3>Spending</h3>
+      {spending.length ? (
+        <ul>
+          {spending.map((one, i) => (
+            <li key={one.name}>
+              <i className={COLOURS[Math.min(i, SLICES - 1)]} aria-hidden="true" />
+              <span>{one.name}</span>
+              <b>
+                <Money once money={{ amount: one.amount, currency }} />
+              </b>
+              <small>{signOf(one.amount) < 0 && `${percentOf(negate(one.amount), all)}%`}</small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No spending</p>
+      )}
+      <h3>Income</h3>
+      {income.length ? (
+        <ul>
+          {income.map((one) => (
+            <li key={one.name}>
+              <span>{one.name}</span>
+              <b>
+                <Money once money={{ amount: one.amount, currency }} />
+              </b>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No income</p>
+      )}
+    </div>
   )
 }
 
@@ -62,15 +123,10 @@ const SLICES = COLOURS.length
 
 /** The spending by category as a hundred squares, the largest first, with the share of each. */
 function Breakdown({ lines }: { lines: CashFlowLine[] }) {
-  const spending = lines.filter((line) => line.kind === 'spending')
-  const spent = [...new Set(spending.map((line) => line.category))]
-    .map((category) => ({
-      name: category === 'Uncategorized' ? 'No category' : category,
-      amount: negate(addAmounts('0.00', ...spending.filter((line) => line.category === category).map((line) => line.money.amount))),
-    }))
+  const spent = categoriesOf(lines, 'spending')
+    .map((one) => ({ ...one, amount: negate(one.amount) }))
     // A category that got more back than it cost has no squares.
     .filter((one) => signOf(one.amount) > 0)
-    .sort((a, b) => signOf(subtract(b.amount, a.amount)))
   if (!spent.length) return <p className={styles.compared}>No spending</p>
 
   const rest = spent.slice(SLICES - 1)
