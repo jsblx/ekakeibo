@@ -279,13 +279,17 @@ test('one figure says what was kept, and a tap on the green area changes the gra
   await waitFor(() => expect(text(hero)).toContain('C$174.50 more than in May, so far'))
   expect(screen.getByRole('img', { name: /^Kept in each month of 2030, in CAD: Jan 0.00, .*May \+500.00, Jun \+674.50$/ })).toBeTruthy()
 
-  // A tap on the name goes on too: to the pie of the spending by category, the largest first.
+  // A tap on the name goes on too: to the waffle of the spending by category, the largest first.
   fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
   expect(shown()).toBe('Breakdown')
-  const pie = screen.getByRole('img', { name: 'Spending by category' })
-  const parts = [...pie.parentElement!.querySelectorAll('li')].map((one) => one.textContent)
+  const waffle = screen.getByRole('img', { name: 'Spending by category' })
+  const parts = [...waffle.parentElement!.querySelectorAll('li')].map((one) => one.textContent)
   expect(parts[0]).toBe('Housing90%')
-  expect(parts.length).toBe(pie.querySelectorAll('circle').length)
+  // A square for each percent, in as many colours as there are parts.
+  const squares = [...waffle.querySelectorAll('i')].map((one) => one.className)
+  expect(squares.length).toBe(100)
+  expect(new Set(squares).size).toBe(parts.length)
+  expect(squares.filter((one) => one === squares[0]).length).toBe(90)
   fireEvent.click(screen.getByRole('button', { name: 'Breakdown' }))
   expect(shown()).toBe('In and Out')
 

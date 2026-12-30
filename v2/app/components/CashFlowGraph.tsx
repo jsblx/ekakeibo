@@ -16,12 +16,12 @@ import { Money } from './Money.tsx'
 
 /**
  * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
- * the spending by category as a pie.
+ * the spending by category as a waffle.
  */
-export const GRAPH_VIEWS = ['flow', 'month', 'pie'] as const
+export const GRAPH_VIEWS = ['flow', 'month', 'waffle'] as const
 export type GraphView = (typeof GRAPH_VIEWS)[number]
 
-const NAMES: Record<GraphView, string> = { flow: 'In and Out', month: 'Monthly', pie: 'Breakdown' }
+const NAMES: Record<GraphView, string> = { flow: 'In and Out', month: 'Monthly', waffle: 'Breakdown' }
 
 /** The one that a tap goes to. */
 export const nextView = (view: GraphView) => GRAPH_VIEWS[(GRAPH_VIEWS.indexOf(view) + 1) % GRAPH_VIEWS.length]!
@@ -60,11 +60,11 @@ export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
   )
 }
 
-/** The colours of the slices, the largest first. There are no more slices than these; the last is the rest. */
+/** The colours of the categories, the largest first. There are no more parts than these; the last is the rest. */
 const COLOURS = [styles.slice0, styles.slice1, styles.slice2, styles.slice3]
 const SLICES = COLOURS.length
 
-/** The spending by category as a ring, the largest first, with the share of each. */
+/** The spending by category as a hundred squares, the largest first, with the share of each. */
 function Breakdown({ lines }: { lines: CashFlowLine[] }) {
   const spending = lines.filter((line) => line.kind === 'spending')
   const spent = [...new Set(spending.map((line) => line.category))]
@@ -72,7 +72,7 @@ function Breakdown({ lines }: { lines: CashFlowLine[] }) {
       name: category === 'Uncategorized' ? 'No category' : category,
       amount: negate(addAmounts('0.00', ...spending.filter((line) => line.category === category).map((line) => line.money.amount))),
     }))
-    // A category that got more back than it cost has no slice.
+    // A category that got more back than it cost has no squares.
     .filter((one) => signOf(one.amount) > 0)
     .sort((a, b) => signOf(subtract(b.amount, a.amount)))
   if (!spent.length) return <p className={styles.compared}>No spending</p>
@@ -84,27 +84,14 @@ function Breakdown({ lines }: { lines: CashFlowLine[] }) {
       : spent
   const all = addAmounts(...spent.map((one) => one.amount))
   const shares = parts.map((one) => percentOf(one.amount, all))
+  // A square for each percent. Every part has at least one, and the largest takes what rounding left over.
+  const squares = shares.map((one) => Math.max(one, 1))
+  squares[0]! += 100 - squares.reduce((sum, one) => sum + one, 0)
   return (
-    <div className={styles.pie}>
-      <svg viewBox="0 0 100 100" role="img" aria-label="Spending by category">
-        {parts.map((_, i) => {
-          const before = shares.slice(0, i).reduce((sum, share) => sum + share, 0)
-          // A slice ends a little early, so that two of them do not run into each other.
-          const length = Math.max(shares[i]! - 1, 0.5)
-          return (
-            <circle
-              key={i}
-              className={COLOURS[i]}
-              cx="50"
-              cy="50"
-              r="36"
-              pathLength="100"
-              strokeDasharray={`${length} ${100 - length}`}
-              strokeDashoffset={-before}
-            />
-          )
-        })}
-      </svg>
+    <div className={styles.waffle}>
+      <div className={styles.squares} role="img" aria-label="Spending by category">
+        {squares.flatMap((count, i) => Array.from({ length: count }, (_, n) => <i key={`${i}-${n}`} className={COLOURS[i]} />))}
+      </div>
       <ul>
         {parts.map((one, i) => (
           <li key={i}>

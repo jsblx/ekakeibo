@@ -378,7 +378,7 @@ test('cash flow has one figure with three graphs, and leads from a row to its tr
   await expect(hero.getByRole('img', { name: /^Kept in each month of / })).toBeVisible()
   await expectGoodLayout(page)
   await screenshot(page, 'cash-flow-month-by-month', { fullPage: false })
-  // A tap on the name goes on, to the pie.
+  // A tap on the name goes on, to the waffle.
   await hero.getByRole('button', { name: 'Monthly' }).click()
   await expect(hero.getByRole('img', { name: 'Spending by category' })).toBeVisible()
   await expectGoodLayout(page)
