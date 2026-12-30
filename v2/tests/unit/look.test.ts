@@ -118,8 +118,8 @@ test('the font comes from the pinned package, with its licence', () => {
     expect(readFileSync(inPackage(files[i]!)).subarray(0, 4).toString()).toBe('wOF2')
     // As the package says, or some characters would fall back to the font of the device.
     expect(face.range).toBe(published.find(({ url }) => url === `./${files[i]}`)!.range)
-    // The package goes to 900, which "bolder" asks for: heavier than the look.
-    expect(face.body).toContain('font-weight: 400 800;')
+    // Semi-bold is the heaviest of the look; the package goes to 900.
+    expect(face.body).toContain('font-weight: 400 600;')
     expect(face.body).toContain('font-stretch: 75% 100%;')
   })
 

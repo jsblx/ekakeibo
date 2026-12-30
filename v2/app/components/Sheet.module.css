@@ -61,7 +61,7 @@
 
 .entry[aria-pressed='true'] {
   background-color: var(--color-fill);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .entry:focus-visible {

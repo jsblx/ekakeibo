@@ -117,7 +117,7 @@
 
 .letters .on {
   color: var(--color-on-field);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .under {

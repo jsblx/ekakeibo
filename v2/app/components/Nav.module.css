@@ -42,7 +42,7 @@
 .active,
 .active:hover {
   color: var(--color-accent);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .icon {

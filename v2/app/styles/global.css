@@ -3,12 +3,12 @@
 /*
  * Files of the app, so no request to another host, and there without a connection too: the build copies
  * them out of the pinned font package. One face for each part of the package the app needs, with the
- * package's own unicode-range. Weight and width stay limited here: "bolder" asks for 900 in places.
+ * package's own unicode-range. Weight and width stay limited here: nothing in the app is heavier than semi-bold.
  */
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 600;
   font-stretch: 75% 100%;
   font-display: swap;
   src: url('@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2') format('woff2');
@@ -18,7 +18,7 @@
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 600;
   font-stretch: 75% 100%;
   font-display: swap;
   src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2');
@@ -28,7 +28,7 @@
 @font-face {
   font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 600;
   font-stretch: 75% 100%;
   font-display: swap;
   src: url('@fontsource-variable/archivo/files/archivo-extra-wdth-normal.woff2') format('woff2');
@@ -57,6 +57,19 @@ body {
   /* All figures have the same width, so that amounts line up. */
   font-variant-numeric: tabular-nums lining-nums;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Semi-bold is the heaviest: the browser's own bold, and "bolder" inside a heading, would be heavier. */
+b,
+strong,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+th {
+  font-weight: 600;
 }
 
 img,

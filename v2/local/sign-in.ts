@@ -65,6 +65,7 @@ export function localSignIn({
               label, input, button { display: block; width: 100%; box-sizing: border-box; }
               input, button { min-height: 44px; margin: 4px 0 16px; padding: 0 12px; border: 1px solid #6b7a3e; border-radius: 8px; font: inherit; }
               button { background: #6b7a3e; color: #fff; font-weight: 600; }
+              h1, strong { font-weight: 600; }
             </style>
           </head>
           <body>
