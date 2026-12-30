@@ -213,6 +213,8 @@ interface Props {
   accounts: Account[]
   /** Empty is all accounts, and NOT_IN_ACCOUNT is what is in none. */
   accountId: string
+  /** The account last asked for, which may still be loading: turns count from it. */
+  chosenId: string
   onAccount: (accountId: string) => void
   view: AccountView
   onView: (view: AccountView) => void
@@ -222,11 +224,11 @@ interface Props {
  * The balance of the chosen account or of all of them, with a graph. A swipe goes to the next
  * account, a tap switches the graph; the account in the title and the two names do the same.
  */
-export function AccountHeader({ loose, summary, month, accounts, accountId, onAccount, view, onView }: Props) {
+export function AccountHeader({ loose, summary, month, accounts, accountId, chosenId, onAccount, view, onView }: Props) {
   const ids = ['', ...accounts.map(({ id }) => id), NOT_IN_ACCOUNT]
   const isLoose = accountId === NOT_IN_ACCOUNT
   const at = Math.max(ids.indexOf(accountId), 0)
-  const turn = (by: -1 | 1) => onAccount(ids[(at + by + ids.length) % ids.length]!)
+  const turn = (by: -1 | 1) => onAccount(ids[(Math.max(ids.indexOf(chosenId), 0) + by + ids.length) % ids.length]!)
   const main = summary && mainCurrency(summary)
   const name = isLoose
     ? NOT_IN_ACCOUNT_LABEL

@@ -45,7 +45,9 @@ function Pairs({ count }: { count: number }) {
 
 export default function Transactions() {
   const { text, setText, search } = useSearch()
-  // Empty is all accounts, and NOT_IN_ACCOUNT is what is in none.
+  // Empty is all accounts, and NOT_IN_ACCOUNT is what is in none. The chosen one is asked for, and
+  // the page goes on showing the one before until all of it is here, so that nothing flickers.
+  const [chosenId, setChosenId] = useState('')
   const [accountId, setAccountId] = useState('')
   // Another page can lead here with what to show: the categories, like "See transactions" in Categories,
   // and also a currency and a month, for the payments behind a figure of Cash Flow.
@@ -60,9 +62,12 @@ export default function Transactions() {
   const { data: accounts = [] } = useAccounts()
   const categories = useCategoryChoices({ withNone: true })
   const isLoose = accountId === NOT_IN_ACCOUNT
-  const accountIds = useMemo(() => (accountId && !isLoose ? [accountId] : []), [accountId, isLoose])
-  const query = useTransactions({ search, accountIds, categoryIds, currency, month }, { enabled: !isLoose })
-  const looseQuery = useLooseEntries({ search, categoryIds, currency, month }, { enabled: isLoose })
+  const looseChosen = chosenId === NOT_IN_ACCOUNT
+  // While what is in no account is on its way, the account before stays asked for.
+  const listedId = looseChosen ? (isLoose ? '' : accountId) : chosenId
+  const accountIds = useMemo(() => (listedId ? [listedId] : []), [listedId])
+  const query = useTransactions({ search, accountIds, categoryIds, currency, month }, { enabled: !looseChosen })
+  const looseQuery = useLooseEntries({ search, categoryIds, currency, month }, { enabled: looseChosen })
   // All that is in no account, for the header and the choice, whatever the list is filtered by.
   const allLoose = useLooseEntries({})
   const loose = allLoose.data?.pages[0]
@@ -70,14 +75,16 @@ export default function Transactions() {
   // The header is of now, also while the list is of another month.
   const thisMonth = today().slice(0, 7)
   const summary = useAccountSummary({ accountId: accountIds[0], month: thisMonth })
-  // Not the figures of the account that was shown before.
-  const current = summary.isPlaceholderData ? undefined : summary.data
+  const current = summary.data
+  const list = looseChosen ? looseQuery : query
+  const arrived = [summary, list].every((one) => one.isError || (one.data !== undefined && !one.isPlaceholderData))
+  if (arrived && accountId !== chosenId) setAccountId(chosenId)
   const pairs = useTransferSuggestions({ enabled: savesBooks }).data
   const first = query.data?.pages[0]
 
   const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data])
   const notes = useMemo(() => query.data?.pages.flatMap((page) => page.notes) ?? [], [query.data])
-  // With one account, its amounts leave the code to the header. Not while the rows are still others.
+  // With one account, its amounts leave the code to the header.
   const once = accountId !== '' && [...items, ...notes].every((one) => one.accountId === accountId)
   const account = accounts.find(({ id }) => id === accountId)
   const suggested = useMemo(() => new Set(pairs?.flatMap((pair) => [pair.out.id, pair.in.id])), [pairs])
@@ -127,7 +134,7 @@ export default function Transactions() {
     changeAddress('category')
   }
   function chooseAccount(id: string) {
-    setAccountId(id)
+    setChosenId(id)
     changeAddress('currency')
   }
 
@@ -173,7 +180,7 @@ export default function Transactions() {
                   detail: loose && countText(loose.total, ['entry', 'entries']),
                 },
               ]}
-              selected={accountId}
+              selected={chosenId}
               onChoose={(id) => {
                 chooseAccount(id)
                 close()
@@ -223,6 +230,7 @@ export default function Transactions() {
             month={thisMonth}
             accounts={accounts}
             accountId={accountId}
+            chosenId={chosenId}
             onAccount={chooseAccount}
             view={view}
             onView={setView}
@@ -235,7 +243,7 @@ export default function Transactions() {
       {isLoose ? (
         <LooseList query={looseQuery} filtered={filtered} onOpen={savesBooks ? openEntry : undefined} />
       ) : first ? (
-        <div className={accountId && !once ? listStyles.stale : undefined}>
+        <div>
           {/* The header is of the whole account, so what a search or a filter finds is summed here. */}
           {(text || filtered) && (
             <p className={listStyles.count} aria-live="polite">

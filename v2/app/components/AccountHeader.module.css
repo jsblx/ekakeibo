@@ -2,6 +2,8 @@
 .header {
   container-type: inline-size;
   cursor: pointer;
+  /* Without it, a tap would flash the whole area. */
+  -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
   /* The buttons at the bottom reach into the space below the figure. */
