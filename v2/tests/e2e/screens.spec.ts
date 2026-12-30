@@ -136,6 +136,67 @@ for (const [name, url, table, title] of [
   })
 }
 
+test('with sample data, Home has the four lines about the year and what to look at, and each opens its page', async ({
+  page,
+}) => {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/api/') && pathname !== '/api/health') asked.push(pathname)
+  })
+  const main = page.getByRole('main')
+  const year = new Date().getFullYear()
+  const lines = [
+    {
+      group: 'Where this is going',
+      line: new RegExp(`^CAD at the end of ${year}.*C\\$[\\d,]+\\.\\d\\d$`),
+      address: '/reports/forecast?currency=CAD',
+      heading: 'Reports',
+      content: `at the end of ${year}`,
+    },
+    {
+      group: 'To look at',
+      line: '2 transactions without a category',
+      address: '/transactions?category=none',
+      heading: 'Transactions',
+      content: 'Card payment taken back',
+    },
+    {
+      group: 'To look at',
+      line: '1 pair that looks like a transfer',
+      address: '/transfers',
+      heading: 'Transfers',
+      content: 'Rainy Day Savings',
+    },
+    {
+      group: 'To look at',
+      line: '1 category rule suggested',
+      address: '/category-rules',
+      heading: 'Category rules',
+      content: 'pizza night',
+    },
+  ]
+
+  await page.goto('/')
+  for (const { group, line } of lines) {
+    await expect(page.getByRole('region', { name: group }).getByRole('link', { name: line })).toBeVisible()
+  }
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('region', { name: 'To look at' }).scrollIntoViewIfNeeded()
+  await screenshot(page, 'home-sample-lines')
+
+  for (const { group, line, address, heading, content } of lines) {
+    await page.goto('/')
+    await page.getByRole('region', { name: group }).getByRole('link', { name: line }).click()
+    await expect(page).toHaveURL(new RegExp(`${address.replace(/[?.]/g, '\\$&')}$`))
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+    // Some of it is there twice, for a table and for stacked rows, and one of the two is hidden.
+    await expect(main).toContainText(content)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  }
+  expect(asked).toEqual([])
+})
+
 test('home leads with what there is in the accounts, on a phone and on a desktop', async ({ page, isMobile }) => {
   const problems: string[] = []
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
@@ -154,9 +215,9 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
     / so far$/,
     'Budgets low or over',
     'Where this is going',
+    'To look at',
   ])
-  // Only the server suggests pairs and rules, and the sample payments all have a category: nothing to look at.
-  await expect(page.locator('main')).not.toContainText('$')
+  await expect(page.locator('main')).not.toContainText('CA$')
   // Which budgets these are depends on the day. Where there are some, a tap or buttons show more.
   const budgets = page.getByRole('region', { name: 'Budgets low or over' })
   const table = budgets.getByRole('table')

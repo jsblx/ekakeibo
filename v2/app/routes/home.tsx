@@ -371,9 +371,9 @@ export default function Home() {
   const cash = have?.find((one) => one.currency === currency)?.cash
   const balance = cash?.months.at(-1)
   const forecast = useForecast(currency)
-  // Only the server suggests anything. Each is asked for on its own, so that one can fail alone.
-  const pairSuggestions = useTransferSuggestions({ enabled: savesBooks })
-  const ruleSuggestions = useRuleSuggestions({ enabled: savesBooks })
+  // Each is asked for on its own, so that one can fail alone.
+  const pairSuggestions = useTransferSuggestions()
+  const ruleSuggestions = useRuleSuggestions()
   const uncategorized = useTransactions(WITHOUT_CATEGORY)
 
   // Another currency or graph starts again at the present.
@@ -410,8 +410,6 @@ export default function Home() {
   const days = daysBetween(day, monthEnd(month)) - 1
 
   const to = (page: string) => `${page}?${new URLSearchParams({ currency: currency ?? '' })}`
-  // Reports needs the server, which the sample data does not have.
-  const toServerPage = (page: string) => (savesBooks ? page : undefined)
   const year = month.slice(0, 4)
   // Undefined while on its way and after a failure, which is not the same as none.
   const pairs = pairSuggestions.data?.length
@@ -562,7 +560,7 @@ export default function Home() {
           <Group title="Where this is going" failed={forecast.isError} onRetry={() => void forecast.refetch()}>
             {ahead && (
               <Row
-                to={toServerPage(to('/reports/forecast'))}
+                to={to('/reports/forecast')}
                 name={`${currency} at the end of ${year}`}
                 about={
                   !ahead.basedOn

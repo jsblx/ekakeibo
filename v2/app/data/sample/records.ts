@@ -103,8 +103,8 @@ const LOOSE_TEXTS = [
 const MONTHS = 24
 
 /**
- * How many pairs that look like transfers and suggested category rules Home names. Made up as numbers
- * alone: the pages that would list them need the server.
+ * How many pairs that look like transfers and suggested category rules Home names, which are as many as
+ * Transfers and Category rules list.
  */
 export const SUGGESTIONS = { pairs: 1, rules: 1 }
 
@@ -182,6 +182,26 @@ export function makeRecords(today: string, monthCount = MONTHS): {
         version: 'sample',
       })
     }
+  }
+  // Two payments of this month that have no category yet, for Home and Transactions to name. One takes
+  // back the other, so that every sum by category still agrees with what is in the accounts. Made after
+  // all the others, so that those stay as they are.
+  const chequing = accounts.get('chequing')!
+  for (const [description, amount] of [
+    ['Card payment', '-31.75'],
+    ['Card payment taken back', '31.75'],
+  ] as const) {
+    transactions.push({
+      id: `t${String(transactions.length).padStart(6, '0')}`,
+      date: `${today.slice(0, 7)}-01`,
+      description,
+      categoryId: null,
+      item: null,
+      isMine: true,
+      accountId: chequing.id,
+      accountName: chequing.name,
+      money: { amount, currency: chequing.currency },
+    })
   }
   // From the time when a note was written for an account and not on a payment.
   const wallet = accounts.get('wallet')!

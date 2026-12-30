@@ -17,7 +17,9 @@ test('every sample category says how often it is used, and all transactions are 
     expect(one.uses).toBeGreaterThan(0)
   }
   const { total } = await data.listTransactions({})
-  expect(details.reduce((sum, one) => sum + one.uses!, 0)).toBe(total)
+  const without = await data.listTransactions({ categoryIds: ['none'] })
+  expect(without.total).toBe(2)
+  expect(details.reduce((sum, one) => sum + one.uses!, 0)).toBe(total - without.total)
 })
 
 test('the sample rules name sample categories, with words of the sample descriptions', async () => {

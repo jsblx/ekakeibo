@@ -373,36 +373,32 @@ test('leads with what is in the accounts, then the month and the budgets low or 
 test.each([
   ['with the server', true],
   ['with sample data', false],
-])('%s, Home shows where the year is going, and only the server suggests pairs and rules', async (_, savesBooks) => {
+])('%s, Home shows where the year is going and what is suggested, and each line leads to its page', async (_, savesBooks) => {
   const asked = suggest({ pairs: 2, rules: 1 })
   const { client } = show({
     savesBooks,
-    answers: { getForecast: (name) => Promise.resolve(forecast(name, '1500.00')) },
+    answers: {
+      getForecast: (name) => Promise.resolve(forecast(name, '1500.00')),
+      listTransactions: () => Promise.resolve(transactionPage(4)),
+    },
   })
   await budgetsNamed()
-  if (savesBooks) await screen.findByRole('link', { name: /category rule suggested/ })
+  await screen.findByRole('link', { name: /category rule suggested/ })
   await waitFor(() => expect(client.isFetching()).toBe(0))
-  expect(groups()).toEqual([
-    'December so far',
-    'Budgets low or over',
-    'Where this is going',
-    ...(savesBooks ? ['To look at'] : []),
-  ])
+  expect(groups()).toEqual(['December so far', 'Budgets low or over', 'Where this is going', 'To look at'])
   const year = group('Where this is going')
   await waitFor(() => expect(text(year)).toContain('CAD at the end of 2030'))
   expect(text(year)).toContain('If December goes on like the months before')
-  expect(text(year)).toContain('1,500.00')
-  // The page behind this row needs the server: with sample data it leads nowhere.
-  expect([...year.querySelectorAll('a')].map((one) => one.getAttribute('href'))).toEqual(
-    savesBooks ? ['/reports/forecast?currency=CAD'] : [],
-  )
-  expect(asked.sort()).toEqual(savesBooks ? [RULES_ASKED, PAIRS_ASKED] : [])
-  if (savesBooks) {
-    expect(await rowsOf('To look at')).toEqual([
-      '2 pairs that look like transfers > /transfers',
-      '1 category rule suggested > /category-rules',
-    ])
-  }
+  expect(text(year)).toContain('C$1,500.00')
+  expect([...year.querySelectorAll('a')].map((one) => one.getAttribute('href'))).toEqual([
+    '/reports/forecast?currency=CAD',
+  ])
+  expect(asked.sort()).toEqual([RULES_ASKED, PAIRS_ASKED])
+  expect(await rowsOf('To look at')).toEqual([
+    '4 transactions without a category > /transactions?category=none',
+    '2 pairs that look like transfers > /transfers',
+    '1 category rule suggested > /category-rules',
+  ])
 })
 
 test.each([
@@ -669,18 +665,18 @@ test.each([
   expect(link.getAttribute('href')).toBe(NONE_LINK)
 })
 
-test('the sample payments all have a category, so the sample data has no line', async () => {
+test('two sample payments have no category, and the line of the sample data says so', async () => {
   const source = createSampleSource()
   const { payments } = await source.listTransactions({ search: '', accountIds: [], categoryIds: ['none'] })
-  expect(payments).toBe(0)
+  expect(payments).toBe(2)
   open(Home, source)
-  await budgetsAreThere()
-  expect(lineWithout()).toBeNull()
+  await waitFor(() => expect(lineWithout()).not.toBeNull())
+  expect(text(lineWithout()!)).toContain('2 transactions without a category')
 })
 
 test('the line opens Transactions with "No category" chosen and the same number', async () => {
   const sample = createSampleSource()
-  // The sample payments all have a category. Those of one stand in here for the ones without: more than a page.
+  // The sample data has only two without a category. Those of one category stand in here: more than a page.
   const source: DataSource = {
     ...sample,
     listTransactions: (query) =>
@@ -1132,12 +1128,35 @@ test('a failed forecast says so and tries again, and the rest of Home works', as
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-test('with sample data nothing is asked of a server, and the line about the year leads nowhere', async () => {
+test('with sample data Home shows the four lines with sample figures, each leads to its page, and no server is asked', async () => {
   const fetched = vi.fn()
   vi.stubGlobal('fetch', fetched)
-  open(Home, createSampleSource())
-  await waitFor(() => expect(text(group(AHEAD_GROUP))).toMatch(/CAD at the end of 2030.*[\d,]+\.\d\d/))
-  expect(within(group(AHEAD_GROUP)).queryByRole('link')).toBeNull()
+  const source = createSampleSource()
+  // The sample source alone, as in the app: nothing here goes to a server.
+  cleanup()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DataContext value={source}>
+        <MemoryRouter>
+          <Home />
+        </MemoryRouter>
+      </DataContext>
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(text(group(AHEAD_GROUP))).toMatch(/CAD at the end of 2030.*C\$[\d,]+\.\d\d/))
+  expect(await rowsOf(AHEAD_GROUP)).toEqual([expect.stringMatching(/ > \/reports\/forecast\?currency=CAD$/)])
+  // As many as the pages they lead to list.
+  const without = (await source.listTransactions({ search: '', accountIds: [], categoryIds: ['none'] })).payments
+  expect(without).toBe(2)
+  expect(await source.listTransferSuggestions()).toHaveLength(1)
+  expect(await source.listRuleSuggestions()).toHaveLength(1)
+  await waitFor(async () =>
+    expect(await rowsOf('To look at')).toEqual([
+      '2 transactions without a category > /transactions?category=none',
+      '1 pair that looks like a transfer > /transfers',
+      '1 category rule suggested > /category-rules',
+    ]),
+  )
   expect(fetched).not.toHaveBeenCalled()
 })
 
