@@ -1,6 +1,7 @@
-import { useRef, type ReactNode, type TouchEvent } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import styles from './Nav.module.css'
+import { useSwipeDrag } from './useSwipeDrag.ts'
 
 interface NavItem {
   to: string
@@ -99,41 +100,126 @@ export function Nav({ basic = false }: { basic?: boolean }) {
   )
 }
 
-/** How far a finger moves sideways before it means the next page. */
-const SWIPE = 50
+/** As the sheet comes up: see Sheet.module.css. */
+const SLIDE = { duration: 200, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+
+const matches = (query: string) => Boolean(window.matchMedia?.(query).matches)
+const isPhone = () => matches('(max-width: 768px)')
+/** Not for someone who asked for less motion, and not where nothing can move. */
+const canSlide = (element: HTMLElement) =>
+  typeof element.animate === 'function' && !matches('(prefers-reduced-motion: reduce)')
+
+const at = (x: number) => `translateX(${x}px)`
+
+/** Moves the page from where it is to `x`, and leaves it there. */
+function slide(page: HTMLElement, x: number, then: () => void) {
+  const from = page.style.transform || at(0)
+  page.style.willChange = 'transform'
+  // The style already says where it ends, so nothing is painted in between when the movement is over.
+  page.style.transform = at(x)
+  page.animate([{ transform: from }, { transform: at(x) }], SLIDE).onfinish = then
+}
+
+/** At rest nothing is left on the page, so what is fixed or sticky in it stands as before. */
+function rest(page: HTMLElement) {
+  page.style.transform = ''
+  page.style.willChange = ''
+}
 
 /**
- * On a phone, a swipe across a page of the bar goes to the page beside it there. Not one across the
- * header of the page or its figure, which is swiped for what it shows, and not one in a sheet or a dialog.
+ * On a phone, a swipe across a page of the bar goes to the page beside it there, and the page follows
+ * the finger. Not one across the header of the page or its figure, which is swiped for what it shows,
+ * and not one in a sheet or a dialog. A tap in the bar slides the same way.
+ *
+ * Only one page is drawn at a time: this one slides out, and the next slides in from the other side.
  */
 export function useTabSwipe(basic = false) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const start = useRef<{ x: number; y: number } | null>(null)
-  return {
-    onTouchStart(event: TouchEvent) {
+  /** What moves: the page, not the bar. */
+  const page = useRef<HTMLElement | null>(null)
+  /** The side the page before went out to, until the next one has come in from the other. */
+  const left = useRef<-1 | 1 | null>(null)
+  const busy = useRef(false)
+  const tabs = (basic ? ITEMS : [...ITEMS, MORE]).map(({ to }) => to)
+  const beside = (direction: -1 | 1) => (tabs.includes(pathname) ? tabs[tabs.indexOf(pathname) - direction] : undefined)
+
+  // Before the new page is painted, so it is never seen in its place before it slides there.
+  useLayoutEffect(() => {
+    const element = page.current
+    const side = left.current
+    left.current = null
+    if (!element || !side) return
+    element.style.transform = at(-side * window.innerWidth)
+    slide(element, 0, () => {
+      rest(element)
+      busy.current = false
+    })
+  }, [pathname])
+
+  const leave = (element: HTMLElement, side: -1 | 1, to: string) => {
+    busy.current = true
+    slide(element, side * window.innerWidth, () => {
+      left.current = side
+      void navigate(to)
+    })
+  }
+
+  const drag = useSwipeDrag({
+    accept(event) {
       const target = event.target as Element
-      const touch = event.touches[0]
-      start.current =
-        touch &&
-        event.touches.length === 1 &&
+      const shell = event.currentTarget
+      if (
+        busy.current ||
+        !isPhone() ||
         // A sheet stands elsewhere in the document.
-        event.currentTarget.contains(target) &&
-        !target.closest('[data-header], [data-hero], dialog, nav, input, textarea, select')
-          ? { x: touch.clientX, y: touch.clientY }
-          : null
+        !shell.contains(target) ||
+        target.closest('[data-header], [data-hero], [data-matrix], dialog, nav, input, textarea, select')
+      )
+        return false
+      page.current = shell.querySelector('main') ?? shell
+      return true
     },
-    onTouchEnd(event: TouchEvent) {
-      const from = start.current
-      const to = event.changedTouches[0]
-      start.current = null
-      if (!from || !to || !window.matchMedia?.('(max-width: 768px)').matches) return
-      const x = to.clientX - from.x
-      // A finger that moves mostly up or down scrolls the page.
-      if (Math.abs(x) <= SWIPE || Math.abs(x) <= Math.abs(to.clientY - from.y)) return
-      const tabs = (basic ? ITEMS : [...ITEMS, MORE]).map(({ to }) => to)
-      const next = tabs[tabs.indexOf(pathname) + (x > 0 ? -1 : 1)]
-      if (tabs.includes(pathname) && next) void navigate(next)
+    onMove(offset) {
+      const element = page.current
+      if (!element) return
+      element.style.willChange = 'transform'
+      // With no page on that side it gives a little, and no more.
+      element.style.transform = at(beside(offset < 0 ? -1 : 1) ? offset : offset * 0.3)
+    },
+    onEnd({ completed, direction }) {
+      const element = page.current
+      if (!element) return
+      const next = completed ? beside(direction) : undefined
+      if (!canSlide(element)) {
+        rest(element)
+        if (next) void navigate(next)
+      } else if (next) {
+        leave(element, direction, next)
+      } else {
+        busy.current = true
+        slide(element, 0, () => {
+          rest(element)
+          busy.current = false
+        })
+      }
+    },
+  })
+
+  return {
+    ...drag,
+    onClickCapture(event: MouseEvent<HTMLElement>) {
+      const link = (event.target as Element).closest('nav a')
+      const to = link?.getAttribute('href')
+      const element = event.currentTarget.querySelector('main')
+      if (!to || !element || busy.current || !isPhone() || !canSlide(element)) return
+      const marked = link?.closest('ul')?.querySelector('[aria-current]')?.getAttribute('href')
+      const from = tabs.indexOf(marked ?? pathname)
+      if (to === pathname || from < 0 || !tabs.includes(to) || tabs.indexOf(to) === from) return
+      // The link does not go there itself: the page goes out first.
+      event.preventDefault()
+      page.current = element
+      leave(element, tabs.indexOf(to) > from ? -1 : 1, to)
     },
   }
 }

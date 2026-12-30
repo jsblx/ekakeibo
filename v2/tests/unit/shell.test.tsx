@@ -57,6 +57,44 @@ test('on a phone a swipe under the header goes to the page beside this one in th
   expect(await swipe(screen.getByText('list'), 120)).toBe('/')
 })
 
+test('a finger that goes sideways takes the page with it, and one that goes down does not', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  function Page() {
+    return (
+      <div {...useTabSwipe()}>
+        <nav>bar</nav>
+        <main>
+          <p>list</p>
+        </main>
+      </div>
+    )
+  }
+  const router = createMemoryRouter([{ path: '*', element: <Page /> }], { initialEntries: ['/budgets'] })
+  render(<RouterProvider router={router} />)
+  const list = screen.getByText('list')
+  const main = screen.getByRole('main')
+  const to = (x: number, y: number) => fireEvent.touchMove(list, { touches: [{ clientX: 200 + x, clientY: 300 + y }] })
+
+  fireEvent.touchStart(list, { touches: [{ clientX: 200, clientY: 300 }] })
+  to(-4, 30)
+  // Once it scrolls, it stays a scroll.
+  to(-90, 40)
+  expect(main.style.transform).toBe('')
+  await act(() => fireEvent.touchEnd(list, { changedTouches: [{ clientX: 110, clientY: 340 }] }))
+  expect(router.state.location.pathname).toBe('/budgets')
+
+  fireEvent.touchStart(list, { touches: [{ clientX: 200, clientY: 300 }] })
+  to(-6, 2)
+  expect(main.style.transform).toBe('')
+  to(-90, 5)
+  expect(main.style.transform).toBe('translateX(-90px)')
+  expect(screen.getByRole('navigation').style.transform).toBe('')
+  // Nothing can slide here, so the page changes at once and nothing is left on it.
+  await act(() => fireEvent.touchEnd(list, { changedTouches: [{ clientX: 110, clientY: 305 }] }))
+  expect(main.style.transform).toBe('')
+  expect(router.state.location.pathname).toBe('/cash-flow')
+})
+
 describe('connection notice', () => {
   const renderNotice = (fetchStub: () => Promise<Response>) => {
     vi.stubGlobal('fetch', vi.fn(fetchStub))

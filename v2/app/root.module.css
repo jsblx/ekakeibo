@@ -9,6 +9,10 @@
 /* As high as the screen, so a swipe under a short page still goes to the next one. */
 .shell {
   min-height: 100dvh;
+  /* A page that is swiped away must not make the screen scroll sideways. */
+  overflow-x: clip;
+  /* Up and down the browser scrolls; sideways is for the swipe between the pages. */
+  touch-action: pan-y pinch-zoom;
 }
 
 /* On a phone it is behind "More", and the header starts at the top. */
@@ -36,6 +40,7 @@
 
   .shell {
     display: flex;
+    touch-action: auto;
   }
 
   .content {
