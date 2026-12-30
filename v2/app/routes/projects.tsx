@@ -92,9 +92,9 @@ const COLUMNS: Column<Project>[] = [
     end: true,
     cell: (project) => (
       <>
-        <strong className={styles.amount}>
+        <span className={styles.amount}>
           <Money smallCode money={{ amount: project.total, currency: project.currency }} />
-        </strong>
+        </span>
         <span className={styles.small}>
           or <Money smallCode money={{ amount: project.totalOther, currency: project.otherCurrency }} />
         </span>

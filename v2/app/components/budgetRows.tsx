@@ -39,9 +39,9 @@ export const USED_COLUMN: Column<BudgetLine> = {
   end: true,
   cell: (line) => (
     <>
-      <strong className={styles.amount}>
+      <span className={styles.amount}>
         <Money once money={{ amount: line.used, currency: line.currency }} />
-      </strong>
+      </span>
       <span className={styles.of}>
         of <Money once money={{ amount: line.budgetToDate, currency: line.currency }} />
       </span>

@@ -359,7 +359,7 @@ export function ForecastView({ report, currency, currencies, onCurrency }: ViewP
         width: '150px',
         phone: 'value',
         end: true,
-        cell: (line) => <strong className={styles.amount}>{show(line.forecast)}</strong>,
+        cell: (line) => <span className={styles.amount}>{show(line.forecast)}</span>,
       },
       {
         header: 'Against the budget',
@@ -413,7 +413,7 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
           {show(line.wholeBefore)} in all of {year - 1}
         </>
       ) },
-      { header: String(year), width: '145px', phone: 'hidden', end: true, cell: (line) => <strong>{show(line.now)}</strong> },
+      { header: String(year), width: '145px', phone: 'hidden', end: true, cell: (line) => show(line.now) },
       {
         header: 'Change',
         width: '150px',
@@ -428,7 +428,7 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
       },
       { header: `${year} and change`, width: '0', stackedOnly: true, phone: 'value', cell: (line) => (
         <>
-          <strong className={styles.amount}>{show(line.now)}</strong>
+          <span className={styles.amount}>{show(line.now)}</span>
           <span className={styles.small}>
             {once(line.change, currency, true)}
             <br />
@@ -473,7 +473,7 @@ export function RatiosView({ report, currency, currencies, onCurrency }: ViewPro
         width: '170px',
         phone: 'value',
         end: true,
-        cell: (line) => <strong className={styles.amount}>{once(line.amount, currency)}</strong>,
+        cell: (line) => <span className={styles.amount}>{once(line.amount, currency)}</span>,
       },
     ],
     [currency],
@@ -545,7 +545,7 @@ export function TrendView({ report, currency, currencies, onCurrency }: ViewProp
         end: true,
         cell: (line) => (
           <>
-            <strong className={styles.amount}>{show(line.average)}</strong>
+            <span className={styles.amount}>{show(line.average)}</span>
             <span className={styles.small}>{trendText(line)}</span>
           </>
         ),

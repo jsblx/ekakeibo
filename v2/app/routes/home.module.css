@@ -130,7 +130,7 @@
 .value {
   font-family: var(--font-figure);
   font-size: var(--text-amount);
-  font-weight: var(--weight-figure);
+  font-weight: 400;
   font-stretch: var(--stretch-figure);
   text-align: right;
 }

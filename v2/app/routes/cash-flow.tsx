@@ -51,9 +51,9 @@ const COLUMNS: Column<CashFlowLine>[] = [
     phone: 'hidden',
     end: true,
     cell: (line) => (
-      <strong className={styles.amount}>
+      <span className={styles.amount}>
         <Money once money={line.money} signed />
-      </strong>
+      </span>
     ),
   },
   {

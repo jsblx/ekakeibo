@@ -281,7 +281,7 @@ function reviewColumns(
       phone: 'value',
       end: true,
       cell: (item) => (
-        <strong className={list.amount}>{formatMoney({ amount: item.amount, currency }, { signed: true })}</strong>
+        <span className={list.amount}>{formatMoney({ amount: item.amount, currency }, { signed: true })}</span>
       ),
     },
   ]

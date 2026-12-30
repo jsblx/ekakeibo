@@ -151,9 +151,7 @@ export function lineColumns({ once, suggested, onOpen, onDeleteNote }: Options):
         const balance = line.kind === 'bank' ? t.split!.balance : t.balance
         return (
           <>
-            <strong>
-              <Amount once={once} money={money} signed tone={signOf(money.amount) > 0 ? 'in' : undefined} />
-            </strong>
+            <Amount once={once} money={money} signed tone={signOf(money.amount) > 0 ? 'in' : undefined} />
             {line.kind !== 'part' && (
               // With all accounts the lines mix them, so a phone shows no running balance.
               <span className={once ? styles.balance : `${styles.balance} ${styles.tableOnly}`}>

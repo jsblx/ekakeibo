@@ -47,7 +47,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
     // Says which of the two was paid; the other one is only converted.
     const paid = (amount: string, code: string, wasPaid: boolean) =>
       wasPaid ? (
-        <strong className={styles.amount}>{formatMoney({ amount, currency: code })}</strong>
+        <span className={styles.amount}>{formatMoney({ amount, currency: code })}</span>
       ) : (
         <span className={styles.amount}>≈ {formatMoney({ amount, currency: code })}</span>
       )
