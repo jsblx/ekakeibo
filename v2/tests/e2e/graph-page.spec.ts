@@ -132,3 +132,52 @@ test('the full page of Budgets has the figures of the month and a bar with a pac
   expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath('budgets-full-page.png') })
 })
+
+test('the full page of Transactions shows, for each account, the key figures of its balance and the end of each month', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  await page.goto('/transactions')
+  const hero = page.locator('[data-hero]')
+  const open = page.locator('[data-hero][data-expanded]')
+  const more = page.locator('[data-hero-more]')
+  await expect(page.getByRole('table', { name: 'Transactions' }).getByRole('cell').first()).toBeVisible()
+  const year = String(new Date().getFullYear())
+
+  for (const [account, symbol] of [
+    ['Everyday Chequing', 'C$'],
+    ['Rainy Day Savings', 'C$'],
+    ['Peso Savings', '₱'],
+    ['Pocket Wallet', '₱'],
+    ['Travel Card', '$'],
+  ] as const) {
+    await page.getByRole('button', { name: /^Account: .*Change$/ }).tap()
+    await page.getByRole('dialog', { name: 'Which account?' }).getByRole('button', { name: account }).tap()
+    await expect(page.getByRole('button', { name: `Account: ${account}. Change` })).toBeVisible()
+    const box = (await hero.boundingBox())!
+    const from = { x: box.x + box.width / 2, y: box.y + 30 }
+    await swipe(page, from, { x: from.x + 5, y: from.y + 200 })
+    await expect(open).toBeVisible()
+
+    const amount = new RegExp(`^-?${symbol.replace('$', '\\$')}[\\d,]+\\.\\d\\d$`)
+    await expect(more.getByRole('heading', { name: `Balance in ${year}` })).toBeVisible()
+    for (const label of ['Start of year', 'Now', 'Change', /^Highest, /, /^Lowest, /, 'In', 'Out', 'Net']) {
+      await expect(more.locator('dt', { hasText: label }).first().locator('+ dd')).toHaveText(amount)
+    }
+    await expect(more.getByRole('heading', { name: 'In and out in' })).toBeVisible()
+    await expect(more.getByRole('heading', { name: 'End of each month' })).toBeAttached()
+    // A row for each month of the year so far, each with its balance and its change.
+    const rows = more.getByRole('table').locator('tbody tr')
+    await expect(rows).toHaveCount(new Date().getMonth() + 1)
+    await expect(rows.first()).toContainText('Jan')
+    for (const cell of await rows.last().getByRole('cell').all()) await expect(cell).toHaveText(amount)
+    // The dots of the accounts are still there, and nothing is wider than the screen.
+    await expect(hero.getByRole('img', { name: new RegExp(`^${account}, `) })).toBeVisible()
+    expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.screenshot({ path: `test-results/transactions-full-page-${account.replaceAll(' ', '-')}.png` })
+
+    await page.getByRole('button', { name: 'Close' }).tap()
+    await expect(open).toHaveCount(0)
+  }
+})

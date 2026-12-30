@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { balanceFigures } from '../../app/components/AccountMore.tsx'
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { totalsByCurrency } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
@@ -406,4 +407,67 @@ test('an old note can only be deleted, and only by who may', () => {
   expect(onDeleteNote).toHaveBeenCalledWith(NOTE)
   expect(actions(false)).toEqual([])
   expect(actions(true, false)).toEqual([])
+})
+
+test('the numbers behind the balance: change, highest and lowest with when, and each month with its change', () => {
+  const figures = balanceFigures({ before: '100.00', months: ['150.00', '40.00', '40.00', '-10.00', '150.00'] }, '2030-05')
+  expect(figures.start).toBe('100.00')
+  expect(figures.end).toBe('150.00')
+  expect(figures.change).toBe('50.00')
+  // Of equal ones, the earliest.
+  expect(figures.high).toEqual({ amount: '150.00', when: 'at the end of Jan' })
+  expect(figures.low).toEqual({ amount: '-10.00', when: 'at the end of Apr' })
+  expect(figures.months.map((one) => [one.month, one.balance, one.change])).toEqual([
+    ['2030-01', '150.00', '50.00'],
+    ['2030-02', '40.00', '-110.00'],
+    ['2030-03', '40.00', '0.00'],
+    ['2030-04', '-10.00', '-50.00'],
+    ['2030-05', '150.00', '160.00'],
+  ])
+  // A year that only fell was highest when it began, and is lowest now.
+  const fell = balanceFigures({ before: '100.00', months: ['90.00', '80.00'] }, '2030-02')
+  expect(fell.change).toBe('-20.00')
+  expect(fell.high).toEqual({ amount: '100.00', when: 'at the start of the year' })
+  expect(fell.low).toEqual({ amount: '80.00', when: 'now' })
+})
+
+test('the full page of one account shows the key figures, in and out, and the end of each month', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
+  show()
+  await list()
+  fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Daily/ }))
+  await screen.findByRole('img', { name: 'Daily, 2 of 4' })
+  await screen.findByText('Out Jun')
+  // Closed, there is only the graph.
+  expect(screen.queryByRole('heading', { name: 'Balance in 2030' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Show the graph on the full page' }))
+
+  const more = within(await waitFor(() => document.querySelector<HTMLElement>('[data-hero-more]')!))
+  const under = (label: string) => plain(more.getByText(label, { selector: 'dt' }).nextElementSibling!.textContent)
+  expect(await more.findByRole('heading', { name: 'Balance in 2030' })).toBeTruthy()
+  expect(under('Start of year')).toBe('C$2,517.50')
+  expect(under('Now')).toBe('C$2,443.00')
+  expect(under('Change')).toBe('-C$74.50')
+  expect(under('Highest, at the end of May')).toBe('C$2,525.50')
+  expect(under('Lowest, now')).toBe('C$2,443.00')
+
+  expect(more.getByRole('heading', { name: 'In and out in Jun' })).toBeTruthy()
+  expect(under('In')).toBe('C$30.00')
+  expect(under('Out')).toBe('-C$112.50')
+  expect(under('Net')).toBe('-C$82.50')
+
+  expect(more.getByRole('heading', { name: 'End of each month' })).toBeTruthy()
+  const rows = more.getAllByRole('row').map((row) => plain(row.textContent))
+  expect(rows).toEqual([
+    'BalanceChange',
+    'JanC$2,517.50C$0.00',
+    'FebC$2,517.50C$0.00',
+    'MarC$2,517.50C$0.00',
+    'AprC$2,517.50C$0.00',
+    'MayC$2,525.50C$8.00',
+    'JunC$2,443.00-C$82.50',
+  ])
+  // The dots of the accounts stay.
+  expect(screen.getByRole('img', { name: 'Daily, 2 of 4' })).toBeTruthy()
 })

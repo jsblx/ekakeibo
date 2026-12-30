@@ -153,3 +153,8 @@
   color: var(--color-on-field);
   font-weight: 600;
 }
+
+/* A second line of figures stands a little under the first. */
+.figures + .figures {
+  margin-top: var(--space-2);
+}

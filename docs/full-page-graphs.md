@@ -27,7 +27,17 @@ All of it is for the currency shown, from what Home had already loaded; no new q
 
 ## Transactions
 
-To be filled in by the change for Transactions: what its full page shows, and why.
+A person looking at one account asks where its balance has been and what moved it. So the full page
+shows, for the year so far (the period of the graph):
+
+- the balance at the start of the year and now, the change, and the highest and lowest balance with
+  when they stood, because the small graph shows changes but never the balance itself over time;
+- money in and out of the account this month side by side, with the net: the comparison the bars leave out;
+- the balance at the end of each month with the change from the month before: the numbers behind the bars.
+
+For all accounts the same is shown once for each currency. Left out, because they would need a new
+server query: money in and out for each earlier month (only this month's is loaded), and the exact day
+of the highest and lowest balance (only month ends are loaded, so "when" is a month end).
 
 ## Cash Flow
 

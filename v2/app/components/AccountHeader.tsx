@@ -17,7 +17,8 @@ import type { Account, AccountSummary, CurrencySummary } from '../data/types.ts'
 import styles from './AccountHeader.module.css'
 import { NOT_IN_ACCOUNT, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import { Money } from './Money.tsx'
-import { Figure, GraphSwitch, Hero, HeroNote } from './Page.tsx'
+import { AccountMore } from './AccountMore.tsx'
+import { Figure, GraphSwitch, Hero, HeroMore, HeroNote } from './Page.tsx'
 
 /** What the graph under the balance shows. */
 export type AccountView = 'flow' | 'months'
@@ -295,6 +296,11 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, chos
           </span>
         </div>
       </div>
+      {!isLoose && summary && main && (
+        <HeroMore>
+          <AccountMore lines={accountId ? [main] : inOrder(summary.currencies)} month={month} oneAccount={accountId !== ''} />
+        </HeroMore>
+      )}
     </Hero>
   )
 }
