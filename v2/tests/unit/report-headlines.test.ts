@@ -83,7 +83,7 @@ describe('forecast', () => {
       words: 'at the end of 2030',
       about: 'If the rest of the year goes like the last 12 complete months',
     })
-    expect(texts(up)).toEqual(['Income: 3600.00', 'Spending: 1200.00', 'Net: 2400.00', 'Cash now: 1000.00'])
+    expect(texts(up)).toEqual(['Income: 3600.00', 'Spending: -1200.00', 'Net: 2400.00', 'Cash now: 1000.00'])
     const down = HEADLINES.forecast(forecast(books('0', '300.00')))
     expect(down.money.amount).toBe('-1400.00')
     expect(plain(shortHeadline(down))).toBe('-C$1,400.00 at the end of 2030')
@@ -103,7 +103,7 @@ describe('year on year', () => {
     const more = report('300.00', '100.00')
     expect(more.words).toBe('more spent than in 2029')
     expect(more.about).toBe('Jan to Apr 17, 2030, compared with Jan to Apr 17, 2029')
-    expect(texts(more)).toContain('Spending in 2029: 100.00')
+    expect(texts(more)).toContain('Spending in 2029: -100.00')
     const less = report('100.00', '300.00', { year: 2029, firstMonth: '2028-01' })
     expect(less.words).toBe('less spent than in 2028')
     expect(less.about).toBe('Jan to Dec 31, 2029, compared with Jan to Dec 31, 2028')
@@ -133,7 +133,7 @@ describe('cost ratios', () => {
   test('the share of income that was spent, below and above all of it', () => {
     const kept = ratios('1600', '400')
     expect(kept).toMatchObject({ shown: '25.0%', words: 'of income spent', about: 'Jan to Apr 17, 2030' })
-    expect(texts(kept)).toEqual(['Income: 1600', 'Spending: 400', 'Kept: 1200', 'Kept of income: 75.0%'])
+    expect(texts(kept)).toEqual(['Income: 1600', 'Spending: -400', 'Kept: 1200', 'Kept of income: 75.0%'])
     expect(plain(shortHeadline(kept))).toBe('25.0% of income spent')
     const over = ratios('400', '600', 2029)
     expect(over).toMatchObject({ shown: '150.0%', about: 'Jan to Dec 31, 2029' })
@@ -143,7 +143,7 @@ describe('cost ratios', () => {
   test('no income: the answer is what was spent', () => {
     const none = ratios('0', '400')
     expect(none.shown).toBeUndefined()
-    expect(plain(shortHeadline(none))).toBe('C$400.00 spent this year, with no income')
+    expect(plain(shortHeadline(none))).toBe('-C$400.00 spent this year, with no income')
     expect(texts(none).some((text) => text.includes('%'))).toBe(false)
   })
 })
@@ -157,7 +157,7 @@ describe('three-month trend', () => {
 
   test('up and down, against the three months before, also across the new year', () => {
     const up = trend(spent('100.00', '150.00'))
-    expect(up).toMatchObject({ money: { amount: '150.00' }, words: 'spent a month', about: 'Jan to Mar, against Oct to Dec: up 50.0%' })
+    expect(up).toMatchObject({ money: { amount: '-150.00' }, words: 'spent a month', about: 'Jan to Mar, against Oct to Dec: up 50.0%' })
     expect(trend(spent('200.00', '150.00')).about).toBe('Jan to Mar, against Oct to Dec: down 25.0%')
     expect(trend(spent('150.00', '150.00')).about).toBe('Jan to Mar, against Oct to Dec: steady')
   })

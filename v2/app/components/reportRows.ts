@@ -1,5 +1,5 @@
 import { formatMonth, today } from '../data/dates.ts'
-import { absolute, formatPercent, signOf, subtract } from '../data/money.ts'
+import { absolute, formatPercent, negate, signOf, subtract } from '../data/money.ts'
 import type { ForecastReport, RatiosReport, ReportFrame, ReportLine, TrendReport, YearsReport } from '../data/report-types.ts'
 import type { Tone } from './Money.tsx'
 
@@ -41,6 +41,9 @@ export const nameOf = (line: ReportLine) => (line.ownerName ? `${line.item} (${l
 
 const sum = (amount: string, signed = false): Sum => (signed ? { amount, signed } : { amount })
 
+/** What is shown for an amount of a line: money going out has a minus. The figures themselves stay above zero. */
+export const shownOf = ({ kind }: Pick<ReportLine, 'kind'>, amount: string) => (kind === 'spending' ? negate(amount) : amount)
+
 export const isPast = (year: number) => year < Number(today().slice(0, 4))
 export const inYear = (year: number) => (isPast(year) ? `in ${year}` : 'this year')
 
@@ -62,20 +65,20 @@ function forecastRow(line: ForecastLine): ReportRow {
     id,
     name: nameOf(line),
     facts: [
-      ['So far', [[sum(soFar)]]],
-      ['Still expected', [[sum(rest)]]],
+      ['So far', [[sum(shownOf(line, soFar))]]],
+      ['Still expected', [[sum(shownOf(line, rest))]]],
       ...(budget === null ? [] : [['Budget', [[sum(budget)]]]]),
       ['Category', [[category]]],
     ] as ReportRow['facts'],
   }
   if (budget === null || overBudget === null) {
-    return { ...row, note: ['No budget'], value: sum(forecast), unit: 'for the year' }
+    return { ...row, note: ['No budget'], value: sum(shownOf(line, forecast)), unit: 'for the year' }
   }
   const difference = signOf(overBudget)
   const income = kind === 'income'
   return {
     ...row,
-    note: [sum(forecast), ' for the year'],
+    note: [sum(shownOf(line, forecast)), ' for the year'],
     value: sum(absolute(overBudget)),
     // More income than planned is no reason for a warning.
     unit: income ? (difference > 0 ? 'above plan' : 'below plan') : difference > 0 ? 'over budget' : 'below',
@@ -110,15 +113,15 @@ function yearsRow(line: YearsLine, year: number, compares: boolean): ReportRow {
     id,
     name: nameOf(line),
     facts: [
-      [`${year - 1} to the same day`, [[sum(before)]]],
-      [`All of ${year - 1}`, [[sum(wholeBefore)]]],
+      [`${year - 1} to the same day`, [[sum(shownOf(line, before))]]],
+      [`All of ${year - 1}`, [[sum(shownOf(line, wholeBefore))]]],
       ['Category', [[category]]],
     ] as ReportRow['facts'],
   }
-  if (!compares) return { ...row, note: [`Nothing in ${year - 1} to compare with`], value: sum(now) }
+  if (!compares) return { ...row, note: [`Nothing in ${year - 1} to compare with`], value: sum(shownOf(line, now)) }
   return {
     ...row,
-    note: [sum(now), ` ${inYear(year)}`],
+    note: [sum(shownOf(line, now)), ` ${inYear(year)}`],
     value: sum(change, true),
     unit:
       signOf(change) === 0
@@ -154,16 +157,16 @@ export function ratiosRows({ year, lines, categories }: RatiosReport): ReportGro
       note: [ofIncome === null ? 'No income' : `${formatPercent(ofIncome)} of income`],
       // Without spending there is no share of it to tell, so the cost itself is the answer.
       ...(ofSpending === null
-        ? { value: sum(amount), unit: 'cost' }
+        ? { value: sum(negate(amount)), unit: 'cost' }
         : { value: formatPercent(ofSpending), share: Math.min(100, Math.max(0, Number(ofSpending))) }),
       facts: [
-        [`Cost ${inYear(year)}`, [[sum(amount)]]],
+        [`Cost ${inYear(year)}`, [[sum(negate(amount))]]],
         ...lines
           .filter((line) => line.category === category)
           .map((line): ReportRow['facts'][number] => [
             nameOf(line),
             [
-              [sum(line.amount)],
+              [sum(negate(line.amount))],
               [`${formatPercent(line.ofSpending)} of spending`],
               [`${formatPercent(line.ofIncome)} of income`],
             ],
@@ -182,12 +185,12 @@ function trendRow(line: TrendLine, months: string[]): ReportRow {
     id,
     name: nameOf(line),
     facts: [
-      ...months.map((month, i): ReportRow['facts'][number] => [formatMonth(month), [[sum(line.months[i]!)]]]),
+      ...months.map((month, i): ReportRow['facts'][number] => [formatMonth(month), [[sum(shownOf(line, line.months[i]!))]]]),
       ['Category', [[category]]],
     ] as ReportRow['facts'],
   }
   if (direction === null) {
-    return { ...row, note: ['Nothing older to compare with'], value: sum(average), unit: 'a month' }
+    return { ...row, note: ['Nothing older to compare with'], value: sum(shownOf(line, average)), unit: 'a month' }
   }
   // The arrow says which way it went, so the number needs no sign.
   const percent = changePercent === null ? null : formatPercent(changePercent.replace('-', ''))
@@ -196,7 +199,7 @@ function trendRow(line: TrendLine, months: string[]): ReportRow {
     down: `↓ ${percent ?? 'down'}`,
     steady: '→ steady',
   }[direction]
-  return { ...row, note: [sum(average), ' a month'], value }
+  return { ...row, note: [sum(shownOf(line, average)), ' a month'], value }
 }
 
 /** From the largest rise over the steady ones to the largest fall. */
