@@ -14,7 +14,7 @@ import styles from '../components/PagedList.module.css'
 import { EntryDialog, ProjectDialog } from '../components/ProjectDialogs.tsx'
 import { useProjectEntries, useProjects } from '../data/books.ts'
 import { formatDay, formatMonth } from '../data/dates.ts'
-import { absolute, formatMoney, formatPercent, percentText, splitMoney, subtract } from '../data/money.ts'
+import { absolute, formatMoney, formatPercent, percentText, splitMoney, subtract, symbolOf } from '../data/money.ts'
 import type { ProjectEntry, Project as ProjectRecord } from '../data/project-types.ts'
 import own from './project.module.css'
 
@@ -60,7 +60,8 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         phone: 'hidden',
         cell: (entry) => (
           <span className={styles.small}>
-            1 {currency} = {entry.rate} {otherCurrency}, {formatDay(entry.rateDate)}
+            {symbolOf(currency)}1 = {symbolOf(otherCurrency)}
+            {entry.rate},  {formatDay(entry.rateDate)}
           </span>
         ),
       },
@@ -121,8 +122,6 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         ] satisfies [string, string][])),
   ]
 
-  const [sign, , number] = splitMoney({ amount: project.totalOther, currency: otherCurrency })
-
   const rowOf = (entry: ProjectEntry): RowDetails => ({
     name: entry.description,
     // The day and the amount tell two alike entries apart.
@@ -134,7 +133,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
     ),
     facts: [
       ['Paid in', entry.isOther ? otherCurrency : currency],
-      [entry.rateDate === entry.date ? 'Rate that day' : 'Rate', `1 ${currency} = ${entry.rate} ${otherCurrency}`],
+      [entry.rateDate === entry.date ? 'Rate that day' : 'Rate', `${symbolOf(currency)}1 = ${symbolOf(otherCurrency)}${entry.rate}`],
       ...(entry.rateDate === entry.date
         ? []
         : ([['Rate of', formatDay(entry.rateDate)]] satisfies [string, string][])),
@@ -168,10 +167,7 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
             </p>
           )}
           <p className={own.all}>
-            <span>All of it in {otherCurrency}</span>{' '}
-            {/* The words before it name the currency. */}
-            {sign}
-            {number}
+            <span>All of it in</span> {formatMoney({ amount: project.totalOther, currency: otherCurrency })}
           </p>
         </div>
         <dl className={own.wide}>

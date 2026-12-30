@@ -62,7 +62,7 @@ describe('by month', () => {
     const kept = HEADLINES.monthly(monthly(books('300.00', '100.00')))
     expect(kept).toMatchObject({ money: { amount: '800.00', currency: 'CAD' }, words: 'kept this year', about: 'Jan to Apr 17, 2030' })
     expect(texts(kept)).toEqual(['Income: 1200.00', 'Spending: -400.00', 'Cash before 2030: 100.00', 'Cash now: 900.00'])
-    expect(plain(shortHeadline(kept))).toBe('CAD 800.00 kept this year')
+    expect(plain(shortHeadline(kept))).toBe('C$800.00 kept this year')
     const short = HEADLINES.monthly(monthly(books('100.00', '300.00')))
     expect(short).toMatchObject({ money: { amount: '800.00' }, words: 'more out than in this year' })
   })
@@ -86,7 +86,7 @@ describe('forecast', () => {
     expect(texts(up)).toEqual(['Income: 3600.00', 'Spending: 1200.00', 'Net: 2400.00', 'Cash now: 1000.00'])
     const down = HEADLINES.forecast(forecast(books('0', '300.00')))
     expect(down.money.amount).toBe('-1400.00')
-    expect(plain(shortHeadline(down))).toBe('-CAD 1,400.00 at the end of 2030')
+    expect(plain(shortHeadline(down))).toBe('-C$1,400.00 at the end of 2030')
   })
 
   test('nothing older to go by', () => {
@@ -134,7 +134,7 @@ describe('cost ratios', () => {
     const kept = ratios('1600', '400')
     expect(kept).toMatchObject({ shown: '25.0%', words: 'of income spent', about: 'Jan to Apr 17, 2030' })
     expect(texts(kept)).toEqual(['Income: 1600', 'Spending: 400', 'Kept: 1200', 'Kept of income: 75.0%'])
-    expect(plain(shortHeadline(kept))).toBe('CAD 25.0% of income spent')
+    expect(plain(shortHeadline(kept))).toBe('25.0% of income spent')
     const over = ratios('400', '600', 2029)
     expect(over).toMatchObject({ shown: '150.0%', about: 'Jan to Dec 31, 2029' })
     expect(texts(over)).toContain('More out than in: 200')
@@ -143,7 +143,7 @@ describe('cost ratios', () => {
   test('no income: the answer is what was spent', () => {
     const none = ratios('0', '400')
     expect(none.shown).toBeUndefined()
-    expect(plain(shortHeadline(none))).toBe('CAD 400.00 spent this year, with no income')
+    expect(plain(shortHeadline(none))).toBe('C$400.00 spent this year, with no income')
     expect(texts(none).some((text) => text.includes('%'))).toBe(false)
   })
 })

@@ -155,13 +155,9 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
 
 const OVER = ['over']
 
-/** The amount of a row, with its code small before it. A screen reader finds the code in the amount. */
+/** The amount of a row, with its symbol small before the number. */
 function RowAmount(props: Omit<ComponentProps<typeof Amount>, 'once'>) {
-  return (
-    <>
-      <small aria-hidden="true">{props.money.currency}</small> <Amount once {...props} />
-    </>
-  )
+  return <Amount smallCode {...props} />
 }
 
 /** Asks again for one part of the green area. */
@@ -489,7 +485,8 @@ export default function Home() {
                     const [sign, code, number] = splitMoney({ amount: one.cash.months.at(-1)!, currency: one.currency })
                     return (
                       <li key={one.currency}>
-                        <small>{code.trim()}</small> {sign}
+                        {sign}
+                        <small>{code.trim()}</small>
                         {number}
                       </li>
                     )

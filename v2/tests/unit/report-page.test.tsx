@@ -69,13 +69,13 @@ test('the small header names the currency and the figure', async () => {
   Object.defineProperty(window, 'scrollY', { value: 300, configurable: true })
   fireEvent.scroll(window)
   const small = await screen.findByRole('button', { name: /Reports, Forecast/ })
-  expect(within(small).getByText('-CAD 1,234.50 at the end of 2030')).toBeTruthy()
+  expect(within(small).getByText('-C$1,234.50 at the end of 2030')).toBeTruthy()
 })
 
 test('with one currency it is named at the figure and there is nothing to choose', async () => {
   show(['CAD'])
   await loaded()
-  expect(hero().textContent).toContain('CAD')
+  expect(hero().textContent).toContain('C$')
   expect(screen.queryByRole('button', { name: /^Currency/ })).toBeNull()
 })
 
@@ -101,8 +101,8 @@ test('a phone has the figure and one line in the header, and the totals after th
   expect(hero().textContent).not.toContain('Cash now')
   expect(hero().textContent).toContain('If the rest of the year goes like the last 3 complete months')
   const totals = screen.getByLabelText('Totals')
-  expect(totals.textContent).toMatch(/Cash nowCAD\s900\.00/)
+  expect(totals.textContent).toContain('Cash nowC$900.00')
   // The code is there for a screen reader, but not seen.
-  expect(within(totals).getAllByText('CAD', { exact: false, selector: 'span' }).length).toBe(4)
+  expect(within(totals).getAllByText('C$', { exact: false, selector: 'span' }).length).toBe(4)
   expect(screen.getByText('No transactions in this time.').compareDocumentPosition(totals) & 4).toBeTruthy()
 })

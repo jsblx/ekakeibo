@@ -267,6 +267,8 @@ function show({
   return { again: () => rerender(page()), client }
 }
 
+/** What stands for each currency beside an amount. */
+const SYMBOLS: Record<string, string> = { CAD: 'C$', PHP: '₱', USD: '$' }
 const text = (element: Element) => element.textContent.replaceAll('\u00a0', ' ')
 const group = (name: string | RegExp) => screen.getByRole('region', { name })
 const groups = () => screen.getAllByRole('region').map((one) => text(within(one).getByRole('heading', { level: 2 })))
@@ -331,32 +333,32 @@ test('the app opens on Home, and its entry in the bar is the current one', () =>
 test('leads with what is in the accounts, then the month and the budgets low or over', async () => {
   show()
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   // Beside the figure: by how much the money changed this month.
-  await waitFor(() => expect(text(hero())).toContain('in 2 accounts, +CAD 25.00 this month'))
-  expect(others()).toBe('PHP -5.50')
+  await waitFor(() => expect(text(hero())).toContain('in 2 accounts, +C$25.00 this month'))
+  expect(others()).toBe('-₱5.50')
   // The line is the graph at first.
   expect(graphName('In the accounts').getAttribute('aria-pressed')).toBe('true')
   expect(await lineSays()).toContain('Sep 900.00, Oct 850.00, Nov 975.00, Dec 1,000.00')
   expect(screen.queryByRole('img', { name: /^Kept/ })).toBeNull()
   expect(await barsSay()).toContain('Nov -40.00, Dec +25.00')
-  expect(text(hero())).toContain('+CAD 25.00 in Dec so far, -CAD 40.00 in Nov')
+  expect(text(hero())).toContain('+C$25.00 in Dec so far, -C$40.00 in Nov')
 
-  // The code stands small before the amount, and is in the amount itself for a screen reader.
+  // The symbol stands small before the number, and is in the amount itself for a screen reader.
   await waitFor(async () =>
     expect(await rowsOf('December so far')).toEqual([
-      'KeptCAD 300.00 in, -CAD 275.00 outCAD +CAD 25.00 > /cash-flow?currency=CAD',
+      'KeptC$300.00 in, -C$275.00 out+C$25.00 > /cash-flow?currency=CAD',
       // 800 budgeted for spending, the yearly one included, and 1570 spent.
-      'Over the budgetsAll CAD budgets togetherCAD CAD 770.00 over > /budgets?currency=CAD',
+      'Over the budgetsAll CAD budgets togetherC$770.00 over > /budgets?currency=CAD',
     ]),
   )
   // The three with the smallest share left: not the used up, the yearly or the income ones.
   // The favourite has its star, and nothing below the name of what is over: the amount says it.
   await waitFor(async () =>
     expect(await budgetsNamed()).toEqual([
-      'Far overCAD 100.00 over',
-      'Over favouriteCAD 10.00 over',
-      'LowerRunning lowCAD 5.00 left',
+      'Far overC$100.00 over',
+      'Over favouriteC$10.00 over',
+      'LowerRunning lowC$5.00 left',
     ]),
   )
   expect(tones()).toEqual(['over', 'over', 'low'])
@@ -504,7 +506,7 @@ test('the pairs and rules are of all currencies, and stay when another one is sh
   await screen.findByRole('link', { name: '1 category rule suggested' })
   const before = await rowsOf('To look at')
   swipe(-120)
-  expect(figure()).toBe('-PHP 5.50')
+  expect(figure()).toBe('-₱5.50')
   expect(await rowsOf('To look at')).toEqual(before)
   expect(asked.sort()).toEqual([RULES_ASKED, PAIRS_ASKED])
 })
@@ -628,7 +630,7 @@ test('the count says when it could not be loaded, tries again, and the rest of H
   expect(text(look)).not.toMatch(/\d/)
   await budgetsNamed()
   expect(await rowsOf('December so far')).toHaveLength(2)
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
 
   count.fails = false
   fireEvent.click(within(look).getByRole('button', { name: 'Try again' }))
@@ -650,7 +652,7 @@ test('the number is of all currencies, and stays when another one is shown', asy
   show({ answers: { listTransactions: ask } })
   await screen.findByRole('link', { name: '7 transactions without a category' })
   swipe(-120)
-  expect(figure()).toBe('-PHP 5.50')
+  expect(figure()).toBe('-₱5.50')
   expect(screen.getByRole('link', { name: '7 transactions without a category' })).not.toBeNull()
   expect(ask).toHaveBeenCalledTimes(1)
 })
@@ -709,25 +711,25 @@ test('a slide over the line reads an earlier month, and the arrow keys do too', 
   await waitFor(() => expect(text(hero())).toContain('in 2 accounts'))
 
   slideTo((390 * 9) / 11)
-  expect(text(hero())).toContain('CAD 850.00 at the end of Oct')
+  expect(text(hero())).toContain('C$850.00 at the end of Oct')
   expect(text(hero())).not.toContain('this month')
   // The large figure stays.
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   slideTo(-20)
-  expect(text(hero())).toContain('CAD 900.00 at the end of Jan')
+  expect(text(hero())).toContain('C$900.00 at the end of Jan')
   slideTo(500)
-  expect(text(hero())).toContain('CAD 1,000.00 now')
+  expect(text(hero())).toContain('C$1,000.00 now')
 
   const slider = screen.getByRole('slider', { name: 'Money in CAD accounts, choose a month' })
   fireEvent.change(slider, { target: { value: '10' } })
-  expect(text(hero())).toContain('CAD 975.00 at the end of Nov')
-  expect(slider.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')).toBe('CAD 975.00 at the end of Nov')
+  expect(text(hero())).toContain('C$975.00 at the end of Nov')
+  expect(slider.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')).toBe('C$975.00 at the end of Nov')
 
   // Another currency starts at the present again, and so does the other graph.
   swipe(-120)
-  expect(text(hero())).toContain('in 1 account, -PHP 10.00 this month')
+  expect(text(hero())).toContain('in 1 account, -₱10.00 this month')
   slideTo(0)
-  expect(text(hero())).toContain('PHP 4.50 at the end of Jan')
+  expect(text(hero())).toContain('₱4.50 at the end of Jan')
   fireEvent.click(graphName('Month by month'))
   expect(text(hero())).toContain('this month')
   fireEvent.click(graphName('In the accounts'))
@@ -753,9 +755,9 @@ test('a slow slide over the line reads and does not change the currency, a quick
     at('touchend', 100, 1000 + held)
   }
   finger(READ_MS + 100)
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   finger(100)
-  expect(figure()).toBe('-PHP 5.50')
+  expect(figure()).toBe('-₱5.50')
 })
 
 /** A tap, without moving. */
@@ -810,18 +812,18 @@ test.each([
     fireEvent.click(screen.getByRole('button', { name: 'Currency: CAD. Change' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
   }
-  expect(figure()).toBe('-PHP 5.50')
-  expect(others()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('-₱5.50')
+  expect(others()).toBe('C$1,000.00')
   await waitFor(() => expect(text(hero())).toContain('in 1 account'))
   expect(await barsSay()).toContain('in PHP: ')
-  expect(text(hero())).toContain('-PHP 10.00 in Dec so far')
+  expect(text(hero())).toContain('-₱10.00 in Dec so far')
   await waitFor(async () =>
     expect(await rowsOf('December so far')).toEqual([
-      'KeptPHP 50.00 in, -PHP 60.00 outPHP -PHP 10.00 > /cash-flow?currency=PHP',
-      'Left in the budgetsAll PHP budgets togetherPHP PHP 10.00 > /budgets?currency=PHP',
+      'Kept₱50.00 in, -₱60.00 out-₱10.00 > /cash-flow?currency=PHP',
+      'Left in the budgetsAll PHP budgets together₱10.00 > /budgets?currency=PHP',
     ]),
   )
-  expect(await budgetsNamed()).toEqual(['FareRunning lowPHP 10.00 left'])
+  expect(await budgetsNamed()).toEqual(['FareRunning low₱10.00 left'])
 
   // And back, round the end.
   if (how === 'swipe') swipe(-120)
@@ -829,7 +831,7 @@ test.each([
     fireEvent.click(screen.getByRole('button', { name: 'Currency: PHP. Change' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'CAD' }))
   }
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   expect(await barsSay()).toContain('in CAD: ')
 })
 
@@ -837,8 +839,8 @@ test('spending without any budget is furthest over, and with none low or over it
   show({ lines: [line('Far over', '200.00'), line('Unplanned', '5.00', '0.00'), line('Nothing at all', '0.00', '0.00')] })
   await waitFor(async () =>
     expect(await budgetsNamed()).toEqual([
-      'UnplannedCAD 5.00 over',
-      'Far overCAD 100.00 over',
+      'UnplannedC$5.00 over',
+      'Far overC$100.00 over',
     ]),
   )
   cleanup()
@@ -865,7 +867,7 @@ test('a tap on a budget shows its details there, as on Budgets', async () => {
   expect(tapOn(row).getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(tapOn(row))
   expect(tapOn(row).getAttribute('aria-expanded')).toBe('true')
-  for (const fact of ['Spent-CAD 95.00 of CAD 100.00', 'Left5.0% (low is under 25%)', 'Counts forDecember']) {
+  for (const fact of ['Spent-C$95.00 of C$100.00', 'Left5.0% (low is under 25%)', 'Counts forDecember']) {
     expect(text(row)).toContain(fact)
   }
   expect(screen.getByTestId('where').textContent).toBe('/')
@@ -939,9 +941,9 @@ test('a budget becomes a favourite from its menu, and shows its star', async () 
   // Where it was: Home keeps its order.
   await waitFor(async () =>
     expect(await budgetsNamed()).toEqual([
-      'Far overCAD 100.00 over',
-      'OverCAD 10.00 over',
-      'Lower favouriteRunning lowCAD 5.00 left',
+      'Far overC$100.00 over',
+      'OverC$10.00 over',
+      'Lower favouriteRunning lowC$5.00 left',
     ]),
   )
   expect(saved).toEqual([['budgets', [{ categoryId: 'Lower', currency: 'CAD' }]]])
@@ -1056,7 +1058,7 @@ test('with the server, what is expected at the end of the year leads to the fore
   show({ savesBooks: true, answers: FROM_SERVER })
   await waitFor(async () =>
     expect(await rowsOf(AHEAD_GROUP)).toEqual([
-      'CAD at the end of 2030If December goes on like the months beforeCAD CAD 4,321.00 > /reports/forecast?currency=CAD',
+      'CAD at the end of 2030If December goes on like the months beforeC$4,321.00 > /reports/forecast?currency=CAD',
     ]),
   )
   expect(groups().at(-1)).toBe(AHEAD_GROUP)
@@ -1072,7 +1074,7 @@ test('another currency shows its own figure, and never the one before under its 
     })
   })
   show({ savesBooks: true, answers: FROM_SERVER })
-  await waitFor(() => expect(text(group(AHEAD_GROUP))).toContain('CAD 4,321.00'))
+  await waitFor(() => expect(text(group(AHEAD_GROUP))).toContain('C$4,321.00'))
 
   swipe(-120)
   expect(text(group(AHEAD_GROUP))).toBe(`${AHEAD_GROUP}Loading…`)
@@ -1080,7 +1082,7 @@ test('another currency shows its own figure, and never the one before under its 
   answer()
   await waitFor(async () =>
     expect(await rowsOf(AHEAD_GROUP)).toEqual([
-      'PHP at the end of 2030If December goes on like the months beforePHP -PHP 765.40 > /reports/forecast?currency=PHP',
+      'PHP at the end of 2030If December goes on like the months before-₱765.40 > /reports/forecast?currency=PHP',
     ]),
   )
 })
@@ -1123,11 +1125,11 @@ test('a failed forecast says so and tries again, and the rest of Home works', as
   expect(alert.textContent).toContain('This could not be loaded.')
   await budgetsNamed()
   expect(await rowsOf('December so far')).toHaveLength(2)
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
 
   fails = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
-  await waitFor(() => expect(text(group(AHEAD_GROUP))).toContain('CAD 4,321.00'))
+  await waitFor(() => expect(text(group(AHEAD_GROUP))).toContain('C$4,321.00'))
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -1174,7 +1176,7 @@ test('the line opens the Forecast page on the same figure', async () => {
   expect(router.state.location.pathname).toBe('/reports/forecast')
   expect(router.state.location.search).toBe('?currency=PHP')
   await screen.findByRole('heading', { level: 1, name: 'Reports' })
-  await waitFor(() => expect(figure()).toBe('-PHP 765.40'))
+  await waitFor(() => expect(figure()).toBe('-₱765.40'))
   expect(text(hero())).toContain('at the end of 2030')
 })
 
@@ -1186,10 +1188,10 @@ test('in January the line starts from what there was when the year began', async
   }
   show({ accounts: CAD_ONLY.slice(0, 1), summary })
   expect(await lineSays()).toBe('Money in CAD accounts at the end of each month of 2031: Start 2,500.00, Jan 700.00')
-  await waitFor(() => expect(text(hero())).toContain('in 1 account, -CAD 1,800.00 this month'))
+  await waitFor(() => expect(text(hero())).toContain('in 1 account, -C$1,800.00 this month'))
   expect(text(hero())).toContain('Tap to switch')
   slideTo(0)
-  expect(text(hero())).toContain('CAD 2,500.00 when the year began')
+  expect(text(hero())).toContain('C$2,500.00 when the year began')
 })
 
 test('one currency has nothing to choose, and January has no month before it', async () => {
@@ -1200,26 +1202,26 @@ test('one currency has nothing to choose, and January has no month before it', a
     answers: { listCashFlowMonths: () => Promise.resolve([kept('2031-01', '0.00', '-1800.00', '-1800.00')]) },
   })
   await waitFor(() => expect(text(hero())).toContain('in 1 account'))
-  expect(figure()).toBe('CAD 700.00')
+  expect(figure()).toBe('C$700.00')
   expect(await barsSay()).toBe('Kept in each month of 2031, in CAD: Jan -1,800.00')
-  expect(text(hero())).toContain('-CAD 1,800.00 in Jan so far')
+  expect(text(hero())).toContain('-C$1,800.00 in Jan so far')
   expect(text(hero())).not.toContain('in Dec')
-  expect((await rowsOf('January so far'))[0]).toContain('-CAD 1,800.00 >')
+  expect((await rowsOf('January so far'))[0]).toContain('-C$1,800.00 >')
   expect(screen.queryByRole('button', { name: /^Currency/ })).toBeNull()
   expect(screen.queryByRole('list', { name: 'In other currencies' })).toBeNull()
   // Nor does a swipe go anywhere.
   swipe(-120)
-  expect(figure()).toBe('CAD 700.00')
+  expect(figure()).toBe('C$700.00')
 })
 
 test('a currency without any payment has its balance, and nothing kept', async () => {
   show({ summary: summaryOf(['CAD', '1000.00'], ['USD', '50.00']) })
   fireEvent.click(await screen.findByRole('button', { name: 'Currency: CAD. Change' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'USD' }))
-  expect(figure()).toBe('USD 50.00')
+  expect(figure()).toBe('$50.00')
   expect(await barsSay()).toContain('Nov 0.00, Dec 0.00')
   expect((await rowsOf('December so far')).map((row) => row.replace(/>.*/, ''))).toEqual([
-    'KeptUSD 0.00 in, USD 0.00 outUSD USD 0.00 ',
+    'Kept$0.00 in, $0.00 out$0.00 ',
     'Left in the budgetsNo USD spending budgets yet ',
   ])
   expect(text(group('Budgets low or over'))).toContain('None in USD')
@@ -1251,7 +1253,7 @@ test('the figure loads, fails and comes back with the account summary', async ()
   summary.fails = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
   await bars()
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   expect(screen.queryByText('Your data could not be loaded.')).toBeNull()
 })
 
@@ -1259,7 +1261,7 @@ test('the figure waits for nothing else, and says nothing of the accounts until 
   const never = () => new Promise<never>(() => undefined)
   show({ answers: { listAccounts: never, listCashFlowMonths: never, listBudgets: never, getCashFlow: never } })
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   expect(text(hero())).not.toMatch(/\d accounts?/)
   // The line comes with the figure, the bars are still on their way.
   expect(await lineSays()).toContain('Dec 1,000.00')
@@ -1275,7 +1277,7 @@ test('without the accounts, their number fails on its own and comes back', async
   const alert = await screen.findByRole('alert')
   expect(hero().contains(alert)).toBe(true)
   expect(alert.textContent).toContain('The accounts could not be counted.')
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   expect(text(hero())).not.toMatch(/\d accounts?/)
   await bars()
 
@@ -1297,7 +1299,7 @@ test.each([
   fireEvent.click(graphName('Month by month'))
   const alert = await within(hero()).findByRole('alert')
   expect(alert.textContent).toContain('The graph could not be loaded.')
-  expect(figure()).toBe('CAD 1,000.00')
+  expect(figure()).toBe('C$1,000.00')
   expect(screen.queryByRole('img', { name: /^Kept/ })).toBeNull()
   answer.fails = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
@@ -1348,7 +1350,7 @@ test('when a month begins, the figures of the one before are not shown as those 
     },
   })
   await bars()
-  expect(figure()).toBe('CAD 2,500.00')
+  expect(figure()).toBe('C$2,500.00')
   expect(await budgetsNamed()).toHaveLength(3)
 
   vi.setSystemTime(new Date(2031, 0, 1, 8))
@@ -1358,7 +1360,7 @@ test('when a month begins, the figures of the one before are not shown as those 
   expect(document.body.textContent).not.toContain('2,500.00')
 
   answer(summaryOf(['CAD', '700.00']))
-  await waitFor(() => expect(figure()).toBe('CAD 700.00'))
+  await waitFor(() => expect(figure()).toBe('C$700.00'))
   await waitFor(() => expect(text(hero())).toContain('in Jan so far'))
   expect(text(hero())).not.toContain('in Dec')
   // The budgets of January have not come: those of December do not stand in for them.
@@ -1411,7 +1413,7 @@ test('after a transaction is added on Transactions, Home shows the new figures',
     </QueryClientProvider>,
   )
   await budgetsAreThere()
-  await waitFor(() => expect(figure()).toBe('CAD 1,000.00'))
+  await waitFor(() => expect(figure()).toBe('C$1,000.00'))
 
   await act(() => router.navigate('/transactions'))
   fireEvent.click(await screen.findByRole('button', { name: 'Add transaction' }))
@@ -1424,16 +1426,16 @@ test('after a transaction is added on Transactions, Home shows the new figures',
   expect(posted).toHaveLength(1)
 
   await act(() => router.navigate('/'))
-  await waitFor(() => expect(figure()).toBe('CAD 900.00'))
-  await waitFor(() => expect(text(hero())).toContain('-CAD 75.00 this month'))
+  await waitFor(() => expect(figure()).toBe('C$900.00'))
+  await waitFor(() => expect(text(hero())).toContain('-C$75.00 this month'))
   expect(await lineSays()).toContain('Nov 975.00, Dec 900.00')
   fireEvent.click(graphName('Month by month'))
-  await waitFor(() => expect(text(hero())).toContain('-CAD 75.00 in Dec so far'))
+  await waitFor(() => expect(text(hero())).toContain('-C$75.00 in Dec so far'))
   await waitFor(async () =>
-    expect((await rowsOf('December so far')).join()).toMatch(/-CAD 75\.00 > .*CAD 80\.00 over/),
+    expect((await rowsOf('December so far')).join()).toMatch(/-C\$75\.00 > .*C\$80\.00 over/),
   )
   await waitFor(async () =>
-    expect(await budgetsNamed()).toEqual(['FoodCAD 80.00 over']),
+    expect(await budgetsNamed()).toEqual(['FoodC$80.00 over']),
   )
 })
 
@@ -1461,9 +1463,9 @@ test('after a budget is edited on Budgets, Home shows the new figures', async ()
   } as unknown as DataSource
   const router = pages(source)
   await waitFor(async () =>
-    expect(await budgetsNamed()).toEqual(['FoodRunning lowCAD 5.00 left']),
+    expect(await budgetsNamed()).toEqual(['FoodRunning lowC$5.00 left']),
   )
-  expect((await rowsOf('December so far'))[1]).toContain('CAD 5.00 >')
+  expect((await rowsOf('December so far'))[1]).toContain('C$5.00 >')
 
   await act(() => router.navigate('/budgets'))
   fireEvent.click(await screen.findByRole('button', { name: 'Edit budget: Food (CAD)' }))
@@ -1474,8 +1476,8 @@ test('after a budget is edited on Budgets, Home shows the new figures', async ()
   expect(sent).toEqual([expect.stringMatching(/^PATCH \S*budgets\/Food$/)])
 
   await act(() => router.navigate('/'))
-  await waitFor(async () => expect(await budgetsNamed()).toEqual(['FoodCAD 45.00 over']))
-  expect((await rowsOf('December so far'))[1]).toContain('CAD 45.00 over >')
+  await waitFor(async () => expect(await budgetsNamed()).toEqual(['FoodC$45.00 over']))
+  expect((await rowsOf('December so far'))[1]).toContain('C$45.00 over >')
 })
 
 // A new transaction from Home is in the currency that Home shows.
@@ -1491,7 +1493,7 @@ async function addFromHome(shown: 'CAD' | 'PHP', accounts: typeof ACCOUNTS, answ
   show({ savesBooks: true, accounts, answers })
   await budgetsAreThere()
   if (shown === 'PHP') swipe(-120)
-  expect(figure()).toContain(shown)
+  expect(figure()).toContain(SYMBOLS[shown])
   fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }))
   return { posted, dialog: screen.getByRole('dialog') }
 }
@@ -1573,9 +1575,9 @@ function open(Page: ComponentType, source: DataSource) {
 /** The amount of the large figure with its sign, once it is there. */
 const large = async () => {
   await waitFor(() => expect(hero().querySelector('dd')?.textContent).toMatch(/\d\.\d\d/))
-  return /-?\D*?([\d,]+\.\d\d)/.exec(figure())![0].replace(/[A-Z]{3}\s/, '')
+  return /-?\D*?([\d,]+\.\d\d)/.exec(figure())![0].replace(/C\$|\$|₱/, '')
 }
-const amountsIn = (value: string) => value.match(/[+-]?(?:[A-Z]{3} )?[\d,]+\.\d\d/g)!.map((one) => one.replace(/[A-Z]{3} /, ''))
+const amountsIn = (value: string) => value.match(/[+-]?(?:C\$|\$|₱)?[\d,]+\.\d\d/g)!.map((one) => one.replace(/C\$|\$|₱/, ''))
 
 /** What Home shows in one currency. */
 async function homeFigures(source: DataSource, name: string) {
@@ -1585,10 +1587,13 @@ async function homeFigures(source: DataSource, name: string) {
   const balance = await large()
   const otherBalances = within(screen.getByRole('list', { name: 'In other currencies' }))
     .getAllByRole('listitem')
-    .map((item) => text(item).split(' '))
+    .map((item) => {
+      const code = Object.keys(SYMBOLS).find((one) => text(item).includes(SYMBOLS[one]!))
+      return [code, text(item).replace(SYMBOLS[code!]!, '')]
+    })
   // The line, and the words beside the figure about this month.
   const [, inNovember, atTheEnd] = /Nov (-?[\d,]+\.\d\d), Dec (-?[\d,]+\.\d\d)$/.exec(await lineSays())!
-  const change = await waitFor(() => /([+-]?)[A-Z]{3} ([\d,]+\.\d\d) this month/.exec(text(hero()))!.slice(1).join(''))
+  const change = await waitFor(() => /([+-]?)(?:C\$|\$|₱)([\d,]+\.\d\d) this month/.exec(text(hero()))!.slice(1).join(''))
   const year = await waitFor(() => amountsIn(text(group('Where this is going'))).at(-1)!)
   fireEvent.click(graphName('Month by month'))
   const inDecember = amountsIn(text((await within(hero()).findByText(/in Dec so far/)).closest('p')!))[0]!
@@ -1637,8 +1642,8 @@ async function figureOf(Page: ComponentType, source: DataSource, name: string) {
 async function balanceOnTransactions(source: DataSource, name: string) {
   open(Transactions, source)
   await waitFor(() => expect(hero().querySelector('dd')?.textContent).toMatch(/\d\.\d\d/))
-  if (figure().includes(name)) return large()
-  const row = within(hero()).getByRole('rowheader', { name: new RegExp(`^${name}`) })
+  if (figure().replace(/^[+-]/, '').startsWith(SYMBOLS[name]!)) return large()
+  const row = within(hero()).getByRole('rowheader', { name: new RegExp(`^${SYMBOLS[name]!.replace('$', '\\$')}`) })
   return amountsIn(text(row))[0]!
 }
 
@@ -1719,7 +1724,7 @@ test.each([
   const shown = await follow(source, 'PHP', row)
   await screen.findByRole('button', { name: 'Currency: PHP. Change' })
   expect(await large()).toBe(unsigned(shown))
-  expect(figure()).toContain('PHP')
+  expect(figure()).toContain('₱')
 })
 
 test.each([
@@ -1768,7 +1773,7 @@ test.each([
       return found[0]!
     })
     expect(text(row)).toContain(`${shown} ${words}`)
-    expect(text(row)).toContain(`${currency} `)
+    expect(text(row)).toContain(SYMBOLS[currency])
     // The star of a favourite is here, and so are the actions.
     if (item === 'Over') expect(text(row)).toContain('favourite')
     expect(within(row).getByRole('button', { name: `Favourite: ${item} (${currency})` })).not.toBeNull()
@@ -1809,7 +1814,7 @@ test('a currency without any budget still opens Budgets in it, and another can b
 
   await screen.findByRole('heading', { level: 1, name: 'Budgets' })
   await waitFor(() => expect(screen.getByText('No budgets yet.')).not.toBeNull())
-  expect(figure()).toBe('PHP 0.00')
+  expect(figure()).toBe('₱0.00')
   expect(text(hero())).toContain('budgeted')
   // None of the CAD budgets is shown under it.
   expect(screen.queryByText('Far over')).toBeNull()
@@ -1817,5 +1822,5 @@ test('a currency without any budget still opens Budgets in it, and another can b
   fireEvent.click(screen.getByRole('button', { name: 'Currency: PHP. Change' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'CAD' }))
   expect((await screen.findAllByText('Far over')).length).toBeGreaterThan(0)
-  expect(figure()).toContain('CAD')
+  expect(figure()).toContain('C$')
 })

@@ -92,7 +92,7 @@ test('"Rename" and "Sign out" under "You" stand apart on a wide screen', async (
 test('home shows what there is in each currency, and leads to the pages behind it', async ({ page, isMobile }) => {
   await open(page, 'Home')
   const figure = page.locator('[data-hero] dd')
-  await expect(figure).toContainText(/CAD\s[\d,]+\.\d\d/)
+  await expect(figure).toContainText(/C\$[\d,]+\.\d\d/)
   await expect(page.locator('[data-hero]')).toContainText('in 2 accounts')
   await expect(page.getByRole('img', { name: /^Money in CAD accounts at the end of each month/ })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Where this is going' })).toContainText(/CAD at the end of \d{4}/)
@@ -113,7 +113,7 @@ test('home shows what there is in each currency, and leads to the pages behind i
   // The currency goes with the person to the page behind a row.
   await page.getByRole('button', { name: 'Currency: CAD. Change' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'PHP' }).click()
-  await expect(figure).toContainText(/PHP\s[\d,]+\.\d\d/)
+  await expect(figure).toContainText(/₱[\d,]+\.\d\d/)
   await page.getByRole('link', { name: /^Kept/ }).click()
   await expect(page).toHaveURL(/\/cash-flow\?currency=PHP$/)
   await open(page, 'Home')
@@ -122,7 +122,7 @@ test('home shows what there is in each currency, and leads to the pages behind i
   await page.getByRole('link', { name: /in the budgets|Over the budgets/ }).click()
   await expect(page).toHaveURL(/\/budgets\?currency=PHP$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Budgets' })).toBeVisible()
-  if (isMobile) await expect(page.locator('[data-hero]')).toContainText('PHP')
+  if (isMobile) await expect(page.locator('[data-hero]')).toContainText('₱')
   else await expect(page.getByRole('button', { name: 'Currency: PHP. Change' })).toBeVisible()
 })
 
@@ -139,7 +139,7 @@ test('each report shows its figures', async ({ page, isMobile }) => {
     // On a phone, the report by month lists its months instead of the table.
     const name = tab === 'By month' && isMobile ? 'Kept each month' : table
     await expect(page.getByRole('table', { name }).getByRole('cell').first()).toBeVisible()
-    await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
+    await expect(page.locator('main')).toContainText(/C\$[\d,]+\.\d\d/)
     await expectGoodLayout(page)
     await screenshot(page, `report-${table.toLowerCase().replaceAll(' ', '-')}`, { fullPage: false })
   }
@@ -166,7 +166,7 @@ test('each report shows its figures', async ({ page, isMobile }) => {
   await page.getByLabel('Year').selectOption(String(thisYear - 1))
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText(isMobile ? `Cash after ${thisYear - 1}` : 'Whole year')).toBeVisible()
-  await expect(page.getByRole('table')).toContainText(/PHP\s[\d,]+\.\d\d/)
+  await expect(page.getByRole('table')).toContainText(/₱[\d,]+\.\d\d/)
   await expect(page.getByRole('table')).not.toContainText('CAD')
   if (isMobile) {
     await expect(months.locator('[data-row-button]')).toHaveCount(12)
@@ -182,7 +182,7 @@ test('each report shows its figures', async ({ page, isMobile }) => {
     await march.click({ delay: 600, position: { x: 30, y: 20 } })
     await page.getByRole('dialog').getByRole('button', { name: 'See this month' }).click()
     await expect(page).toHaveURL(new RegExp(`/cash-flow\\?month=${thisYear - 1}-03&currency=PHP$`))
-    await expect(page.locator('[data-hero]')).toContainText('PHP')
+    await expect(page.locator('[data-hero]')).toContainText('₱')
     await expect(page.getByRole('button', { name: /^Month: / })).toContainText(`March ${thisYear - 1}`)
     await open(page, 'Cash Flow')
     await expect(page).toHaveURL(/\/cash-flow$/)
@@ -216,7 +216,7 @@ test('a transaction can be added, changed and deleted, and the balance follows',
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toHaveCount(0)
   const added = row(page, 'Kite string')
-  await expect(added).toContainText(/-PHP\s12\.50/)
+  await expect(added).toContainText(/-₱12\.50/)
   await expect(added).toContainText('Groceries')
   // With all accounts, a phone shows no running balance.
   await page.getByRole('button', { name: /^Account: / }).click()
@@ -225,13 +225,13 @@ test('a transaction can be added, changed and deleted, and the balance follows',
   await expect(added.getByText(/^Balance/)).toBeVisible()
 
   // With one account, the code is only read out, so it is not in the text as it is on the screen.
-  const balance = async () => Number(/Balance (-?)PHP\s([\d,.]+)/.exec((await added.textContent())!)!.slice(1).join('').replaceAll(',', ''))
+  const balance = async () => Number(/Balance (-?)₱([\d,.]+)/.exec((await added.textContent())!)!.slice(1).join('').replaceAll(',', ''))
   const before = await balance()
   await rowAction(page, added, /Edit Kite string/, 'Edit')
   await dialog.getByLabel('Amount in PHP').fill('2.50')
   await dialog.getByLabel('Paid or received').selectOption('Received in PHP')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(added).toContainText(/\+PHP\s2\.50/)
+  await expect(added).toContainText(/\+₱2\.50/)
   await expect.poll(balance).toBeCloseTo(before + 15, 2)
 
   await rowAction(page, added, /Edit Kite string/, 'Edit')
@@ -263,7 +263,7 @@ test('an account, a category and a budget can be added, and used at once', async
   await expect(dialog).toHaveCount(0)
   await (await searchField(page, 'Search items')).fill('kites')
   await expect(row(page, 'Kites')).toContainText('Yearly')
-  await expect(row(page, 'Kites')).toContainText(/CAD\s1,200\.00/)
+  await expect(row(page, 'Kites')).toContainText(/C\$1,200\.00/)
   await expect(row(page, 'Kites')).toContainText('0%')
 
   // A second one for the same is refused in words. The header has the field until the search ends.
@@ -288,7 +288,7 @@ test('an account, a category and a budget can be added, and used at once', async
   await dialog.getByLabel(/Balance before/).fill('-75.25')
   await dialog.getByRole('button', { name: 'Add account' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Accounts' })).toContainText(/-CAD\s75\.25/)
+  await expect(page.getByRole('region', { name: 'Accounts' })).toContainText(/-C\$75\.25/)
   await expectGoodLayout(page)
 })
 
@@ -347,8 +347,8 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   // A phone has the spending by category first; a table has the income first.
   await expect.poll(firstCells).toEqual(
     isMobile
-      ? ['Spending-PHP 70.00', 'Market-PHP 70.00', 'Stall rent', 'IncomePHP 120.00', 'Stall sales']
-      : ['Income · Market+PHP 120.00', 'Stall sales', 'Spending · Market-PHP 70.00', 'Stall rent'],
+      ? ['Spending-₱70.00', 'Market-₱70.00', 'Stall rent', 'Income₱120.00', 'Stall sales']
+      : ['Income · Market+₱120.00', 'Stall sales', 'Spending · Market-₱70.00', 'Stall rent'],
   )
 
   // As favourites they share a heading, which still has a sum for each.
@@ -356,7 +356,7 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   await expect.poll(async () => (await firstCells())[0]).toContain('Favourites')
   await rowAction(page, row(page, 'Stall rent'), 'Favourite: Stall rent (PHP)', 'Add to favourites')
   await expect.poll(firstCells).toEqual([
-    'FavouritesIncome +PHP 120.00Spending -PHP 70.00Reorder',
+    'FavouritesIncome +₱120.00Spending -₱70.00Reorder',
     'Stall sales',
     'Stall rent',
   ])
@@ -474,7 +474,7 @@ test('Transactions has what Ledgers had: one account, with its balance after eac
   const table = page.getByRole('table', { name: 'Transactions' })
   await expect(table).not.toContainText('CAD')
   // The balance of the account is that of its newest transaction.
-  const balance = /(-?PHP\s[\d,.]+)/.exec(await page.locator('main dl').innerText())![1]
+  const balance = /(-?₱[\d,.]+)/.exec(await page.locator('main dl').innerText())![1]
   await expect(table.locator('[data-index="1"]')).toContainText(`Balance ${balance}`)
 })
 
@@ -498,7 +498,7 @@ test('an entry in no account is added, changed, given an account and deleted', a
   await add('Umbrella for a friend')
   await add('Tickets paid ahead')
   const umbrella = row(page, 'Umbrella for a friend')
-  await expect(umbrella).toContainText(/-CAD\s31\.25/)
+  await expect(umbrella).toContainText(/-C\$31\.25/)
 
   await rowAction(page, umbrella, /^Edit/, 'Edit')
   await dialog.getByLabel('Note').fill('Back in June')
@@ -542,17 +542,17 @@ test('a project converts what is paid in the other currency', async ({ page, isM
   await page.getByRole('button', { name: 'Add entry' }).click()
   await dialog.getByLabel('Description').fill('Bamboo')
   await dialog.getByLabel('Amount').fill('1000')
-  await dialog.getByLabel('1 CAD in PHP').fill('40')
+  await dialog.getByLabel('C$1 in ₱').fill('40')
   await expectGoodLayout(page)
   await screenshot(page, 'add-entry', { fullPage: false })
   await dialog.getByRole('button', { name: 'Save' }).click()
   // A stacked row has the code before the mark, as the mobile design has it.
-  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /CAD\s≈ 25\.00/ : /≈ CAD\s25\.00/)
+  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /≈ C\$25\.00/ : /≈ C\$25\.00/)
   // A phone says the cost and what is used of the budget in one line; a wide screen keeps both figures.
   if (isMobile) {
-    await expect(page.getByText(/^CAD\s25\.00 of CAD\s100\.00 used$/)).toBeVisible()
+    await expect(page.getByText(/^C\$25\.00 of C\$100\.00 used$/)).toBeVisible()
   } else {
-    await expect(figureLine(page, 'Cost in CAD')).toHaveText(/CAD\s25\.00$/)
+    await expect(figureLine(page, 'Cost in CAD')).toHaveText(/C\$25\.00$/)
     await expect(figureLine(page, 'Used')).toHaveText('Used25.0%')
   }
 
@@ -588,7 +588,7 @@ test('a project and its entries are followed in both currencies, changed and del
   async function expectFigures(figure: RegExp, spent: string, percent: string, all: string) {
     await expect(large).toHaveText(figure)
     if (isMobile) {
-      await expect(page.getByText(new RegExp(`^CAD\\s${spent} of CAD\\s100\\.00 used$`))).toBeVisible()
+      await expect(page.getByText(new RegExp(`^C\\$${spent} of C\\$100\\.00 used$`))).toBeVisible()
       await expect(page.locator('[data-hero] p').filter({ hasText: 'All of it in PHP' })).toHaveText(new RegExp(`PHP\\s${all}$`))
       await expect(figureLine(page, 'Used')).toHaveCount(0)
     } else {
@@ -601,22 +601,22 @@ test('a project and its entries are followed in both currencies, changed and del
   await page.getByRole('button', { name: 'Add entry' }).click()
   await dialog.getByLabel('Description').fill('Cedar planks')
   await dialog.getByLabel('Amount').fill('3200')
-  await dialog.getByLabel('1 CAD in PHP').fill('40')
+  await dialog.getByLabel('C$1 in ₱').fill('40')
   await dialog.getByRole('button', { name: 'Save' }).click()
   const entry = row(page, 'Cedar planks')
-  await expect(entry).toContainText(isMobile ? /CAD\s≈ 80\.00PHP\s3,200\.00/ : /≈ CAD\s80\.00/)
-  await expectFigures(/^leftCAD\s20\.00$/, '80\\.00', '80.0%', '3,200\\.00')
+  await expect(entry).toContainText(isMobile ? /≈ C\$80\.00₱3,200\.00/ : /≈ C\$80\.00/)
+  await expectFigures(/^leftC\$20\.00$/, '80\\.00', '80.0%', '3,200\\.00')
   if (!isMobile) {
-    await expect(figureLine(page, 'Paid in CAD')).toHaveText(/CAD\s0\.00$/)
-    await expect(figureLine(page, 'Paid in PHP')).toHaveText(/PHP\s3,200\.00$/)
+    await expect(figureLine(page, 'Paid in CAD')).toHaveText(/C\$0\.00$/)
+    await expect(figureLine(page, 'Paid in PHP')).toHaveText(/₱3,200\.00$/)
   }
   await expectGoodLayout(page)
   await screenshot(page, 'project-with-entry', { fullPage: false })
   if (isMobile) {
     await entry.click()
-    await expect(entry).toContainText('Rate that day1 CAD = 40 PHP')
+    await expect(entry).toContainText('Rate that dayC$1 = ₱40')
     await hold(entry)
-    await expect(dialog).toContainText(/CAD\s≈ 80\.00/)
+    await expect(dialog).toContainText(/≈ C\$80\.00/)
     await screenshot(page, 'project-entry-menu', { fullPage: false })
     await dialog.press('Escape')
   }
@@ -624,7 +624,7 @@ test('a project and its entries are followed in both currencies, changed and del
   await rowAction(page, entry, /^Edit Cedar planks/, 'Edit entry')
   await dialog.getByLabel('Amount').fill('4800')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expectFigures(/^overCAD\s20\.00$/, '120\\.00', '120.0%', '4,800\\.00')
+  await expectFigures(/^overC\$20\.00$/, '120\\.00', '120.0%', '4,800\\.00')
 
   if (isMobile) await rowAction(page, entry, /^Edit/, 'Delete entry…')
   else {
@@ -635,12 +635,12 @@ test('a project and its entries are followed in both currencies, changed and del
   await expect(dialog).toContainText('This cannot be undone.')
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByText('No entries yet.')).toBeVisible()
-  await expectFigures(/^leftCAD\s100\.00$/, '0\\.00', '0.0%', '0\\.00')
+  await expectFigures(/^leftC\$100\.00$/, '0\\.00', '0.0%', '0\\.00')
 
   await page.getByRole('button', { name: 'Edit project' }).click()
   await dialog.getByLabel(/^Budget/).fill('250')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(large).toHaveText(/^leftCAD\s250\.00$/)
+  await expect(large).toHaveText(/^leftC\$250\.00$/)
   await expectGoodLayout(page)
   await page.getByRole('button', { name: 'Edit project' }).click()
   await dialog.getByRole('button', { name: 'Delete…' }).click()
@@ -656,8 +656,8 @@ test('the list of projects shows what is left or was spent, and a tap on a row o
   const cells = (name: string) => row(page, name).getByRole('cell')
   await expect(cells('Garden shed')).toHaveText(
     isMobile
-      ? ['Garden shed', 'no budget', /^CAD\s0\.00 spent$/]
-      : ['Garden shed', '0', 'No budget', /^CAD\s0\.00or USD\s0\.00$/],
+      ? ['Garden shed', 'no budget', /^C\$0\.00 spent$/]
+      : ['Garden shed', '0', 'No budget', /^C\$0\.00or \$0\.00$/],
   )
 
   // A name of several lines, of this device and try only, as others may use the same books. It does not
@@ -671,23 +671,23 @@ test('the list of projects shows what is left or was spent, and a tap on a row o
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(cells(name)).toHaveText(
     isMobile
-      ? [name, /^of CAD\s100\.00$/, /^CAD\s100\.00 left$/]
-      : [name, '0', /^Budget CAD\s100\.00$/, /^CAD\s0\.00or PHP\s0\.00$/],
+      ? [name, /^of C\$100\.00$/, /^C\$100\.00 left$/]
+      : [name, '0', /^Budget C\$100\.00$/, /^C\$0\.00or ₱0\.00$/],
   )
 
   await page.getByRole('link', { name }).click()
   await page.getByRole('button', { name: 'Add entry' }).click()
   await dialog.getByLabel('Description').fill('Bamboo')
   await dialog.getByLabel('Amount').fill('3200')
-  await dialog.getByLabel('1 CAD in PHP').fill('40')
+  await dialog.getByLabel('C$1 in ₱').fill('40')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /CAD\s≈ 80\.00/ : /≈ CAD\s80\.00/)
+  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /≈ C\$80\.00/ : /≈ C\$80\.00/)
   const address = page.url()
   await open(page, 'Projects')
   await expect(cells(name)).toHaveText(
     isMobile
-      ? [name, /^of CAD\s100\.00, running low$/, /^CAD\s20\.00 left$/]
-      : [name, '1', /^Budget CAD\s100\.00$/, /^CAD\s80\.00or PHP\s3,200\.00$/],
+      ? [name, /^of C\$100\.00, running low$/, /^C\$20\.00 left$/]
+      : [name, '1', /^Budget C\$100\.00$/, /^C\$80\.00or ₱3,200\.00$/],
   )
   // The arrow of a row that opens another page stands with the name. A table has none.
   await expect(cells(name).first().locator('svg')).toBeVisible({ visible: isMobile })
@@ -726,9 +726,9 @@ test('a medium-wide window adds the entries to a project row, and on a phone no 
   await open(page, 'Projects')
   const cells = row(page, 'Garden shed').getByRole('cell')
   await page.setViewportSize({ width: 769, height: 1000 })
-  await expect(cells).toHaveText(['Garden shed', 'no budget', /^0 entries · cost USD\s0\.00$/, /^CAD\s0\.00 spent$/])
+  await expect(cells).toHaveText(['Garden shed', 'no budget', /^0 entries · cost \$0\.00$/, /^C\$0\.00 spent$/])
   await page.setViewportSize({ width: 768, height: 1000 })
-  await expect(cells).toHaveText(['Garden shed', 'no budget', /^CAD\s0\.00 spent$/])
+  await expect(cells).toHaveText(['Garden shed', 'no budget', /^C\$0\.00 spent$/])
 })
 
 test('a member sees the shared account only, and may set a category and add a note', async ({ page }) => {
@@ -766,7 +766,7 @@ test('a member sees the shared account only, and may set a category and add a no
     await screenshot(page, 'old-note', { fullPage: false })
     await rowAction(page, old, /^Delete note/, 'Delete note…')
     const question = page.getByRole('dialog', { name: 'Delete note?' })
-    await expect(question).toContainText(/-PHP\s450\.00/)
+    await expect(question).toContainText(/-₱450\.00/)
     await question.getByRole('button', { name: 'Cancel' }).click()
     await expect(old).toBeVisible()
   } finally {

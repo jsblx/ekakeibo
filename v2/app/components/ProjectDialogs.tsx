@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { today } from '../data/dates.ts'
-import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf, WRONG_AMOUNT } from '../data/money.ts'
+import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf, symbolOf, WRONG_AMOUNT } from '../data/money.ts'
 import type { Project, ProjectEntry } from '../data/project-types.ts'
 import { CurrencyOptions } from './BookDialogs.tsx'
 import { SelectField } from './Controls.tsx'
@@ -126,7 +126,7 @@ export function EntryDialog({
         </SelectField>
       </Pair>
       <Pair>
-        <TextField label={`1 ${currency} in ${otherCurrency}`} decimal value={rate} onChange={setRate} />
+        <TextField label={`${symbolOf(currency)}1 in ${symbolOf(otherCurrency)}`} decimal value={rate} onChange={setRate} />
         <TextField label="Rate of" type="date" value={rateDate} onChange={setRateDate} />
       </Pair>
     </RecordDialog>

@@ -120,7 +120,7 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   const choices = other.getByRole('dialog', { name: 'Which account?' }).getByRole('button')
   await expect(choices).toHaveText([
     'All accounts',
-    /^Everyday chequing CAD\s-?[\d,]+\.\d\d$/,
+    /^Everyday chequing -?C\$[\d,]+\.\d\d$/,
     /^Not in an account Lent, owed or paid ahead 0 entries$/,
   ])
   await other.context().close()

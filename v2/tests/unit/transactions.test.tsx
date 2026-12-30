@@ -187,46 +187,46 @@ test('days are headings with their sum, and each row says what it was for, then 
   show()
   const rows = texts(await list())
   // The first row names the columns.
-  expect(rows[1]).toBe('Mon, Jun 17-CAD 112.50')
+  expect(rows[1]).toBe('Mon, Jun 17-C$112.50')
   expect(rows[2]).toContain('Coffee standFood')
   expect(rows[3]).toContain('MarketSplit in 2: Food, No category')
-  expect(rows[3]).toContain('-CAD 100.00')
+  expect(rows[3]).toContain('-C$100.00')
   // A part says its own note as what it was for, or else the name of the payment.
   expect(rows[4]).toContain('Rice and oil, part of MarketFood')
   expect(rows[5]).toContain('Market, part of MarketNo category')
-  expect(rows[6]).toBe('Sun, Jun 16-PHP 415.00')
+  expect(rows[6]).toBe('Sun, Jun 16-₱415.00')
 })
 
 test('a tap on a part says which payment it belongs to and what share it is', async () => {
   show()
   await list()
   fireEvent.click(screen.getByRole('button', { name: 'Rice and oil, part of Market' }))
-  expect(screen.getByText(/^Market, -CAD\s100\.00$/)).toBeTruthy()
+  expect(screen.getByText(/^Market, -C\$100\.00$/)).toBeTruthy()
   expect(screen.getByText('60.0%')).toBeTruthy()
 })
 
 test('all accounts have a line for each currency, and one account its balance, in and out', async () => {
   show()
   const header = await screen.findByRole('table', { name: '' })
-  await waitFor(() => expect(texts(header)).toEqual(['Without transfersIn JunOut Jun', 'CADCAD 30.00CAD 112.50', 'PHP PHP 950.00PHP 0.00PHP 415.00']))
+  await waitFor(() => expect(texts(header)).toEqual(['Without transfersIn JunOut Jun', 'C$C$30.00C$112.50', '₱950.00₱0.00₱415.00']))
   // The large figure, and nothing added up across currencies.
-  expect(figure()).toBe('nowCAD 2,443.00')
+  expect(figure()).toBe('nowC$2,443.00')
 
   fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
   const choices = within(screen.getByRole('dialog', { name: 'Which account?' })).getAllByRole('button')
   expect(choices.map((button) => plain(button.textContent))).toEqual([
     'All accounts',
-    'Daily CAD 2,443.00',
-    'Island PHP 950.00',
+    'Daily C$2,443.00',
+    'Island ₱950.00',
     'Not in an account Lent, owed or paid ahead 3 entries',
   ])
   fireEvent.click(choices[2]!)
 
-  await waitFor(() => expect(figure()).toBe('nowPHP 950.00'))
-  expect(plain(screen.getByText('Out Jun').parentElement!.textContent)).toBe('Out Jun PHP 415.00')
+  await waitFor(() => expect(figure()).toBe('now₱950.00'))
+  expect(plain(screen.getByText('Out Jun').parentElement!.textContent)).toBe('Out Jun ₱415.00')
   expect(screen.getByRole('img', { name: 'Island, 3 of 4' })).toBeTruthy()
   // With one account, the rows have the balance after them.
-  await waitFor(() => expect(texts(screen.getByRole('table', { name: 'Transactions' }))[2]).toContain('Balance PHP 987.50'))
+  await waitFor(() => expect(texts(screen.getByRole('table', { name: 'Transactions' }))[2]).toContain('Balance ₱987.50'))
 })
 
 test('month by month shows the change in each month, chosen by name or by a tap on the header', async () => {
@@ -237,7 +237,7 @@ test('month by month shows the change in each month, chosen by name or by a tap 
   fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
   await waitFor(() => expect(months()).toHaveLength(2))
   expect(plain(months()[0]!.getAttribute('aria-label'))).toBe(
-    'Change in each month of 2030, in CAD: Jan CAD 0.00, Feb CAD 0.00, Mar CAD 0.00, Apr CAD 0.00, May +CAD 8.00, Jun -CAD 82.50',
+    'Change in each month of 2030, in CAD: Jan C$0.00, Feb C$0.00, Mar C$0.00, Apr C$0.00, May +C$8.00, Jun -C$82.50',
   )
   fireEvent.click(document.querySelector('[data-hero] dl')!)
   expect(months()).toHaveLength(0)
@@ -269,7 +269,7 @@ test('a category filter says how many it finds and what they add up to, without 
   expect(asked).toMatchObject({ categoryIds: ['food'], search: '' })
   const sum = () => [...document.querySelectorAll('p')].map((p) => plain(p.textContent)).filter((p) => /transaction/.test(p!))
   // Said once, above the list.
-  expect(sum()).toEqual(['3 transactions: -CAD 487.50'])
+  expect(sum()).toEqual(['3 transactions: -C$487.50'])
   expect(screen.getByText(/^3 transactions/).closest('p')!.compareDocumentPosition(table)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
   // Without the filter there is only the number, under the list.
@@ -323,14 +323,14 @@ test('"Not in an account" shows what is lent, owed or paid ahead, each currency 
   const table = await chooseLoose()
   expect(screen.queryByRole('table', { name: 'Transactions' })).toBeNull()
   const rows = texts(table)
-  expect(rows[1]).toBe('Sun, Jun 16-CAD 12.00 · -PHP 850.00')
+  expect(rows[1]).toBe('Sun, Jun 16-C$12.00 · -₱850.00')
   expect(rows[2]).toContain('Lent for the busFood, with a note')
   expect(rows[3]).toContain('Shared market runNo category')
-  expect(rows[4]).toContain('+CAD 38.00')
+  expect(rows[4]).toContain('+C$38.00')
   expect(rows[5]).toContain('Refund to come')
 
   const figures = [...document.querySelectorAll('[data-hero] dl')].map((one) => plain(one.textContent))
-  expect(figures).toEqual(['in no account+CAD 26.00', 'in no account-PHP 850.00'])
+  expect(figures).toEqual(['in no account+C$26.00', 'in no account-₱850.00'])
   expect(screen.getByText('Lent, owed or paid ahead. In no balance.')).toBeTruthy()
   // There are no months of it to switch to.
   expect(screen.queryByRole('button', { name: 'Month by month' })).toBeNull()
@@ -349,7 +349,7 @@ test('the filters and the month reach what is in no account too, and its header 
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'PHP' }))
   await waitFor(() => expect(askedLoose).toMatchObject({ currency: 'PHP', month: '2030-06' }))
   await waitFor(() => expect(screen.getByText(/^1 entry/).textContent).toContain('850.00'))
-  expect(figure()).toBe('in no account+CAD 26.00')
+  expect(figure()).toBe('in no account+C$26.00')
 })
 
 test('without accounts and entries, "Not in an account" can still be opened', async () => {
@@ -368,7 +368,7 @@ test('an old note stands on its day after the payments, marked, and in no sum', 
   show('/', { notes: [NOTE] })
   const rows = texts(await list())
   // After the four rows of that day, and the sum of the day is as without it.
-  expect(rows[1]).toBe('Mon, Jun 17-CAD 112.50')
+  expect(rows[1]).toBe('Mon, Jun 17-C$112.50')
   expect(rows[6]).toContain('Was this for us?Food, note only')
   expect(rows[7]).toContain('Sun, Jun 16')
   expect(screen.getByText(/Also 1 old note, in no sum\.$/).textContent).toBe('3 transactions. Also 1 old note, in no sum.')

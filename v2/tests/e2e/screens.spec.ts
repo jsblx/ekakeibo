@@ -67,7 +67,7 @@ for (const [name, url, table] of [
     // Nothing is said about sample data, nor about the server, which the sample data does not need.
     await expect(page.getByText('Made-up sample data.')).toHaveCount(0)
     await expect(page.getByRole('status')).toHaveCount(0)
-    await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
+    await expect(page.locator('main')).toContainText(/C\$[\d,]+\.\d\d/)
     await expect(page.locator('main')).not.toContainText('$')
 
     // The column names are on the screen on desktop only, but are there for screen readers on both.
@@ -144,7 +144,7 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await page.goto('/')
   const hero = page.locator('[data-hero]')
   const figure = hero.locator('dd')
-  await expect(figure).toContainText(/CAD\s[\d,]+\.\d\d/)
+  await expect(figure).toContainText(/C\$[\d,]+\.\d\d/)
   await expect(hero).toContainText('in 2 accounts')
   await expect(hero.getByRole('list', { name: 'In other currencies' }).getByRole('listitem')).toHaveCount(2)
   await expect(hero).toContainText(/this month/)
@@ -202,14 +202,14 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
 
   await hero.getByRole('button', { name: 'Currency: CAD. Change' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'USD' }).click()
-  await expect(figure).toContainText(/USD\s[\d,]+\.\d\d/)
+  await expect(figure).toContainText(/\$[\d,]+\.\d\d/)
   await expect(hero).toContainText('in 1 account')
   await expect(page.getByRole('button', { name: /add transaction/i })).toHaveCount(0)
 
   // Scrolled, the header names the figure, where the page is high enough to get that far.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-  const short = page.getByRole('button', { name: /What we have\s*USD/ })
+  const short = page.getByRole('button', { name: /What we have\s*\$/ })
   await expect(short).toBeVisible()
   // The same amount as the figure.
   const shown = /[\d,]+\.\d\d/.exec(await figure.innerText())![0]
@@ -219,7 +219,7 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await page.getByRole('link', { name: /Kept/ }).click()
   await expect(page).toHaveURL('/cash-flow?currency=USD')
   await expect(page.getByRole('heading', { level: 1, name: 'Cash Flow' })).toBeVisible()
-  await expect(page.locator('[data-hero] dd').first()).toContainText('USD')
+  await expect(page.locator('[data-hero] dd').first()).toContainText('$')
   expect(problems).toEqual([])
 })
 
@@ -259,11 +259,11 @@ test('transactions can be searched and filtered', async ({ page }) => {
   await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   await screenshot(page, 'account-choice')
   // With the balance of each.
-  await page.getByRole('dialog').getByRole('button', { name: /^Pocket Wallet PHP\s[\d,]+\.\d\d$/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Pocket Wallet ₱[\d,]+\.\d\d$/ }).click()
   await expect(page.getByRole('button', { name: 'Account: Pocket Wallet. Change' })).toBeVisible()
   const summary = page.locator('dl')
   await expect(summary).toHaveCount(1)
-  await expect(summary).toContainText('PHP')
+  await expect(summary).toContainText('₱')
 
   const field = await searchField(page, 'Search descriptions')
   await field.fill('jeepney')
@@ -664,7 +664,7 @@ test('the header stays and shrinks to one line with the figure', async ({ page }
   await page.goto('/budgets')
   await expect(page.getByRole('row').nth(1)).toBeVisible()
   const heading = page.getByRole('heading', { level: 1, name: 'Budgets' })
-  const short = page.getByRole('button', { name: /^Budgets\s*CAD/ })
+  const short = page.getByRole('button', { name: /^Budgets\s*C\$/ })
   await expect(short).toHaveCount(0)
 
   await page.evaluate(() => window.scrollTo(0, 700))

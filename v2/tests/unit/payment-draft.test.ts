@@ -131,11 +131,11 @@ describe('what is said about the parts', () => {
     ['a whole amount that is none', ['x', '1', '2'], 'Write the whole amount at the top, like 12.50', 'plain', false, null],
     ['a part that is no amount', ['10', '1', 'x'], 'Part 2: write an amount like 12.50', 'over', false, null],
     ['a part with too many decimals', ['10', '1.005', '2'], 'Part 1: write an amount like 12.50', 'over', false, null],
-    ['too little', ['10', '4', '5.99'], 'CAD 0.01 still unassigned', 'low', false, { part: 1, amount: '6.00' }],
-    ['too little, with an empty part', ['10', '', '4'], 'CAD 6.00 still unassigned', 'low', false, { part: 0, amount: '6.00' }],
-    ['too much', ['10', '4', '6.01'], 'CAD 0.01 too much', 'over', false, null],
+    ['too little', ['10', '4', '5.99'], 'C$0.01 still unassigned', 'low', false, { part: 1, amount: '6.00' }],
+    ['too little, with an empty part', ['10', '', '4'], 'C$6.00 still unassigned', 'low', false, { part: 0, amount: '6.00' }],
+    ['too much', ['10', '4', '6.01'], 'C$0.01 too much', 'over', false, null],
     ['an empty part beside parts that add up', ['10', '4', '6', ''], 'Part 3 has no amount yet', 'plain', false, null],
-    ['parts that add up to the cent', ['10', '3,99', '6.01'], 'CAD 10.00 adds up', 'plain', true, null],
+    ['parts that add up to the cent', ['10', '3,99', '6.01'], 'C$10.00 adds up', 'plain', true, null],
   ])('%s', (_name, typed, said, tone, canSave, rest) => {
     expect(text(...typed)).toBe(said)
     expect(state(...typed)).toMatchObject({ tone, canSave, rest })

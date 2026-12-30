@@ -114,7 +114,7 @@ const LINES = [
 const listed = () =>
   [...screen.getByRole('table', { name: 'Budgets' }).querySelectorAll('[data-row-button]')].map((button) => {
     const row = button.closest('[role=row]')!.textContent
-    return `${row.includes('PHP') ? 'PHP' : 'CAD'} ${button.getAttribute('aria-label')}`
+    return `${row.includes('₱') ? 'PHP' : 'CAD'} ${button.getAttribute('aria-label')}`
   })
 
 function choosePhp() {
@@ -143,7 +143,7 @@ test('a search that only matches in another currency than the one shown says whi
   await screen.findByRole('table', { name: 'Budgets' })
   searchFor('jeep')
   await waitFor(() => expect(listed()).toEqual(['PHP Jeepney']))
-  expect(screen.getByText('PHP', { selector: '[data-currency]' })).toBeTruthy()
+  expect(screen.getByText('₱', { selector: '[data-currency]' })).toBeTruthy()
   expect(screen.getByText('1 budget in PHP')).toBeTruthy()
 })
 
@@ -156,7 +156,7 @@ test('a type that only another currency has shows that one, not "No budgets matc
   expect(screen.queryByText('No budgets match.')).toBeNull()
   expect(listed()).toEqual(['PHP Coffee', 'PHP Jeepney'])
   // The figure is there, and names it. CAD has no yearly budget, so it is not offered.
-  expect(document.querySelector('[data-hero]')!.textContent).toContain('PHP')
+  expect(document.querySelector('[data-hero]')!.textContent).toContain('₱')
   expect(screen.queryByRole('button', { name: /^Currency: / })).toBeNull()
 })
 
@@ -194,13 +194,13 @@ test('the slider of the graph reads out each month with both amounts', async () 
   show([budget({})], MONTHS)
   const input = await slider()
   const said = () => input.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')
-  expect(said()).toMatch(/so far: -CAD 100\.01 spent, CAD 100\.00 budget, CAD 0\.01 over$/)
+  expect(said()).toMatch(/so far: -C\$100\.01 spent, C\$100\.00 budget, C\$0\.01 over$/)
   fireEvent.change(input, { target: { value: '5' } })
-  expect(said()).toMatch(/: -CAD 130\.00 spent, CAD 120\.00 budget, CAD 10\.00 over$/)
+  expect(said()).toMatch(/: -C\$130\.00 spent, C\$120\.00 budget, C\$10\.00 over$/)
   fireEvent.change(input, { target: { value: '4' } })
-  expect(said()).toMatch(/: -CAD 40\.00 spent, CAD 100\.00 budget, CAD 60\.00 under$/)
+  expect(said()).toMatch(/: -C\$40\.00 spent, C\$100\.00 budget, C\$60\.00 under$/)
   fireEvent.change(input, { target: { value: '0' } })
-  expect(said()).toMatch(/: -CAD 500\.00 spent, the budget of then is not known, today’s budget is CAD 100\.00$/)
+  expect(said()).toMatch(/: -C\$500\.00 spent, the budget of then is not known, today’s budget is C\$100\.00$/)
 })
 
 test('a tap on the figure switches the graph, and so do the two names; a drag does not', async () => {
@@ -255,7 +255,7 @@ async function factsOf(name: string) {
   return Object.fromEntries(
     [...facts].map((fact) => [
       fact.querySelector('dt')!.textContent,
-      fact.querySelector('dd')!.textContent.replaceAll('CAD\u00a0', ''),
+      fact.querySelector('dd')!.textContent.replaceAll('C$', ''),
     ]),
   )
 }
@@ -338,7 +338,7 @@ test('the figure and its graph stay while the filters match no budget', async ()
   choosePhp()
   const figure = () => document.querySelector('[data-hero] dl')?.textContent
   const before = figure()
-  expect(before).toContain('PHP')
+  expect(before).toContain('₱')
   filterBy('Food')
   filterBy('Yearly')
   expect(await screen.findByText('No budgets match.')).toBeTruthy()

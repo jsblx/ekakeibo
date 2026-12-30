@@ -158,11 +158,11 @@ test.describe('in a wide window', () => {
     const text = 'Date,Merchant,Amount\n03/04/2031,Paper Lantern,"1,250.50"\n04/04/2031,Refund,-20\n'
     await choose(page, { name: 'card.csv', text })
     await page.getByLabel('Which day is 03/04/2031 in this file?').selectOption({ index: 2 })
-    await expect(row(page, 'Paper Lantern')).toContainText(/\+PHP\s1,250\.50/)
+    await expect(row(page, 'Paper Lantern')).toContainText(/\+₱1,250\.50/)
     await expect(row(page, 'Paper Lantern')).toContainText(/Apr\.? 3, 2031/)
     await page.getByRole('checkbox', { name: /^Swap in and out/ }).check()
-    await expect(row(page, 'Paper Lantern')).toContainText(/-PHP\s1,250\.50/)
-    await expect(row(page, 'Refund')).toContainText(/\+PHP\s20\.00/)
+    await expect(row(page, 'Paper Lantern')).toContainText(/-₱1,250\.50/)
+    await expect(row(page, 'Refund')).toContainText(/\+₱20\.00/)
 
     // An answer that never arrives: the rows stay, and trying again says that they are saved.
     await page.route('**/api/imports', async (route) => {

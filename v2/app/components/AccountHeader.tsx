@@ -8,6 +8,7 @@ import {
   percentOf,
   signOf,
   subtract,
+  symbolOf,
   type Currency,
   type Money as Value,
 } from '../data/money.ts'
@@ -119,12 +120,10 @@ function AllAccounts({
         {currencies.map((line) => (
           <tr key={line.currency}>
             <th scope="row">
-              {line.currency}
-              {line.currency !== main && (
-                <>
-                  {' '}
-                  <b>{amountOf(line.balance, line.currency)}</b>
-                </>
+              {line.currency === main ? (
+                symbolOf(line.currency)
+              ) : (
+                <b>{formatMoney({ amount: line.balance, currency: line.currency })}</b>
               )}
             </th>
             {view === 'months' ? (

@@ -87,9 +87,9 @@ test('the rent of 1 January is in the balance on Transactions, but not yet in an
   await page.clock.setFixedTime(new Date('2027-01-03T12:00:00'))
   await page.goto(app.origin)
   expect(await figure(page)).toBe(after)
-  await expect(hero(page)).toContainText(/-CAD\s1,800\.00 this month/)
+  await expect(hero(page)).toContainText(/-C\$1,800\.00 this month/)
   await thisMonth(page)
-  await expect(hero(page)).toContainText(/-CAD\s1,800\.00 in Jan so far/)
+  await expect(hero(page)).toContainText(/-C\$1,800\.00 in Jan so far/)
   await expect(hero(page)).not.toContainText('in Dec')
   await expect(page.getByRole('link', { name: /^Kept/ })).toContainText('1,800.00')
   await screenshot(page, 'home-january')
@@ -171,7 +171,7 @@ test('with PHP chosen, each link opens its page on the PHP figure', async ({ pag
     const shown = (await row.innerText()).match(/[\d,]+\.\d\d/g)!.at(-1)!
     await row.click()
     await expect(page).toHaveURL(`${app.origin}${address}?currency=PHP`)
-    await expect(hero(page).locator('dd').first()).toContainText(`PHP`)
+    await expect(hero(page).locator('dd').first()).toContainText('₱')
     expect(await figure(page), address).toContain(shown)
     await screenshot(page, `home-leads-to${address.replaceAll('/', '-')}`, { fullPage: false })
   }

@@ -203,7 +203,7 @@ export const HEADLINES: { [Name in ReportName]: Head<Name> } = {
 
 /** The figure with its currency and words in one line, for the small header. */
 export function shortHeadline({ money, shown, words }: Headline) {
-  return `${shown ? `${money.currency} ${shown}` : splitMoney(money).join('')} ${words}`
+  return `${shown ?? splitMoney(money).join('')} ${words}`
 }
 
 const totalValue = (total: Total) =>

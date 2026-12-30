@@ -174,15 +174,15 @@ test('splits while adding, and says above Save what is still unassigned', async 
   // The first part has the category, and the amounts are empty.
   expect(document.activeElement).toBe(field('Amount of part 1 in CAD'))
   expect(field('Category of part 1').value).toBe('Groceries')
-  expect(unassigned()).toBe('CAD 96.40 still unassigned')
+  expect(unassigned()).toBe('C$96.40 still unassigned')
   expect(save().disabled).toBe(true)
 
   type('Amount of part 1 in CAD', '61.90')
   type('Note for part 1', 'Fruit and bread')
   type('Category of part 2', 'Gifts')
-  expect(unassigned()).toBe('CAD 34.50 still unassigned')
+  expect(unassigned()).toBe('C$34.50 still unassigned')
   type('Amount of part 2 in CAD', '40')
-  expect(unassigned()).toBe('CAD 5.50 too much')
+  expect(unassigned()).toBe('C$5.50 too much')
   type('Amount of part 2 in CAD', 'x')
   expect(unassigned()).toBe('Part 2: write an amount like 12.50')
   expect(save().disabled).toBe(true)
@@ -190,7 +190,7 @@ test('splits while adding, and says above Save what is still unassigned', async 
 
   tap('Put it in part 2')
   expect(field('Amount of part 2 in CAD').value).toBe('34.50')
-  expect(unassigned()).toBe('CAD 96.40 adds up')
+  expect(unassigned()).toBe('C$96.40 adds up')
 
   tap('Add a part')
   expect(unassigned()).toBe('Part 3 has no amount yet')
@@ -220,12 +220,12 @@ test('edits everything of a split payment, and sends all that was seen and all t
   await open({ ...saved, splitId: 's', note: 'Saturday', partNote: 'Rice' })
   await screen.findByRole('group', { name: 'Part 2' })
   expect(field('Amount in CAD').value).toBe('180.35')
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
 
   type('What for', 'Big shop')
   type('Date', '2030-06-11')
   type('Amount in CAD', '200.35')
-  expect(unassigned()).toBe('CAD 20.00 still unassigned')
+  expect(unassigned()).toBe('C$20.00 still unassigned')
   tap('Put it in part 2')
   type('Note for part 2', 'Candles')
   await submit()
@@ -300,7 +300,7 @@ test.each([
 
   type('Amount of part 2 in CAD', '50')
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-  expect(unassigned()).toBe('CAD 30.35 still unassigned')
+  expect(unassigned()).toBe('C$30.35 still unassigned')
   expect(save().disabled).toBe(true)
   tap('Put it in part 2')
   expect(field('Amount of part 2 in CAD').value).toBe('80.35')
@@ -332,7 +332,7 @@ test('a part that is changed while a failing save is under way still shows what 
   type('Amount of part 2 in CAD', '50')
   fail()
   expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
-  expect(unassigned()).toBe('CAD 30.35 still unassigned')
+  expect(unassigned()).toBe('C$30.35 still unassigned')
   tap('Put it in part 2')
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   expect(save().disabled).toBe(false)
@@ -564,7 +564,7 @@ test('the error, the end of a transfer and what is unassigned stand together abo
   await submit()
   const error = await screen.findByRole('alert')
   const lines = [error, screen.getByText(TRANSFER_ENDS), screen.getByRole('status'), save()]
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
   for (const [i, line] of lines.slice(1).entries()) {
     expect(lines[i]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
@@ -927,9 +927,9 @@ test('refused as changed: the text stays, typing does not clear it, and the butt
   type('Amount of part 2 in CAD', '50')
   expect(screen.getByRole('alert').textContent).toBe(CHANGED)
   // What is unassigned stays in sight, and Save stays off, also once the parts add up again.
-  expect(unassigned()).toBe('CAD 30.35 still unassigned')
+  expect(unassigned()).toBe('C$30.35 still unassigned')
   tap('Put it in part 2')
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
   expect(save().disabled).toBe(true)
   fireEvent.submit(document.querySelector('form')!)
   expect(sent).toHaveLength(1)
@@ -960,7 +960,7 @@ test('refused as changed, the line about a transfer stays', async () => {
   await submit()
   await screen.findByRole('alert')
   expect(transferEnds()).toBe(true)
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
 })
 
 test('the deletion names the version, and refused as changed it offers the newest version', async () => {

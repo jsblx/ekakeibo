@@ -103,11 +103,11 @@ function holdRow(name: string) {
 test('each account says who sees it or whom it belongs to, with its balance and currency', async () => {
   await show([shared, alone, theirs])
   expect(tableRow('Sample chequing')).toContain('You, Sam and Sam')
-  expect(tableRow('Sample chequing')).toContain('CAD 12.50')
+  expect(tableRow('Sample chequing')).toContain('C$12.50')
   expect(tableRow('Sample savings')).toContain('Only you')
-  expect(tableRow('Sample savings')).toContain('PHP 900.00')
+  expect(tableRow('Sample savings')).toContain('₱900.00')
   expect(tableRow('Sample travel')).toContain('Belongs to Sam')
-  expect(tableRow('Sample travel')).toContain('USD 12.50')
+  expect(tableRow('Sample travel')).toContain('$12.50')
 })
 
 test('a tap shows the facts, with the email address of each person', async () => {

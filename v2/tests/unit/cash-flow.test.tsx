@@ -147,35 +147,35 @@ function chooseCurrency(from: string, to: string) {
 
 test('income comes before spending, and each heading sums only its own kind', async () => {
   expect(await show()).toEqual([
-    'Income · Food+CAD 15.00',
+    'Income · Food+C$15.00',
     'Cashback',
-    'Income · Income+CAD 2,000.00',
+    'Income · Income+C$2,000.00',
     'Salary',
-    'Spending · Food-CAD 140.50',
+    'Spending · Food-C$140.50',
     'Dining out',
     'Groceries',
-    'Spending · Housing-CAD 1,200.00',
+    'Spending · Housing-C$1,200.00',
     'Rent',
   ])
   // One currency at a time, and its sums are of that currency alone.
-  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-PHP 900.00', 'Groceries'])
+  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-₱900.00', 'Groceries'])
 })
 
 test('favourites of both kinds say what came in and what was spent, not the difference', async () => {
   const favourites = ['Groceries', 'Cashback'].map((categoryId) => ({ categoryId, currency: 'CAD' }))
   const rows = await show(favourites)
-  expect(rows.slice(0, 3)).toEqual(['FavouritesIncome +CAD 15.00Spending -CAD 100.00Reorder', 'Groceries', 'Cashback'])
+  expect(rows.slice(0, 3)).toEqual(['FavouritesIncome +C$15.00Spending -C$100.00Reorder', 'Groceries', 'Cashback'])
   // The rest no longer counts them, and a heading without lines is gone.
   expect(rows.slice(3)).toEqual([
-    'Income · Income+CAD 2,000.00',
+    'Income · Income+C$2,000.00',
     'Salary',
-    'Spending · Food-CAD 40.50',
+    'Spending · Food-C$40.50',
     'Dining out',
-    'Spending · Housing-CAD 1,200.00',
+    'Spending · Housing-C$1,200.00',
     'Rent',
   ])
   // The favourites of one currency are not those of another.
-  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-PHP 900.00', 'Groceries'])
+  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-₱900.00', 'Groceries'])
 })
 
 /** Searches, and waits for the rows. */
@@ -187,20 +187,20 @@ async function searchFor(text: string, rows: string[]) {
 
 test('a search on a phone opens the categories that have matches', async () => {
   await phone()
-  await searchFor('dining', ['Spending-CAD 40.50', 'Food-CAD 40.50', 'Dining out'])
+  await searchFor('dining', ['Spending-C$40.50', 'Food-C$40.50', 'Dining out'])
 })
 
 test('a search names its currency, and offers the others that have matches', async () => {
   await show()
-  await searchFor('groceries', ['Spending · Food-CAD 100.00', 'Groceries'])
+  await searchFor('groceries', ['Spending · Food-C$100.00', 'Groceries'])
   expect(screen.getByText('1 item in CAD · 1 in PHP')).toBeTruthy()
-  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-PHP 900.00', 'Groceries'])
+  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-₱900.00', 'Groceries'])
   expect(screen.getByRole('button', { name: 'Currency: PHP. Change' })).toBeTruthy()
   expect(screen.getByRole('searchbox')).toBeTruthy()
 
   // Only the other currency has a match: it is shown, and named where it can be seen.
-  await searchFor('rent', ['Spending · Housing-CAD 1,200.00', 'Rent'])
-  expect(screen.getByText('CAD', { selector: '[data-currency]' })).toBeTruthy()
+  await searchFor('rent', ['Spending · Housing-C$1,200.00', 'Rent'])
+  expect(screen.getByText('C$', { selector: '[data-currency]' })).toBeTruthy()
   expect(screen.getByText('1 item in CAD')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Currency: / })).toBeNull()
 })
@@ -209,9 +209,9 @@ test('on a phone, the categories come first with the largest on top, and a tap s
   const asked: Parameters<typeof sourceOf>[0] = []
   expect(await phone([], { asked })).toEqual([
     'SpendingTap a category for its items',
-    'Housing-CAD 1,200.00',
-    'Food-CAD 140.50',
-    'IncomeCAD 2,015.00',
+    'Housing-C$1,200.00',
+    'Food-C$140.50',
+    'IncomeC$2,015.00',
     'Salary',
     'Cashback',
   ])
@@ -223,15 +223,15 @@ test('on a phone, the categories come first with the largest on top, and a tap s
   fireEvent.click(food)
   expect(food.getAttribute('aria-expanded')).toBe('true')
   // The largest item first.
-  expect(rows().slice(2, 5)).toEqual(['Food-CAD 140.50', 'Groceries', 'Dining out'])
+  expect(rows().slice(2, 5)).toEqual(['Food-C$140.50', 'Groceries', 'Dining out'])
   // What was spent has its minus, and what came in has a plus. Said as the stacked row says it: the
   // cells of the table's columns are not shown on a phone.
   const valueOf = (name: string) =>
     text(document.getElementById(screen.getByRole('button', { name }).getAttribute('aria-describedby')!)!)
   expect([valueOf('Groceries'), valueOf('Dining out'), valueOf('Salary')]).toEqual([
-    '-CAD 100.00',
-    '-CAD 40.50',
-    '+CAD 2,000.00',
+    '-C$100.00',
+    '-C$40.50',
+    '+C$2,000.00',
   ])
   fireEvent.click(food)
   expect(rows()).not.toContain('Groceries')
@@ -255,27 +255,27 @@ test('a row says its share and how many transactions it is, and leads to them', 
 test('on a phone, favourites stay at the top and what stands under a heading is what it sums', async () => {
   const favourites = [{ categoryId: 'Groceries', currency: 'CAD' }]
   expect((await phone(favourites)).slice(0, 5)).toEqual([
-    'Favourites-CAD 100.00',
+    'Favourites-C$100.00',
     'Groceries',
     'SpendingTap a category for its items',
-    'Housing-CAD 1,200.00',
-    'Food-CAD 40.50',
+    'Housing-C$1,200.00',
+    'Food-C$40.50',
   ])
 })
 
 test('one figure says what was kept, and a tap on the green area changes the graph under it', async () => {
   await phone()
-  expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptCAD 674.50')
+  expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$674.50')
   const inAndOut = () => screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')
   expect(inAndOut()).toBe('true')
   const hero = document.querySelector('[data-hero]')!
-  expect(text(hero)).toContain('InCAD 2,015.00')
-  expect(text(hero)).toContain('Out-CAD 1,340.50')
+  expect(text(hero)).toContain('InC$2,015.00')
+  expect(text(hero)).toContain('Out-C$1,340.50')
 
   fireEvent.click(hero)
   expect(inAndOut()).toBe('false')
   // June against May, of which 500.00 was kept.
-  await waitFor(() => expect(text(hero)).toContain('CAD 174.50 more than in May, so far'))
+  await waitFor(() => expect(text(hero)).toContain('C$174.50 more than in May, so far'))
   expect(screen.getByRole('img', { name: /^Kept in each month of 2030, in CAD: Jan 0.00, .*May \+500.00, Jun \+674.50$/ })).toBeTruthy()
 
   // The names are buttons, which choose and do not switch back and forth.
@@ -316,10 +316,10 @@ test('the months are chosen a year at a time, each with what was kept', async ()
     .getAllByRole('button', { name: /^[A-Z][a-z]{2}( |$)/ })
     .map(text)
   // None after this month.
-  await waitFor(() => expect(months()).toEqual(['Jan CAD 0.00', 'Feb CAD 0.00', 'Mar CAD 0.00', 'Apr CAD 0.00', 'May +CAD 500.00', 'Jun +CAD 674.50']))
+  await waitFor(() => expect(months()).toEqual(['Jan C$0.00', 'Feb C$0.00', 'Mar C$0.00', 'Apr C$0.00', 'May +C$500.00', 'Jun +C$674.50']))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Previous year' }))
   // Nor any before the first with data.
-  await waitFor(() => expect(months()).toEqual(['Nov +CAD 674.50', 'Dec +CAD 674.50']))
+  await waitFor(() => expect(months()).toEqual(['Nov +C$674.50', 'Dec +C$674.50']))
   fireEvent.click(within(sheet).getByRole('button', { name: /^Nov/ }))
   expect(await screen.findByRole('button', { name: 'Month: November 2029. Change' })).toBeTruthy()
 })
@@ -331,7 +331,7 @@ test('the filter chooses categories, and what it leaves is not behind a tap', as
   const sheet = screen.getByRole('dialog', { name: 'Filter' })
   expect(within(sheet).queryByRole('checkbox')).toBeNull()
   fireEvent.click(within(sheet).getByRole('button', { name: 'Food' }))
-  await waitFor(() => expect(rows()).toEqual(['Spending-CAD 140.50', 'Food-CAD 140.50', 'Groceries', 'Dining out', 'IncomeCAD 15.00', 'Cashback']))
+  await waitFor(() => expect(rows()).toEqual(['Spending-C$140.50', 'Food-C$140.50', 'Groceries', 'Dining out', 'IncomeC$15.00', 'Cashback']))
   expect(asked.at(-1)!.categoryIds).toEqual(['Cashback', 'Dining out', 'Groceries'])
   expect(screen.getByText('Showing: Food')).toBeTruthy()
 })
@@ -342,7 +342,7 @@ test('a month with nothing in it still has its figure and its graphs', async () 
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-11' }),
     listFavourites: () => Promise.resolve([]),
   })
-  await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptCAD 0.00'))
+  await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
 })
@@ -371,23 +371,23 @@ const swipe = (from: number, to: number) => {
 test('the chosen currency stays in a month that has something in another one only', async () => {
   await open(sourceWith((one, month) => month === '2030-06' || one.money.currency === 'CAD'))
   chooseCurrency('CAD', 'PHP')
-  expect(figure()).toBe('more out than inPHP 900.00')
+  expect(figure()).toBe('more out than in₱900.00')
 
   // Through the month chooser.
   fireEvent.click(screen.getByRole('button', { name: 'Month: Jun. Change' }))
   const sheet = screen.getByRole('dialog', { name: 'Which month?' })
   expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()
   fireEvent.click(within(sheet).getByRole('button', { name: /^May/ }))
-  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing in PHP this month.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
   expect(await screen.findByRole('img', { name: /^Kept in each month of 2030, in PHP: / })).toBeTruthy()
 
   // Through a swipe and through the arrows.
   swipe(300, 100)
-  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  await waitFor(() => expect(figure()).toBe('more out than in₱900.00'))
   fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
-  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  await waitFor(() => expect(figure()).toBe('kept₱0.00'))
 })
 
 test('a currency without anything in the month can be chosen', async () => {
@@ -395,7 +395,7 @@ test('a currency without anything in the month can be chosen', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Currency: CAD. Change' }))
   // Not with chooseCurrency, which reads the table: there is none without a row.
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Currency' })).getByRole('button', { name: 'PHP' }))
-  expect(figure()).toBe('keptPHP 0.00')
+  expect(figure()).toBe('kept₱0.00')
 })
 
 test('with a filter, a month without a match keeps its currency, its figure and its swipe', async () => {
@@ -404,10 +404,10 @@ test('with a filter, a month without a match keeps its currency, its figure and 
   fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Food' }))
   await screen.findByText('Showing: Food')
-  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  await waitFor(() => expect(figure()).toBe('more out than in₱900.00'))
 
   swipe(100, 300)
-  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Month: May. Change' }))
@@ -415,7 +415,7 @@ test('with a filter, a month without a match keeps its currency, its figure and 
   expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()
 
   swipe(300, 100)
-  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  await waitFor(() => expect(figure()).toBe('more out than in₱900.00'))
 })
 
 test('a search that is only spaces does not count currencies as items', async () => {

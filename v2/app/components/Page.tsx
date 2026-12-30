@@ -9,7 +9,7 @@ import {
   type TouchEvent,
 } from 'react'
 import { Link } from 'react-router'
-import { splitMoney, type Currency, type Money } from '../data/money.ts'
+import { splitMoney, symbolOf, type Currency, type Money } from '../data/money.ts'
 import controls from './Controls.module.css'
 import type { CurrencyChoice } from './currency.ts'
 import { Icon } from './Icon.tsx'
@@ -353,7 +353,7 @@ function CurrencyButton({ currency, currencies, setCurrency }: CurrencyChoice) {
   if (currencies.length < 2 || !setCurrency) {
     return (
       <span className={styles.code} data-currency>
-        {currency}
+        {symbolOf(currency)}
       </span>
     )
   }
@@ -366,7 +366,7 @@ function CurrencyButton({ currency, currencies, setCurrency }: CurrencyChoice) {
         aria-label={`Currency: ${currency}. Change`}
         onClick={() => setChoosing(true)}
       >
-        {currency}
+        {symbolOf(currency)}
         <Icon name="down" />
       </button>
       {choosing && (
@@ -442,8 +442,8 @@ export function Figure({
                   <CurrencyButton currency={money.currency} currencies={currencies} setCurrency={onCurrency} />
                 ) : (
                   <small>{code.trim()}</small>
-                )}{' '}
-                {shown ?? number}
+                )}
+                {shown ? ` ${shown}` : number}
               </dd>
             </div>
             {lines?.map(([label, value], line) => (

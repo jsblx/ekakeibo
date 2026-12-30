@@ -120,7 +120,7 @@ test('the one figure names its currency, and offers the others where there are a
   const figures = [{ money: { amount: '-1250.50', currency: 'CAD' as Currency }, signed: true, words: 'net' }]
   const { rerender } = render(<Figure figures={figures} currencies={['CAD']} onCurrency={onCurrency} />)
   expect(screen.queryByRole('button')).toBeNull()
-  expect(document.querySelector('dd')!.textContent).toMatch(/^-CAD\s1,250\.50$/)
+  expect(document.querySelector('dd')!.textContent).toBe('-C$1,250.50')
 
   rerender(<Figure figures={figures} currencies={['CAD', 'PHP']} onCurrency={onCurrency} />)
   fireEvent.click(screen.getByRole('button', { name: 'Currency: CAD. Change' }))
@@ -258,10 +258,10 @@ test('a page shows one currency: the chosen one while it has something, else the
 test('an amount shown without its code still says it to a screen reader', () => {
   const money = { amount: '-7.42', currency: 'CAD' as Currency }
   const [sign, code, number] = splitMoney(money)
-  expect([sign, code.trim(), number]).toEqual(['-', 'CAD', '7.42'])
+  expect([sign, code.trim(), number]).toEqual(['-', 'C$', '7.42'])
   expect(splitMoney({ amount: '7.42', currency: 'PHP' }, { signed: true })[0]).toBe('+')
 
   const { container } = render(<Money once money={money} />)
-  expect(container.textContent).toMatch(/^-CAD\s7\.42$/)
-  expect(screen.getByText(/CAD/).className).toContain('unseen')
+  expect(container.textContent).toBe('-C$7.42')
+  expect(screen.getByText('C$').className).toContain('unseen')
 })
