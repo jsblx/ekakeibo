@@ -155,13 +155,16 @@ test('Import reviews a chosen file with categories from the sample rules; saving
   // jsdom's files cannot be read this way.
   file.arrayBuffer = () => Promise.resolve(new TextEncoder().encode(text).buffer)
   fireEvent.change(screen.getByLabelText('CSV file from your bank'), { target: { files: [file] } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
   const ticks = await screen.findAllByRole<HTMLInputElement>('checkbox', { name: /^Save / })
-  // New rows are ticked.
-  expect(ticks.map((tick) => tick.checked)).toEqual([true, true])
-  const rows = screen.getByRole('table', { name: 'Rows of the file' })
-  await within(rows).findByText('From a rule')
-  expect(rows.textContent).toContain('Groceries')
+  // New rows are ticked. The other one resembles a sample transaction, and importing it is recommended.
+  expect(ticks.map((tick) => tick.checked)).toEqual([true])
+  const flagged = within(screen.getByRole('table', { name: 'Flagged rows' }))
+  expect(flagged.getAllByRole<HTMLSelectElement>('combobox').map((decision) => decision.value)).toEqual(['import'])
+  await flagged.findByText('From a rule')
+  expect(flagged.getByRole('button', { name: /^Category of Corner grocery.*Groceries$/ })).toBeTruthy()
 
+  fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save 2 transactions' }))
   await screen.findByText('2 transactions saved to Everyday Chequing.')
   noError()

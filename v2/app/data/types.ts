@@ -447,6 +447,8 @@ export interface DataSource {
 
   /** Whether holdings can be added and changed. */
   savesHoldings: boolean
+  /** Only with the sample data: a made-up bank file for one of its accounts, to try the import with. */
+  sampleBankFile?: () => { accountId: string; fileName: string; text: string }
   getNetWorth(): Promise<NetWorth>
   /** Without an id it adds one. With one it updates the name and note, and a new value or day is added to the history. */
   saveHolding(input: HoldingInput): Promise<void>

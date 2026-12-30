@@ -1,5 +1,5 @@
 import { useIsMutating } from '@tanstack/react-query'
-import { useMemo, useRef, useState, type ComponentProps } from 'react'
+import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { SelectField, TickField, Toolbar } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
@@ -20,10 +20,27 @@ import { formatDay, today } from '../data/dates.ts'
 import { MOST_ROWS, type SavedImport } from '../data/import-types.ts'
 import { useImports } from '../data/imports.ts'
 import type { AccountDetails } from '../data/sharing-types.ts'
+import { useSource } from '../data/queries.ts'
 import { useAccountDetails } from '../data/sharing.ts'
 
 /** Far more than so many rows need. A larger one is something else, like a video. */
 const LARGEST_FILE = 5 * 1024 * 1024
+
+/** Import: read and staged in the browser. Detect and flag: compared with the account and itself. Confirm: saved. */
+const STEPS = ['Import', 'Detect and flag', 'Confirm']
+
+function Steps({ step }: { step: 1 | 2 | 3 }) {
+  return (
+    <ol className={styles.steps} aria-label="Steps of an import">
+      {STEPS.map((name, index) => (
+        <li key={name} className={index + 1 === step ? styles.current : undefined} aria-current={index + 1 === step ? 'step' : undefined}>
+          <span className={styles.number}>{index + 1}</span>
+          {name}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 interface OpenFile {
   /** Counts the files that were opened, so that the same one can be opened again. */
@@ -46,6 +63,24 @@ export default function Import() {
   const phone = useIsPhone()
   // What is being saved must stay on the screen until it is known how that went.
   const saving = useIsMutating() > 0
+  // Only the sample data has a made-up file to offer.
+  const sample = useSource().sampleBankFile
+
+  function openSample() {
+    const made = sample!()
+    setAccountId(made.accountId)
+    setSaved('')
+    setProblem('')
+    setFile({ number: ++opened.current, name: made.fileName, text: made.text })
+  }
+  const sampleButton = sample && (
+    <p className={styles.text}>
+      No bank file at hand?{' '}
+      <button type="button" className={controls.quietButton} onClick={openSample}>
+        Try a made-up file
+      </button>
+    </p>
+  )
 
   async function open(chosen: File | undefined) {
     if (!chosen) return
@@ -86,7 +121,7 @@ export default function Import() {
         }
       />
       {phone && !file ? (
-        <PhoneImport problem={problem} saved={saved} />
+        <PhoneImport problem={problem} saved={saved} sampleButton={sampleButton} />
       ) : !mine ? (
         <LoadState failed={accounts.isError} onRetry={() => void accounts.refetch()} />
       ) : !account ? (
@@ -99,10 +134,13 @@ export default function Import() {
       ) : (
         <>
           {!file && (
-            <p className={styles.text}>
-              Download a CSV file from your bank and choose it here. You then look through its rows before anything is
-              saved. The file itself is not kept.
-            </p>
+            <>
+              <Steps step={1} />
+              <p className={styles.text}>
+                Download a CSV file from your bank and choose it here. Its rows are then compared with what is on the
+                account, and you confirm before anything is saved. The file itself is not kept.
+              </p>
+            </>
           )}
           <Toolbar>
             <SelectField label="Into account" value={account.id} onChange={(id) => !saving && setAccountId(id)}>
@@ -128,6 +166,7 @@ export default function Import() {
               </label>
             )}
           </Toolbar>
+          {!file && sampleButton}
           {problem && (
             <p className={`${controls.error} ${styles.text}`} role="alert">
               {problem}
@@ -165,13 +204,15 @@ export default function Import() {
   )
 }
 
-function PhoneImport({ problem, saved }: { problem: string; saved: string }) {
+function PhoneImport({ problem, saved, sampleButton }: { problem: string; saved: string; sampleButton: ReactNode }) {
   return (
     <>
       <p className={`${styles.text} ${styles.after}`}>
         <strong>Open eKakeibo on a computer to import a bank file.</strong> You check every row before it is saved, and
         that needs the width.
       </p>
+      {sampleButton && <Steps step={1} />}
+      {sampleButton}
       {problem && (
         <p className={`${controls.error} ${styles.text}`} role="alert">
           {problem}
@@ -210,6 +251,7 @@ function FileReview({
 }) {
   const [dateOrder, setDateOrder] = useState<DateOrder>()
   const [swap, setSwap] = useState(false)
+  const [step, setStep] = useState<1 | 2 | 3>(1)
   const read = useMemo(
     () => readBankFile(file.text, { currency: account.currency, dateOrder, swap }),
     [file, account.currency, dateOrder, swap],
@@ -223,6 +265,7 @@ function FileReview({
   if (read.status === 'unreadable') {
     return (
       <>
+        <Steps step={1} />
         <p className={`${controls.error} ${styles.text}`} role="alert">
           {file.name}: {read.reason}
         </p>
@@ -233,6 +276,7 @@ function FileReview({
   if (read.status === 'ambiguous') {
     return (
       <>
+        <Steps step={1} />
         <Toolbar>
           <SelectField
             label={`Which day is ${read.example} in this file?`}
@@ -256,6 +300,7 @@ function FileReview({
   if (rows.length > MOST_ROWS) {
     return (
       <>
+        <Steps step={1} />
         <p className={`${controls.error} ${styles.text}`} role="alert">
           This file has {rows.length.toLocaleString('en-CA')} rows. At most {MOST_ROWS.toLocaleString('en-CA')} can be
           imported at once. Export fewer months.
@@ -265,12 +310,14 @@ function FileReview({
     )
   }
   const fileKey = `${file.number} ${dateOrder ?? ''} ${swap}`
+  const staged = `${rows.length.toLocaleString('en-CA')} ${rows.length === 1 ? 'row' : 'rows'} staged`
   return (
     <>
+      <Steps step={step} />
       <p className={styles.text}>
-        {file.name}, read as: {format}.
+        {file.name}: {staged}, read as: {format}.{step === 1 && ' Nothing is saved yet.'}
       </p>
-      {problems.length > 0 && (
+      {step === 1 && problems.length > 0 && (
         <div className={notice.notice} role="status">
           <div>
             <strong>
@@ -287,19 +334,32 @@ function FileReview({
           </div>
         </div>
       )}
-      <Toolbar>
-        <TickField label="Swap in and out: this file shows what was spent as a plus" value={swap} onChange={(on) => !saving && setSwap(on)} />
-      </Toolbar>
-      {/* Read in another way or for another account, it is another review. */}
-      <ImportReview
-        key={`${account.id} ${fileKey}`}
-        account={account}
-        fileName={file.name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 200) || 'Bank file'}
-        fileKey={fileKey}
-        rows={rows}
-        onSaved={onClose}
-        onClose={() => onClose()}
-      />
+      {step < 3 && (
+        <Toolbar>
+          <TickField label="Swap in and out: this file shows what was spent as a plus" value={swap} onChange={(on) => !saving && setSwap(on)} />
+        </Toolbar>
+      )}
+      {step === 1 ? (
+        <div className={`${form.actions} ${styles.text}`}>
+          {closeButton}
+          <button type="button" className={controls.button} disabled={rows.length === 0} onClick={() => setStep(2)}>
+            Detect duplicates
+          </button>
+        </div>
+      ) : (
+        // Read in another way or for another account, it is another review.
+        <ImportReview
+          key={`${account.id} ${fileKey}`}
+          account={account}
+          fileName={file.name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 200) || 'Bank file'}
+          fileKey={fileKey}
+          rows={rows}
+          step={step}
+          onStep={setStep}
+          onSaved={onClose}
+          onClose={() => onClose()}
+        />
+      )}
     </>
   )
 }

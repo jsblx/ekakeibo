@@ -9,7 +9,7 @@ import type { NewImport, SavedImport } from '../import-types.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { categoryDetails } from './books-extra.ts'
 import { sampleHoldings } from './holdings.ts'
-import { categoryRules, earlierImports, reviewRows, ruleSuggestions } from './imports.ts'
+import { categoryRules, earlierImports, reviewRows, ruleSuggestions, SAMPLE_FILE_ACCOUNT, sampleBankFile } from './imports.ts'
 import { sampleProjects } from './projects.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
 import { sampleReport } from './reports.ts'
@@ -417,6 +417,10 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     exportFile: () => Promise.resolve(new Blob([], { type: XLSX_TYPE })),
 
     savesHoldings: true,
+    sampleBankFile: () => {
+      const { fileName, text } = sampleBankFile(today)
+      return { accountId: SAMPLE_FILE_ACCOUNT, fileName, text }
+    },
     async getNetWorth() {
       // The balances of all accounts, as the account summary has them.
       const { currencies } = await source.getAccountSummary({ month: today.slice(0, 7) })

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { formatDay, formatMonth } from '../data/dates.ts'
-import type { BankRow, ReviewedRow } from '../data/import-types.ts'
+import type { BankRow, DuplicateFlag, ReviewedRow } from '../data/import-types.ts'
 import { useImportReview } from '../data/imports.ts'
 import { addAmounts, formatMoney, signOf } from '../data/money.ts'
 import { useCategories } from '../data/queries.ts'
@@ -33,12 +33,16 @@ interface Choice {
 
 const SHOWN = {
   all: { label: 'All rows', fits: () => true },
-  duplicates: { label: 'Possible duplicates', fits: (item: ReviewItem) => item.duplicate !== null },
   uncategorized: { label: 'Without a category', fits: (item: ReviewItem) => item.categoryId === null },
 } as const
 type Shown = keyof typeof SHOWN
 
 const rowsText = (count: number) => `${count.toLocaleString('en-CA')} ${count === 1 ? 'transaction' : 'transactions'}`
+const number = (count: number) => count.toLocaleString('en-CA')
+
+/** A flagged row that the person decided about otherwise than recommended. */
+const isOverridden = (item: ReviewItem) =>
+  item.duplicate !== null && item.included !== (item.duplicate.recommendation === 'import')
 
 interface Props {
   account: AccountDetails
@@ -46,11 +50,14 @@ interface Props {
   /** Another one whenever the file is read in another way. */
   fileKey: string
   rows: BankRow[]
+  /** 2 is detect and flag, 3 is confirm. What was chosen in one stays in the other. */
+  step: 2 | 3
+  onStep: (step: 2 | 3) => void
   onSaved: (message: string) => void
   onClose: () => void
 }
 
-/** Asks the server about the rows of a file, and then shows them. */
+/** Sends the staged rows to the detection, and then shows what it flagged. */
 export function ImportReview(props: Props) {
   const { data, error, refetch } = useImportReview(props.account.id, props.fileKey, props.rows)
   if (data) return <ReviewList {...props} reviewed={data} />
@@ -65,8 +72,21 @@ export function ImportReview(props: Props) {
   )
 }
 
-/** Every row can be left out or get another category. Nothing is saved before the button is used. */
-function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Props & { reviewed: ReviewedRow[] }) {
+/**
+ * Step 2: the flagged rows with their recommendation, each of which can be decided otherwise, and the
+ * other rows, which can be left out or get another category. Step 3: what will be saved, and the
+ * button that saves it. Nothing is saved before that.
+ */
+function ReviewList({
+  account,
+  fileName,
+  rows,
+  reviewed,
+  step,
+  onStep,
+  onSaved,
+  onClose,
+}: Props & { reviewed: ReviewedRow[] }) {
   // One for this review: if an answer gets lost, trying again cannot save it twice.
   const [importId] = useState(() => crypto.randomUUID())
   const [choices, setChoices] = useState<ReadonlyMap<number, Choice>>(new Map())
@@ -104,8 +124,16 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
     [rows, reviewed, choices, categories.data, mine],
   )
   const included = useMemo(() => items.filter((item) => item.included), [items])
-  const visible = useMemo(() => items.filter(SHOWN[shown].fits), [items, shown])
-  const entries = useMemo(() => toEntries(visible, { labelOf: (item) => formatMonth(item.date.slice(0, 7)) }), [visible])
+  const flagged = useMemo(() => items.filter((item) => item.duplicate), [items])
+  const flaggedEntries = useMemo(() => toEntries(flagged), [flagged])
+  const entries = useMemo(
+    () =>
+      toEntries(
+        items.filter((item) => !item.duplicate && SHOWN[shown].fits(item)),
+        { labelOf: (item) => formatMonth(item.date.slice(0, 7)) },
+      ),
+    [items, shown],
+  )
   const [moneyIn, moneyOut] = useMemo(() => {
     const amounts = included.map((item) => item.amount)
     return [1, -1].map((sign) => addAmounts('0', ...amounts.filter((amount) => signOf(amount) === sign))) as [string, string]
@@ -118,12 +146,14 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
       return after
     })
   }, [])
-  const columns = useMemo(
-    () => reviewColumns(currency, mine, (item, included) => choose([item.index], { included }), setOpen),
-    [currency, mine, choose],
-  )
+  const [columns, flaggedColumns] = useMemo(() => {
+    const include = (item: ReviewItem, included: boolean) => choose([item.index], { included })
+    return [reviewColumns(currency, mine, include, setOpen), flaggedRowColumns(currency, mine, include, setOpen)]
+  }, [currency, mine, choose])
 
-  const duplicates = items.filter((item) => item.duplicate).length
+  const skipped = flagged.filter((item) => !item.included).length
+  const overridden = flagged.filter(isOverridden).length
+  const leftOut = items.length - flagged.length - (included.length - (flagged.length - skipped))
   const money = (amount: string) => formatMoney({ amount, currency }, { signed: true })
 
   function submit() {
@@ -151,33 +181,81 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
     )
   }
 
+  if (step === 3) {
+    return (
+      <>
+        <Hero>
+          <Figure
+            figures={[
+              {
+                money: { amount: addAmounts(moneyIn, moneyOut), currency },
+                signed: true,
+                words: 'net',
+                lines: [
+                  ['In', money(moneyIn)],
+                  ['Out', money(moneyOut)],
+                  ['Rows staged', number(items.length)],
+                  ['To add', number(included.length)],
+                  ['Skipped as duplicates', number(skipped)],
+                  ['Recommendations overridden', number(overridden)],
+                  ...(leftOut > 0 ? [['Left out by you', number(leftOut)] as [string, string]] : []),
+                ],
+              },
+            ]}
+          />
+        </Hero>
+        <p className={styles.text}>
+          {included.length === 0
+            ? 'No row is chosen, so there is nothing to save.'
+            : `${rowsText(included.length)} will be added to ${account.name}. Nothing is saved until you use the button.`}
+        </p>
+        <Problem error={save.error} />
+        <div className={`${form.actions} ${styles.text}`}>
+          <button type="button" className={controls.quietButton} disabled={save.isPending} onClick={() => onStep(2)}>
+            Back to flagged rows
+          </button>
+          <button
+            type="button"
+            className={controls.button}
+            // Without the categories, one that is gone could not be told.
+            disabled={save.isPending || included.length === 0 || !categories.data}
+            onClick={submit}
+          >
+            Save {rowsText(included.length)}
+          </button>
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
-      <Hero>
-        <Figure
-          figures={[
-            {
-              money: { amount: addAmounts(moneyIn, moneyOut), currency },
-              signed: true,
-              words: 'net',
-              lines: [
-                ['In', money(moneyIn)],
-                ['Out', money(moneyOut)],
-                ['Rows in the file', items.length.toLocaleString('en-CA')],
-                ['Possible duplicates', duplicates.toLocaleString('en-CA')],
-                ['To save', included.length.toLocaleString('en-CA')],
-              ],
-            },
-          ]}
-        />
-      </Hero>
-      {duplicates > 0 && (
-        <p className={styles.text}>
-          Possible duplicates resemble something that is on the account already, or an earlier row of the file. Those
-          with the same day and amount are not ticked. Tick one to save it anyway.
-        </p>
+      <p className={styles.text}>
+        {flagged.length === 0
+          ? `No rows are flagged: none of the ${number(items.length)} staged ${items.length === 1 ? 'row resembles' : 'rows resemble'} a transaction on this account or another row of the file.`
+          : `${number(flagged.length)} of ${number(items.length)} staged ${items.length === 1 ? 'row is' : 'rows are'} flagged: ${flagged.length === 1 ? 'it resembles' : 'they resemble'} a transaction on this account or another row of the file. Each has a recommendation, which you can change.`}
+      </p>
+      <div className={`${form.actions} ${styles.text}`}>
+        <button type="button" className={controls.quietButton} onClick={onClose}>
+          Close without saving
+        </button>
+        <button type="button" className={controls.button} onClick={() => onStep(3)}>
+          Go on to confirm
+        </button>
+      </div>
+      {flagged.length > 0 && (
+        <>
+          <h2 className={styles.heading}>Flagged rows</h2>
+          <DataList
+            label="Flagged rows"
+            columns={flaggedColumns}
+            entries={flaggedEntries}
+            emptyText="No rows are flagged."
+            classOf={(item) => (isOverridden(item) ? styles.overridden : undefined)}
+          />
+        </>
       )}
-      <Problem error={save.error} />
+      <h2 className={styles.heading}>{flagged.length > 0 ? 'Other rows' : 'Rows of the file'}</h2>
       <Toolbar>
         <SelectField label="Show" value={shown} onChange={(value) => setShown(value as Shown)}>
           {Object.entries(SHOWN).map(([value, { label }]) => (
@@ -187,20 +265,6 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
           ))}
         </SelectField>
       </Toolbar>
-      <div className={`${form.actions} ${styles.text}`}>
-        <button type="button" className={controls.quietButton} disabled={save.isPending} onClick={onClose}>
-          Close without saving
-        </button>
-        <button
-          type="button"
-          className={controls.button}
-          // Without the categories, one that is gone could not be told.
-          disabled={save.isPending || included.length === 0 || !categories.data}
-          onClick={submit}
-        >
-          Save {rowsText(included.length)}
-        </button>
-      </div>
       <DataList label="Rows of the file" columns={columns} entries={entries} emptyText="No rows like that." />
       {open && (
         <ReviewCategoryDialog
@@ -215,6 +279,120 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
 }
 
 const REASONS = { rule: 'From a rule', merchant: 'As last time' }
+const DECISIONS = { skip: 'Skip', import: 'Import' }
+
+function categoryColumn(categories: Map<string, Category>, onCategory: (item: ReviewItem) => void): Column<ReviewItem> {
+  return {
+    header: 'Category',
+    width: '160px',
+    phone: 'detail',
+    cell: (item) => {
+      const name = categories.get(item.categoryId ?? '')?.item
+      return (
+        <button
+          type="button"
+          className={styles.category}
+          aria-label={`Category of ${item.description}, ${formatDay(item.date)}: ${name ?? 'none'}`}
+          onClick={() => onCategory(item)}
+        >
+          <span className={styles.name}>{name ?? 'Choose category'}</span>
+          {name && item.because && <span className={list.small}>{REASONS[item.because]}</span>}
+        </button>
+      )
+    },
+  }
+}
+
+function amountColumn(currency: string): Column<ReviewItem> {
+  return {
+    header: 'Amount',
+    width: '120px',
+    phone: 'value',
+    end: true,
+    cell: (item) => <span className={list.amount}>{formatMoney({ amount: item.amount, currency }, { signed: true })}</span>,
+  }
+}
+
+/** The signals that matched, as words: "date, amount, description (closely)". */
+function signalsText({ signals }: DuplicateFlag) {
+  return (['date', 'amount', 'description'] as const)
+    .filter((signal) => signals[signal])
+    .map((signal) => (signals[signal] === 'close' ? `${signal} (closely)` : signal))
+    .join(', ')
+}
+
+/** The rows that the detection flagged: what each resembles, what is recommended, and the decision. */
+function flaggedRowColumns(
+  currency: string,
+  categories: Map<string, Category>,
+  onInclude: (item: ReviewItem, included: boolean) => void,
+  onCategory: (item: ReviewItem) => void,
+): Column<ReviewItem>[] {
+  // Only flagged rows are in this list.
+  const flag = (item: ReviewItem) => item.duplicate!
+  return [
+    { header: 'Date', width: '96px', phone: 'detail', cell: (item) => formatDay(item.date) },
+    {
+      header: 'Staged row',
+      width: 'minmax(0, 1fr)',
+      phone: 'title',
+      cell: (item) => (
+        <>
+          {item.description}
+          <span className={list.small}>
+            <strong>{flag(item).kind === 'duplicate' ? 'Duplicate' : 'Possible duplicate'}</strong>
+            {`. Matched: ${signalsText(flag(item))}`}
+          </span>
+        </>
+      ),
+    },
+    amountColumn(currency),
+    {
+      header: 'Resembles',
+      width: 'minmax(0, 1fr)',
+      phone: 'detail',
+      cell: (item) => {
+        const { match } = flag(item)
+        return (
+          <>
+            <span className={list.phoneOnly}>Resembles </span>“{match.description}”
+            <span className={list.small}>
+              {`${formatDay(match.date)}, ${formatMoney({ amount: match.amount, currency }, { signed: true })}, ${
+                match.where === 'file' ? 'another row of this file' : 'on this account'
+              }`}
+            </span>
+          </>
+        )
+      },
+    },
+    {
+      header: 'Decision',
+      width: '150px',
+      phone: 'wide',
+      cell: (item) => {
+        const { recommendation } = flag(item)
+        return (
+          <span className={styles.decision}>
+            <select
+              className={`${controls.input} ${styles.choice}`}
+              aria-label={`Decision for ${item.description}, ${formatDay(item.date)}`}
+              value={item.included ? 'import' : 'skip'}
+              onChange={(event) => onInclude(item, event.target.value === 'import')}
+            >
+              <option value="skip">Skip</option>
+              <option value="import">Import</option>
+            </select>
+            <span className={list.small}>
+              Recommended: {DECISIONS[recommendation]}
+              {isOverridden(item) && <strong className={styles.changed}> Overridden</strong>}
+            </span>
+          </span>
+        )
+      },
+    },
+    categoryColumn(categories, onCategory),
+  ]
+}
 
 function reviewColumns(
   currency: string,
@@ -239,51 +417,9 @@ function reviewColumns(
       ),
     },
     { header: 'Date', width: '100px', phone: 'detail', cell: (item) => formatDay(item.date) },
-    {
-      header: 'Description',
-      width: 'minmax(0, 1fr)',
-      phone: 'title',
-      cell: (item) => (
-        <>
-          {item.description}
-          {item.duplicate && (
-            <span className={list.small}>
-              {`${item.duplicate.kind === 'duplicate' ? 'Duplicate of' : 'Possible duplicate of'} “${item.duplicate.match.description}”, ${formatDay(item.duplicate.match.date)}, ${formatMoney({ amount: item.duplicate.match.amount, currency }, { signed: true })}${
-                item.duplicate.match.where === 'file' ? `, row ${item.duplicate.match.index + 1} of this file` : ', on this account'
-              }`}
-            </span>
-          )}
-        </>
-      ),
-    },
-    {
-      header: 'Category',
-      width: '180px',
-      phone: 'detail',
-      cell: (item) => {
-        const name = categories.get(item.categoryId ?? '')?.item
-        return (
-          <button
-            type="button"
-            className={styles.category}
-            aria-label={`Category of ${item.description}, ${formatDay(item.date)}: ${name ?? 'none'}`}
-            onClick={() => onCategory(item)}
-          >
-            <span className={styles.name}>{name ?? 'Choose category'}</span>
-            {name && item.because && <span className={list.small}>{REASONS[item.because]}</span>}
-          </button>
-        )
-      },
-    },
-    {
-      header: 'Amount',
-      width: '140px',
-      phone: 'value',
-      end: true,
-      cell: (item) => (
-        <span className={list.amount}>{formatMoney({ amount: item.amount, currency }, { signed: true })}</span>
-      ),
-    },
+    { header: 'Description', width: 'minmax(0, 1fr)', phone: 'title', cell: (item) => item.description },
+    { ...categoryColumn(categories, onCategory), width: '180px' },
+    { ...amountColumn(currency), width: '140px' },
   ]
 }
 

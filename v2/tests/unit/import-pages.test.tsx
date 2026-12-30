@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { formatDay } from '../../app/data/dates.ts'
 import { DataContext } from '../../app/data/queries.ts'
+import { sampleBankFile } from '../../app/data/sample/imports.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
 import CategoryRules from '../../app/routes/category-rules.tsx'
@@ -20,6 +21,8 @@ const SAVED = {
 }
 let answers: Record<string, unknown>
 let asked: string[]
+/** What was sent last to each path. */
+let sent: Record<string, unknown>
 
 // The window: how wide it is, and who wants to know when that changes. The widest phone and the
 // narrowest wide screen, so that the limit between them is tested too.
@@ -35,6 +38,7 @@ const resize = (toPhone: boolean) =>
 beforeEach(() => {
   phone = false
   asked = []
+  sent = {}
   answers = {
     accounts: [{ id: 'a', name: 'Made-up Chequing', currency: 'CAD', isMine: true }],
     imports: { items: [SAVED], nextCursor: null, total: 1 },
@@ -52,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     const path = new URL(url, 'http://app').pathname.replace('/api/', '')
     asked.push(`${init?.method ?? 'GET'} ${path}`)
+    if (typeof init?.body === 'string') sent[path] = JSON.parse(init.body)
     return Promise.resolve(Response.json(answers[path] ?? []))
   })
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50)
@@ -71,7 +76,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function show(page: React.ReactNode) {
+function show(page: React.ReactNode, source = moreFromServer(createSampleSource())) {
   const router = createMemoryRouter(
     [
       { path: '/', element: page },
@@ -83,7 +88,7 @@ function show(page: React.ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PersonContext value={{ person, refresh: () => Promise.resolve() }}>
-        <DataContext value={moreFromServer(createSampleSource())}>
+        <DataContext value={source}>
           <RouterProvider router={router} />
         </DataContext>
       </PersonContext>
@@ -164,6 +169,7 @@ test('a file that is being looked through stays, with every choice, when the wid
   file.arrayBuffer = () =>
     Promise.resolve(new TextEncoder().encode('Date,Description,Amount\n2031-04-04,Kite Cafe,-20\n').buffer)
   fireEvent.change(fileInput()!, { target: { files: [file] } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
   const tick = await screen.findByRole<HTMLInputElement>('checkbox', { name: /Save Kite Cafe/ })
   fireEvent.click(screen.getByRole('checkbox', { name: /^Swap in and out/ }))
   // Read in the other way, it is another review.
@@ -297,6 +303,7 @@ test('the chosen account, the date order and a category set by hand stay when th
   const order = await screen.findByRole<HTMLSelectElement>('combobox', { name: /Which day is/ })
   const { value, textContent: day } = order.options[2]!
   fireEvent.change(order, { target: { value } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
 
   fireEvent.click(await screen.findByRole('button', { name: /^Category of Kite Cafe/ }))
   const dialog = screen.getByRole('dialog', { name: 'Set category' })
@@ -334,7 +341,8 @@ test('a file chosen just before the window narrows still opens', async () => {
     read()
     return Promise.resolve()
   })
-  expect(await screen.findByRole('checkbox', { name: /Save Kite Cafe/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Detect duplicates' })).toBeTruthy()
+  expect(screen.getByText(/card\.csv: 1 row staged/)).toBeTruthy()
   expect(screen.queryByText(/on a computer/)).toBeNull()
 })
 
@@ -520,3 +528,174 @@ test('on a phone, further pages of the earlier imports are loaded, with no numbe
   expect(screen.getByRole('button', { name: 'made-up.csv' })).toBeTruthy()
   expect(screen.queryByText(/^\d+ imports?$/)).toBeNull()
 })
+
+const step = () => screen.getByRole('list', { name: 'Steps of an import' }).querySelector('[aria-current=step]')?.textContent
+const posts = () => asked.filter((request) => request.startsWith('POST'))
+const FLAGGED_CSV = [
+  'Date,Description,Amount',
+  '2031-04-01,Kite Cafe,-20',
+  '2031-04-02,Kite Cafe Market,-31',
+  '2031-04-03,Paper Boat,-12',
+  '2031-04-03,Paper Boat,-12',
+  'not a row',
+  '',
+].join('\n')
+const plain = { categoryId: null, because: null, merchant: '' }
+/** What the detection answers for FLAGGED_CSV: imported earlier, a near match, a new row, and that row again. */
+const FLAGS = [
+  {
+    ...plain,
+    duplicate: {
+      kind: 'duplicate',
+      signals: { date: 'exact', amount: 'exact', description: 'exact' },
+      match: { where: 'account', date: '2031-04-01', description: 'Kite Cafe', amount: '-20.00' },
+      recommendation: 'skip',
+    },
+  },
+  {
+    ...plain,
+    duplicate: {
+      kind: 'possible',
+      signals: { date: 'close', amount: 'exact', description: 'close' },
+      match: { where: 'account', date: '2031-04-01', description: 'Kite Market', amount: '-31.00' },
+      recommendation: 'import',
+    },
+  },
+  { ...plain, duplicate: null },
+  {
+    ...plain,
+    duplicate: {
+      kind: 'duplicate',
+      signals: { date: 'exact', amount: 'exact', description: 'exact' },
+      match: { where: 'file', index: 2, date: '2031-04-03', description: 'Paper Boat', amount: '-12' },
+      recommendation: 'skip',
+    },
+  },
+]
+
+test.each([false, true])(
+  'three steps: staged, flagged with match and recommendation, overridden both ways, and only the confirmed rows are saved (phone: %s)',
+  async (narrow) => {
+    answers['imports/review'] = FLAGS
+    show(<Import />)
+    expect(await screen.findByRole('list', { name: 'Steps of an import' })).toBeTruthy()
+    expect(step()).toBe('1Import')
+    await openReview(FLAGGED_CSV)
+
+    // Step 1: staged in the browser. The server has not heard of the file.
+    await screen.findByRole('button', { name: 'Detect duplicates' })
+    resize(narrow)
+    expect(step()).toBe('1Import')
+    expect(screen.getByText(/card\.csv: 4 rows staged, read as: .+\. Nothing is saved yet\./)).toBeTruthy()
+    expect(screen.getByText('1 line is left out:')).toBeTruthy()
+    expect(posts()).toEqual([])
+
+    // Step 2: the staged rows are sent to the detection, and nothing is saved.
+    fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
+    const flagged = within(await screen.findByRole('table', { name: 'Flagged rows' }))
+    expect(step()).toBe('2Detect and flag')
+    expect(posts()).toEqual(['POST imports/review'])
+    expect((sent['imports/review'] as { rows: unknown[] }).rows).toHaveLength(4)
+    expect(screen.getByText(/^3 of 4 staged rows are flagged/)).toBeTruthy()
+    // The newest first: the row repeated in the file, the near match, the one imported earlier.
+    const [twice, near, exact] = flagged.getAllByRole('row').slice(1).map((row) => row.textContent)
+    expect(exact).toContain('Kite Cafe')
+    expect(exact).toContain('Duplicate. Matched: date, amount, description')
+    expect(exact).toContain(`“Kite Cafe”${formatDay('2031-04-01')}, -C$20.00, on this account`)
+    expect(exact).toContain('Recommended: Skip')
+    expect(near).toContain('Kite Cafe Market')
+    expect(near).toContain('Possible duplicate. Matched: date (closely), amount, description (closely)')
+    expect(near).toContain(`“Kite Market”${formatDay('2031-04-01')}, -C$31.00, on this account`)
+    expect(near).toContain('Recommended: Import')
+    expect(twice).toContain('Duplicate. Matched: date, amount, description')
+    expect(twice).toContain('another row of this file')
+    expect(twice).toContain('Recommended: Skip')
+    const decision = (name: RegExp) => flagged.getByRole<HTMLSelectElement>('combobox', { name })
+    expect(decision(/^Decision for Kite Cafe,/).value).toBe('skip')
+    expect(decision(/^Decision for Kite Cafe Market,/).value).toBe('import')
+    expect(decision(/^Decision for Paper Boat,/).value).toBe('skip')
+    // The row that is not flagged keeps its tick, in the other list.
+    const others = within(screen.getByRole('table', { name: 'Rows of the file' }))
+    expect(others.getAllByRole('row')).toHaveLength(3) // the header, the month and the row
+    expect(others.getByRole<HTMLInputElement>('checkbox', { name: /^Save Paper Boat/ }).checked).toBe(true)
+    expect(screen.queryByText('Overridden')).toBeNull()
+
+    // Overridden both ways: import a recommended skip, skip a recommended import.
+    fireEvent.change(decision(/^Decision for Kite Cafe,/), { target: { value: 'import' } })
+    fireEvent.change(decision(/^Decision for Kite Cafe Market,/), { target: { value: 'skip' } })
+    expect(flagged.getAllByText('Overridden')).toHaveLength(2)
+    expect(flagged.getAllByRole('row').filter((row) => row.textContent.includes('Overridden'))).toHaveLength(2)
+
+    // Step 3: what will happen, and back again with every choice kept.
+    fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+    expect(step()).toBe('3Confirm')
+    const summary = () => document.body.textContent
+    for (const line of ['Rows staged4', 'To add2', 'Skipped as duplicates2', 'Recommendations overridden2']) {
+      expect(summary()).toContain(line)
+    }
+    expect(summary()).toContain('-C$32.00')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to flagged rows' }))
+    expect(step()).toBe('2Detect and flag')
+    expect(screen.getAllByText('Overridden')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+    expect(posts()).toEqual(['POST imports/review'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 transactions' }))
+    expect(await screen.findByText('2 transactions saved to Made-up Chequing.')).toBeTruthy()
+    expect(posts()).toEqual(['POST imports/review', 'POST imports'])
+    const saved = sent.imports as { accountId: string; fileName: string; rows: Record<string, unknown>[] }
+    expect(saved.accountId).toBe('a')
+    expect(saved.fileName).toBe('card.csv')
+    expect(saved.rows.map(({ date, description, amount }) => [date, description, amount])).toEqual([
+      ['2031-04-01', 'Kite Cafe', '-20'],
+      ['2031-04-03', 'Paper Boat', '-12'],
+    ])
+  },
+)
+
+test('with no flagged rows, step 2 says so and lets the person go on', async () => {
+  show(<Import />)
+  await openReview()
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
+  expect(await screen.findByText(/^No rows are flagged/)).toBeTruthy()
+  expect(screen.queryByRole('table', { name: 'Flagged rows' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+  expect(document.body.textContent).toContain('Skipped as duplicates0')
+  expect(screen.getByRole('button', { name: 'Save 1 transaction' })).toBeTruthy()
+  expect(posts()).toEqual(['POST imports/review'])
+})
+
+test.each([false, true])(
+  'in sample mode, the made-up file imported twice has the rows of the first time flagged (phone: %s)',
+  async (narrow) => {
+    phone = narrow
+    const today = '2030-06-15'
+    const { parts, fileName } = sampleBankFile(today)
+    const all = parts.exact + parts.near + parts.new + parts.twice
+    show(<Import />, createSampleSource({ today }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try a made-up file' }))
+    expect(await screen.findByText(new RegExp(`${all} rows staged`))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
+    await screen.findByRole('table', { name: 'Flagged rows' })
+    const flagged = parts.exact + parts.near + parts.twice
+    expect(screen.getByText(new RegExp(`^${flagged} of ${all} staged rows are flagged`))).toBeTruthy()
+    expect(document.body.textContent).toContain('another row of this file')
+    fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+    // The near matches are a day off, so importing them is recommended.
+    const added = parts.new + parts.near
+    expect(document.body.textContent).toContain(`Skipped as duplicates${parts.exact + parts.twice}`)
+    fireEvent.click(screen.getByRole('button', { name: `Save ${added} transactions` }))
+    expect(await screen.findByText(new RegExp(`^${added} transactions saved to`))).toBeTruthy()
+    expect(await screen.findByText(fileName)).toBeTruthy()
+
+    // The same file again: every row is on the account now.
+    fireEvent.click(screen.getByRole('button', { name: 'Try a made-up file' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
+    expect(await screen.findByText(new RegExp(`^${all} of ${all} staged rows are flagged`))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+    expect(document.body.textContent).toContain(`Skipped as duplicates${all}`)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save 0 transactions' }).disabled).toBe(true)
+    expect(asked).toEqual([])
+  },
+)

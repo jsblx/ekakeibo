@@ -56,7 +56,7 @@ const settled = (page: Page) =>
   )
 
 const SAMPLE = path.resolve(import.meta.dirname, '../samples/made-up-one-amount.csv')
-const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
+const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text })
 
 async function openImport(page: Page, account?: string) {
   await page.goto(`${app.origin}/import`)
@@ -69,6 +69,32 @@ const choose = (page: Page, file: string | { name: string; text: string }) =>
     .setInputFiles(
       typeof file === 'string' ? file : { name: file.name, mimeType: 'text/csv', buffer: Buffer.from(file.text) },
     )
+
+const step = (page: Page) => page.getByRole('list', { name: 'Steps of an import' }).locator('[aria-current=step]')
+/** From step 1, where the file is staged, to step 2, where its rows are compared with the account. */
+async function detect(page: Page) {
+  await expect(step(page)).toHaveText('1Import')
+  await page.getByRole('button', { name: 'Detect duplicates' }).click()
+  await expect(step(page)).toHaveText('2Detect and flag')
+  await expect(page.getByRole('button', { name: 'Go on to confirm' })).toBeVisible()
+}
+/** From step 2 through step 3 to the saved rows. */
+async function confirmAndSave(page: Page, count: number) {
+  await page.getByRole('button', { name: 'Go on to confirm' }).click()
+  await expect(step(page)).toHaveText('3Confirm')
+  await page.getByRole('button', { name: `Save ${count} ${count === 1 ? 'transaction' : 'transactions'}` }).click()
+  await expect(page.getByText(new RegExp(`^${count} transactions? saved to`))).toBeVisible()
+}
+const flagged = (page: Page) => page.getByRole('table', { name: 'Flagged rows' })
+const flaggedRow = (page: Page, text: string) => flagged(page).getByRole('row').filter({ hasText: text })
+const decision = (page: Page, description: string) =>
+  flagged(page).getByRole('combobox', { name: new RegExp(`^Decision for ${description},`) })
+/** The lines under the sum of step 3. */
+const expectSummary = async (page: Page, lines: Record<string, number>) => {
+  for (const [name, count] of Object.entries(lines)) {
+    await expect(page.getByRole('term').filter({ hasText: name }).locator('xpath=following-sibling::dd')).toHaveText(String(count))
+  }
+}
 
 test.describe('in a wide window', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
@@ -101,8 +127,27 @@ test.describe('in a wide window', () => {
     await page.getByRole('link', { name: 'Back to Import' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Import' })).toBeVisible()
 
+    // Step 1: the file is staged in the browser, and the server hears nothing of it.
+    const posted: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/api/imports')) posted.push(new URL(request.url()).pathname)
+    })
     await choose(page, SAMPLE)
     await expect(page.getByText('1 line is left out:')).toBeVisible()
+    await expect(page.getByText(/made-up-one-amount\.csv: 6 rows staged, read as: .+ Nothing is saved yet\./)).toBeVisible()
+    await expectGoodLayout(page)
+    await screenshot(page, 'import-staged', { fullPage: false })
+    expect(posted).toEqual([])
+
+    // Step 2: the second of two equal rows of the file is flagged, with the first as what it resembles.
+    await detect(page)
+    expect(posted).toEqual(['/api/imports/review'])
+    await expect(page.getByText(/^1 of 6 staged rows is flagged/)).toBeVisible()
+    await expect(flagged(page).getByRole('row')).toHaveCount(2)
+    await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('Duplicate. Matched: date, amount, description')
+    await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('another row of this file')
+    await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('Recommended: Skip')
+    await expect(decision(page, 'KITE CAFE 77')).toHaveValue('skip')
     await expect(row(page, 'MADE-UP GROCER')).toContainText('From a rule')
     await expect(row(page, 'KITE CAFE 77')).toHaveCount(2)
     // One category for both rows of a merchant.
@@ -114,22 +159,43 @@ test.describe('in a wide window', () => {
     await dialog.getByRole('button', { name: 'Set category' }).click()
     await expect(row(page, 'KITE CAFE 77').filter({ hasText: 'Dining out' })).toHaveCount(2)
     await page.getByRole('checkbox', { name: /Save BICYCLE REPAIR/ }).uncheck()
+    // There were two coffees that day: the recommended skip is overridden.
+    await decision(page, 'KITE CAFE 77').selectOption('Import')
+    await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('Overridden')
     await expectGoodLayout(page)
     await screenshot(page, 'import-review', { fullPage: false })
-    await page.getByRole('button', { name: 'Save 5 transactions' }).click()
-    await expect(page.getByText(/^5 transactions saved to/)).toBeVisible()
+
+    // Step 3: what will be saved, and back to step 2 with everything as it was.
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'Rows staged': 6, 'To add': 5, 'Skipped as duplicates': 0, 'Recommendations overridden': 1 })
+    await expectGoodLayout(page)
+    await screenshot(page, 'import-confirm', { fullPage: false })
+    await page.getByRole('button', { name: 'Back to flagged rows' }).click()
+    await expect(decision(page, 'KITE CAFE 77')).toHaveValue('import')
+    await expect(page.getByRole('checkbox', { name: /Save BICYCLE REPAIR/ })).not.toBeChecked()
+    expect(posted).toEqual(['/api/imports/review'])
+    await confirmAndSave(page, 5)
+    expect(posted).toEqual(['/api/imports/review', '/api/imports'])
     await expect(row(page, 'made-up-one-amount.csv')).toContainText('5')
     await expectGoodLayout(page)
     await screenshot(page, 'import-saved', { fullPage: false })
 
     // The same file again: only what was left out is new, and the merchant is remembered.
     await choose(page, SAMPLE)
-    await expect(page.getByRole('button', { name: 'Save 1 transaction' })).toBeVisible()
-    await expect(row(page, 'KITE CAFE 77').first()).toContainText('Already on this account')
-    await expect(row(page, 'KITE CAFE 77').first()).toContainText('As last time')
-    await page.getByRole('combobox', { name: 'Show' }).selectOption('Possible duplicates')
-    await expect(row(page, 'BICYCLE REPAIR')).toHaveCount(0)
+    await detect(page)
+    await expect(page.getByText(/^5 of 6 staged rows are flagged/)).toBeVisible()
+    await expect(flaggedRow(page, 'KITE CAFE 77')).toHaveCount(2)
+    await expect(flaggedRow(page, 'KITE CAFE 77').first()).toContainText('Duplicate. Matched: date, amount, description')
+    await expect(flaggedRow(page, 'KITE CAFE 77').first()).toContainText('on this account')
+    await expect(flaggedRow(page, 'KITE CAFE 77').first()).toContainText('Recommended: Skip')
+    await expect(flaggedRow(page, 'KITE CAFE 77').first()).toContainText('As last time')
+    await expect(flaggedRow(page, 'BICYCLE REPAIR')).toHaveCount(0)
+    await expect(page.getByRole('checkbox', { name: /Save BICYCLE REPAIR/ })).toBeChecked()
     await screenshot(page, 'import-duplicates')
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 5, 'Recommendations overridden': 0 })
+    await expect(page.getByRole('button', { name: 'Save 1 transaction' })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to flagged rows' }).click()
     await page.getByRole('button', { name: 'Close without saving' }).click()
 
     await page.goto(`${app.origin}/transactions`)
@@ -148,6 +214,55 @@ test.describe('in a wide window', () => {
     await expect(page.getByText('No transactions match.')).toBeVisible()
   })
 
+  test('a near match is flagged as possible, and both recommendations can be overridden', async ({ page }) => {
+    await openImport(page)
+    await choose(page, {
+      name: 'august.csv',
+      text: 'Date,Description,Amount\n2031-08-01,Quartz Lamp Store,-40\n2031-08-02,Violet Ink Supply,-9\n',
+    })
+    await detect(page)
+    await expect(page.getByText(/^No rows are flagged/)).toBeVisible()
+    await expect(flagged(page)).toHaveCount(0)
+    await confirmAndSave(page, 2)
+
+    // Exported again a few days later: one row as it was, one a day off with another word, one new.
+    await choose(page, {
+      name: 'august-again.csv',
+      text: 'Date,Description,Amount\n2031-08-01,Quartz Lamp Store,-40.00\n2031-08-03,Violet Ink Supply Online,-9\n2031-08-04,Amber Kiosk,-5\n',
+    })
+    await detect(page)
+    await expect(page.getByText(/^2 of 3 staged rows are flagged/)).toBeVisible()
+    await expect(flaggedRow(page, 'Quartz Lamp Store')).toContainText('Duplicate. Matched: date, amount, description')
+    await expect(flaggedRow(page, 'Quartz Lamp Store')).toContainText(/“Quartz Lamp Store”.*Aug\.? 1, 2031.*40\.00, on this account/)
+    await expect(decision(page, 'Quartz Lamp Store')).toHaveValue('skip')
+    const near = flaggedRow(page, 'Violet Ink Supply Online')
+    await expect(near).toContainText('Possible duplicate. Matched: date (closely), amount, description (closely)')
+    await expect(near).toContainText(/“Violet Ink Supply”.*Aug\.? 2, 2031.*9\.00, on this account/)
+    await expect(near).toContainText('Recommended: Import')
+    await expect(decision(page, 'Violet Ink Supply Online')).toHaveValue('import')
+    await expect(flaggedRow(page, 'Amber Kiosk')).toHaveCount(0)
+
+    // Both ways: the recommended import is skipped, the recommended skip is imported.
+    await decision(page, 'Violet Ink Supply Online').selectOption('Skip')
+    await decision(page, 'Quartz Lamp Store').selectOption('Import')
+    await expect(flagged(page).getByText('Overridden')).toHaveCount(2)
+    await expectGoodLayout(page)
+    await screenshot(page, 'import-overridden', { fullPage: false })
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'Rows staged': 3, 'To add': 2, 'Skipped as duplicates': 1, 'Recommendations overridden': 2 })
+    const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/imports'))
+    await page.getByRole('button', { name: 'Save 2 transactions' }).click()
+    const { rows } = (await sent).postDataJSON() as { rows: { description: string }[] }
+    expect(rows.map((one) => one.description)).toEqual(['Quartz Lamp Store', 'Amber Kiosk'])
+    await expect(page.getByText(/^2 transactions saved to/)).toBeVisible()
+
+    for (const name of ['august-again.csv', 'august.csv']) {
+      await page.getByRole('button', { name: `Undo import of ${name}` }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Undo import' }).click()
+      await expect(row(page, name)).toHaveCount(0)
+    }
+  })
+
   test('asks how to read dates, can swap in and out, and says why a file cannot be used', async ({ page }) => {
     await openImport(page, 'Pocket Wallet (PHP)')
     await choose(page, { name: 'photo.csv', text: 'nothing of use' })
@@ -158,6 +273,7 @@ test.describe('in a wide window', () => {
     const text = 'Date,Merchant,Amount\n03/04/2031,Paper Lantern,"1,250.50"\n04/04/2031,Refund,-20\n'
     await choose(page, { name: 'card.csv', text })
     await page.getByLabel('Which day is 03/04/2031 in this file?').selectOption({ index: 2 })
+    await detect(page)
     await expect(row(page, 'Paper Lantern')).toContainText(/\+₱1,250\.50/)
     await expect(row(page, 'Paper Lantern')).toContainText(/Apr\.? 3, 2031/)
     await page.getByRole('checkbox', { name: /^Swap in and out/ }).check()
@@ -170,12 +286,14 @@ test.describe('in a wide window', () => {
       await route.fetch()
       await route.abort()
     })
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
     await page.getByRole('button', { name: 'Save 2 transactions' }).click()
     await expect(page.getByRole('alert')).toContainText('did not work')
     await page.unroute('**/api/imports')
     await page.getByRole('button', { name: 'Save 2 transactions' }).click()
     await expect(page.getByRole('alert')).toContainText('saved already')
     problems.length = 0 // The browser logs both failures by itself.
+    await page.getByRole('button', { name: 'Back to flagged rows' }).click()
     await page.getByRole('button', { name: 'Close without saving' }).click()
     await expect(row(page, 'card.csv')).toContainText('2')
   })
@@ -187,13 +305,15 @@ test.describe('in a wide window', () => {
     )
     await openImport(page)
     await choose(page, { name: 'long.csv', text: `Date,Description,Amount\n${lines.join('\n')}\n` })
-    await expect(page.getByRole('button', { name: 'Save 6,000 transactions' })).toBeVisible()
+    await expect(page.getByText(/6,000 rows staged/)).toBeVisible()
+    await detect(page)
+    await expect(page.getByText(/^No rows are flagged/)).toBeVisible()
     expect(await page.getByRole('row').count()).toBeLessThan(60)
 
     const tick = page.getByRole('table').getByRole('checkbox').first()
     const start = Date.now()
     await tick.click()
-    await expect(page.getByRole('button', { name: 'Save 5,999 transactions' })).toBeVisible()
+    await expect(tick).not.toBeChecked()
     const ticking = Date.now() - start
     const frames = await page.evaluate(async () => {
       const times: number[] = []
@@ -240,6 +360,7 @@ test.describe('in a wide window', () => {
     }
     await page.setViewportSize(before)
 
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
     await page.getByRole('button', { name: 'Save 5,999 transactions' }).click()
     await expect(page.getByText(/^5,999 transactions saved to/)).toBeVisible({ timeout: 20_000 })
 
@@ -262,8 +383,8 @@ test.describe('at the size of a phone', () => {
     await page.setViewportSize(WIDE)
     await openImport(page)
     await choose(page, { name: 'phone.csv', text: 'Date,Description,Amount\n2031-05-05,Paper Boat,-12\n' })
-    await page.getByRole('button', { name: 'Save 1 transaction' }).click()
-    await expect(page.getByText(/^1 transaction saved to/)).toBeVisible()
+    await detect(page)
+    await confirmAndSave(page, 1)
     await page.setViewportSize(viewport)
 
     // The way to it: "More", where the category rules are too.
@@ -274,6 +395,8 @@ test.describe('at the size of a phone', () => {
     await page.getByRole('main').getByRole('link', { name: 'Import', exact: true }).click()
     await expect(page.getByText('Open eKakeibo on a computer to import a bank file.')).toBeVisible()
     await expect(page.getByLabel('CSV file from your bank')).toHaveCount(0)
+    // The made-up file is only offered with the sample data.
+    await expect(page.getByRole('button', { name: 'Try a made-up file' })).toHaveCount(0)
     await expect(row(page, 'phone.csv')).toContainText('1 line')
     await expect(page.getByRole('button', { name: /Undo/ })).toHaveCount(0)
     await expectGoodLayout(page)
@@ -296,11 +419,11 @@ test.describe('at the size of a phone', () => {
       name: 'bakery.csv',
       text: 'Date,Description,Amount\n2031-06-05,Lantern Bakery,-7\n2031-06-06,Lantern Bakery,-8\n',
     })
+    await detect(page)
     await row(page, 'Lantern Bakery').first().getByRole('button', { name: /Category of/ }).click()
     await page.getByRole('dialog').getByLabel('Category').selectOption('Dining out')
     await page.getByRole('dialog').getByRole('button', { name: 'Set category' }).click()
-    await page.getByRole('button', { name: 'Save 2 transactions' }).click()
-    await expect(page.getByText(/^2 transactions saved to/)).toBeVisible()
+    await confirmAndSave(page, 2)
     await page.setViewportSize(viewport)
 
     await page.goto(`${app.origin}/category-rules`)
@@ -328,6 +451,7 @@ test.describe('at the size of a phone', () => {
       name: 'narrowed.csv',
       text: 'Date,Description,Amount\n2031-07-01,Quill Depot,-11\n2031-07-02,Marble Baths,-13\n2031-07-03,Tin Whistle,-17\n',
     })
+    await detect(page)
     await page.getByRole('checkbox', { name: /Save Marble Baths/ }).uncheck()
     const category = page.getByRole('button', { name: /^Category of Quill Depot/ })
     await category.click()
@@ -350,6 +474,12 @@ test.describe('at the size of a phone', () => {
     await screenshot(page, 'import-category-phone', { fullPage: false })
     await dialog.getByRole('button', { name: 'Cancel' }).click()
 
+    // Step 3 at the width of a phone.
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'Rows staged': 3, 'To add': 2, 'Skipped as duplicates': 0, 'Left out by you': 1 })
+    await settled(page)
+    await expectGoodLayout(page)
+    await screenshot(page, 'import-confirm-phone', { fullPage: false })
     const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/imports'))
     await page.getByRole('button', { name: 'Save 2 transactions' }).click()
     const { rows } = (await sent).postDataJSON() as { rows: { description: string }[] }
@@ -412,15 +542,79 @@ test.describe('at the size of a phone', () => {
     await expect(question).toBeVisible()
     await narrowed('import-date-order-phone')
     await question.selectOption({ index: 1 })
-    await page.getByRole('button', { name: 'Save 1 transaction' }).click()
-    await expect(page.getByText(/^1 transaction saved to/)).toBeVisible()
+    await narrowed('import-staged-phone')
+    await detect(page)
+    await confirmAndSave(page, 1)
     await narrowed('import-saved-phone')
 
     // The same file again: its row is on the account now.
     await choose(page, { name: 'dates.csv', text: 'Date,Description,Amount\n03/04/2031,Copper Kettle,-9\n' })
     await question.selectOption({ index: 1 })
-    await page.getByRole('combobox', { name: 'Show' }).selectOption('Possible duplicates')
-    await expect(row(page, 'Copper Kettle')).toContainText('Already on this account')
+    await detect(page)
+    await expect(flaggedRow(page, 'Copper Kettle')).toContainText('Duplicate. Matched: date, amount, description')
+    await expect(flaggedRow(page, 'Copper Kettle')).toContainText('on this account')
+    await expect(flaggedRow(page, 'Copper Kettle')).toContainText('Recommended: Skip')
     await narrowed('import-duplicates-phone')
+    // On the phone's width, the skip is overridden and the row is among those to save.
+    await page.setViewportSize(viewport)
+    await decision(page, 'Copper Kettle').selectOption('Import')
+    await expect(flaggedRow(page, 'Copper Kettle')).toContainText('Overridden')
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 0, 'Recommendations overridden': 1 })
+    await expect(page.getByRole('button', { name: 'Save 1 transaction' })).toBeVisible()
   })
 })
+
+// The build with sample data, which the configuration serves: nothing here asks the server.
+for (const [name, size] of [
+  ['a phone', devices['Pixel 7'].viewport],
+  ['a wide window', { width: 1280, height: 800 }],
+] as const) {
+  test(`with the sample data on ${name}, the made-up file imported twice has its rows flagged the second time`, async ({
+    page,
+    baseURL,
+  }) => {
+    const asked: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/')) asked.push(request.url())
+    })
+    await page.setViewportSize(size)
+    await page.goto(`${baseURL}/import`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Import' })).toBeVisible()
+    await expect(step(page)).toHaveText('1Import')
+
+    await page.getByRole('button', { name: 'Try a made-up file' }).click()
+    await expect(page.getByText(/everyday-chequing-.+\.csv: 15 rows staged/)).toBeVisible()
+    await detect(page)
+    // Six sample transactions as they are, three a day off with a word more, and one new row twice.
+    await expect(page.getByText(/^10 of 15 staged rows are flagged/)).toBeVisible()
+    await expect(flagged(page).getByText('Recommended: Skip')).toHaveCount(7)
+    await expect(flagged(page).getByText('Recommended: Import')).toHaveCount(3)
+    await expect(flaggedRow(page, 'Parking meter')).toContainText('another row of this file')
+    await settled(page)
+    await expectGoodLayout(page)
+    await screenshot(page, `import-sample-flagged-${size.width}`)
+    // One of each is overridden.
+    await flagged(page).getByRole('combobox').filter({ has: page.locator('option:checked', { hasText: 'Import' }) }).first().selectOption('Skip')
+    await decision(page, 'Parking meter').selectOption('Import')
+    await expect(flagged(page).getByText('Overridden')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'Rows staged': 15, 'To add': 8, 'Skipped as duplicates': 7, 'Recommendations overridden': 2 })
+    await settled(page)
+    await expectGoodLayout(page)
+    await screenshot(page, `import-sample-confirm-${size.width}`, { fullPage: false })
+    await page.getByRole('button', { name: 'Save 8 transactions' }).click()
+    await expect(page.getByText(/^8 transactions saved to Everyday Chequing/)).toBeVisible()
+    await expect(row(page, /everyday-chequing-/)).toContainText('8')
+
+    // The same file again: what was added is on the account now. The near match that was skipped is
+    // still only near, and importing it is recommended again.
+    await page.getByRole('button', { name: 'Try a made-up file' }).click()
+    await detect(page)
+    await expect(page.getByText(/^15 of 15 staged rows are flagged/)).toBeVisible()
+    await expect(flagged(page).getByText('Recommended: Import')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Go on to confirm' }).click()
+    await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 14 })
+    expect(asked).toEqual([])
+  })
+}
