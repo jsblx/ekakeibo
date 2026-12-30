@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
 import { addMonths, today } from './dates.ts'
 import { useSource } from './queries.ts'
 import type { DataSource } from './types.ts'
@@ -11,8 +12,23 @@ const MONTHS_BACK = 3
 
 /** The person's own Anthropic key. It is kept in this browser alone and goes out only with a question. */
 export const readKey = () => localStorage.getItem(KEY) ?? ''
-export const saveKey = (key: string) => localStorage.setItem(KEY, key)
-export const removeKey = () => localStorage.removeItem(KEY)
+export const saveKey = (key: string) => {
+  localStorage.setItem(KEY, key)
+  for (const tell of watching) tell()
+}
+export const removeKey = () => {
+  localStorage.removeItem(KEY)
+  for (const tell of watching) tell()
+}
+
+const watching = new Set<() => void>()
+const watch = (tell: () => void) => {
+  watching.add(tell)
+  return () => void watching.delete(tell)
+}
+
+/** Whether a key is saved, and again as soon as one is saved or removed. */
+export const useHasKey = () => useSyncExternalStore(watch, () => readKey() !== '', () => false)
 
 /** What the model gets to answer from, as compact JSON. The same for the sample data and a server. */
 export async function buildContext(source: DataSource, day = today()): Promise<string> {

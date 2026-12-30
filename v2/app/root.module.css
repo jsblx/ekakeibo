@@ -6,6 +6,11 @@
   padding: env(safe-area-inset-top) var(--space-4) calc(88px + env(safe-area-inset-bottom));
 }
 
+/* With the Ask button, the end of a page scrolls clear of it. */
+.shell:has([data-ask-button]) .content {
+  padding-bottom: calc(148px + env(safe-area-inset-bottom));
+}
+
 /* As high as the screen, so a swipe under a short page still goes to the next one. */
 .shell {
   min-height: 100dvh;
@@ -47,5 +52,9 @@
     flex: 1;
     min-width: 0;
     padding: var(--space-8);
+  }
+
+  .shell:has([data-ask-button]) .content {
+    padding-bottom: 96px;
   }
 }

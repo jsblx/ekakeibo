@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
+import { AskButton } from '../../app/components/AskButton.tsx'
 import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
+import { removeKey, saveKey } from '../../app/data/ask.ts'
 import Ask from '../../app/routes/ask.tsx'
 
 afterEach(() => {
@@ -49,4 +51,34 @@ test('a question goes out with the key and the sample books, and the answer is s
 
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
   expect(localStorage.getItem('ekakeibo.anthropic-key')).toBeNull()
+})
+
+test('the button to Ask is on the pages only while a key is saved, and opens Ask', () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DataContext value={createSampleSource({ today: '2030-06-15' })}>
+        <MemoryRouter initialEntries={['/more']}>
+          <Routes>
+            <Route path="/more" element={<h1>More</h1>} />
+            <Route path="/ask" element={<Ask />} />
+          </Routes>
+          <AskButton />
+        </MemoryRouter>
+      </DataContext>
+    </QueryClientProvider>,
+  )
+  const button = () => screen.queryByRole('link', { name: 'Ask' })
+  expect(button()).toBeNull()
+
+  // Saved elsewhere in the app, as the Ask page does: the button is there at once.
+  act(() => saveKey('made-up-key'))
+  fireEvent.click(button()!)
+  expect(screen.getByLabelText('Question')).toBeTruthy()
+  // Not on Ask itself.
+  expect(button()).toBeNull()
+
+  fireEvent.click(screen.getByRole('link', { name: 'Back to More' }))
+  expect(button()).toBeTruthy()
+  act(() => removeKey())
+  expect(button()).toBeNull()
 })

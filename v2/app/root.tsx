@@ -11,6 +11,7 @@ import {
   useLocation,
 } from 'react-router'
 import type { Route } from './+types/root'
+import { AskButton } from './components/AskButton.tsx'
 import { ConnectionNotice } from './components/ConnectionNotice.tsx'
 import { EmptyPage } from './components/EmptyPage.tsx'
 import notice from './components/Notice.module.css'
@@ -149,7 +150,14 @@ function SampleApp() {
   return (
     <PersonContext value={SAMPLE_SESSION}>
       <DataContext value={source}>
-        <Shell beside={<TabPreviews />}>
+        <Shell
+          beside={
+            <>
+              <TabPreviews />
+              <AskButton />
+            </>
+          }
+        >
           <Toasts />
           <Page />
         </Shell>
@@ -188,7 +196,16 @@ function Workspace({ person }: { person: Person | null }) {
     <QueryClientProvider client={queryClient}>
       <PersonContext value={session}>
         <DataContext value={source}>
-          <Shell beside={person && <TabPreviews />}>
+          <Shell
+            beside={
+              person && (
+                <>
+                  <TabPreviews />
+                  <AskButton />
+                </>
+              )
+            }
+          >
             {person && (
               <p className={styles.person}>
                 <Link to="/sharing">{person.name} · Accounts and sharing</Link>

@@ -262,3 +262,39 @@ test('a swipe right after the app opens keeps what stands in for the next page',
   // With the finger gone, the rest are drawn.
   await expect(page.locator('[data-preview][data-ready="true"]')).toHaveCount(5)
 })
+
+test('the button to Ask is at the bottom right above the bar, only while a key is saved', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Placed for a phone.')
+  await page.goto('/budgets')
+  await expect(page.getByRole('heading', { level: 1, name: 'Budgets' })).toBeVisible()
+  const button = page.getByRole('link', { name: 'Ask', exact: true })
+  await expect(button).toHaveCount(0)
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Ask', exact: true }).click()
+  await page.getByLabel('Anthropic API key').fill('made-up-key')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Budgets' }).click()
+  await expect(button).toBeVisible()
+
+  const box = (await button.boundingBox())!
+  const bar = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!
+  const { width } = page.viewportSize()!
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect(width - (box.x + box.width)).toBe(16)
+  expect(box.y + box.height).toBeLessThan(bar.y)
+  // The end of the page scrolls clear of it.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const last = await page.getByRole('main').evaluate((main) => {
+    const style = getComputedStyle(main)
+    return main.getBoundingClientRect().bottom - parseFloat(style.paddingBottom)
+  })
+  expect(last).toBeLessThanOrEqual(box.y)
+
+  await button.click()
+  await expect(page.getByLabel('Question')).toBeVisible()
+  await expect(button).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Budgets' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Budgets' })).toBeVisible()
+  await expect(button).toHaveCount(0)
+})
