@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CashFlowGraph, type GraphView } from '../components/CashFlowGraph.tsx'
+import { CashFlowGraph, nextView, type GraphView } from '../components/CashFlowGraph.tsx'
 import { useSearch } from '../components/Controls.tsx'
 import { foundText, useCurrencyChoice } from '../components/currency.ts'
 import { DataList, type Column, type Entry, type RowDetails } from '../components/DataList.tsx'
@@ -283,7 +283,7 @@ function CashFlowPage() {
     // Not from a sheet opened there, which stands elsewhere in the document, nor from a button.
     if (!event.currentTarget.contains(target) || target.closest('button, a')) return
     if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_SLOP) return
-    setView((now) => (now === 'flow' ? 'month' : 'flow'))
+    setView(nextView)
   }
 
   const stale = isPlaceholderData ? styles.stale : ''
@@ -360,6 +360,7 @@ function CashFlowPage() {
                 view={view}
                 onView={setView}
                 total={total}
+                lines={lines ?? []}
                 month={month}
                 thisMonth={thisMonth}
                 firstMonth={data.firstMonth}

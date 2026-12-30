@@ -367,17 +367,22 @@ test('cash flow shows what came in and what was spent apart, also under one cate
   await screenshot(page, 'cash-flow-both-kinds', { fullPage: false })
 })
 
-test('cash flow has one figure with two graphs, and leads from a row to its transactions', async ({ page, isMobile }) => {
+test('cash flow has one figure with three graphs, and leads from a row to its transactions', async ({ page, isMobile }) => {
   await open(page, 'Cash Flow')
   const hero = page.locator('[data-hero]')
   await expect(hero).toContainText(/kept|more out than in/)
   await screenshot(page, 'cash-flow-in-and-out', { fullPage: false })
   // A tap on the green area goes to the other graph.
   await hero.click({ position: { x: 200, y: 30 } })
-  await expect(page.getByRole('button', { name: 'Monthly', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(hero.getByRole('button', { name: 'Monthly' })).toBeVisible()
   await expect(hero.getByRole('img', { name: /^Kept in each month of / })).toBeVisible()
   await expectGoodLayout(page)
   await screenshot(page, 'cash-flow-month-by-month', { fullPage: false })
+  // A tap on the name goes on, to the pie.
+  await hero.getByRole('button', { name: 'Monthly' }).click()
+  await expect(hero.getByRole('img', { name: 'Spending by category' })).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'cash-flow-breakdown', { fullPage: false })
 
   await page.getByRole('button', { name: /^Month: / }).click()
   await expectGoodLayout(page)
@@ -388,7 +393,7 @@ test('cash flow has one figure with two graphs, and leads from a row to its tran
   // Whole rows on the first screen, headings not counted. The proposal's goal is eight, without
   // favourites; here two of them have a heading of their own, which leaves room for seven.
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: 'In and out' }).click()
+  await page.getByRole('button', { name: 'Breakdown' }).click()
   const barTop = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!.y
   await expect
     .poll(async () => {

@@ -266,30 +266,35 @@ test('on a phone, favourites stay at the top and what stands under a heading is 
 test('one figure says what was kept, and a tap on the green area changes the graph under it', async () => {
   await phone()
   expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$674.50')
-  const inAndOut = () => screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')
-  expect(inAndOut()).toBe('true')
+  // One name stands there, that of the graph that is shown.
+  const shown = () => document.querySelector('[data-hero] button[title="Next graph"]')!.textContent
+  expect(shown()).toBe('In and Out')
   const hero = document.querySelector('[data-hero]')!
   expect(text(hero)).toContain('InC$2,015.00')
   expect(text(hero)).toContain('Out-C$1,340.50')
 
   fireEvent.click(hero)
-  expect(inAndOut()).toBe('false')
+  expect(shown()).toBe('Monthly')
   // June against May, of which 500.00 was kept.
   await waitFor(() => expect(text(hero)).toContain('C$174.50 more than in May, so far'))
   expect(screen.getByRole('img', { name: /^Kept in each month of 2030, in CAD: Jan 0.00, .*May \+500.00, Jun \+674.50$/ })).toBeTruthy()
 
-  // The names are buttons, which choose and do not switch back and forth.
+  // A tap on the name goes on too: to the pie of the spending by category, the largest first.
   fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
-  expect(inAndOut()).toBe('false')
-  fireEvent.click(screen.getByRole('button', { name: 'In and out' }))
-  expect(inAndOut()).toBe('true')
+  expect(shown()).toBe('Breakdown')
+  const pie = screen.getByRole('img', { name: 'Spending by category' })
+  const parts = [...pie.parentElement!.querySelectorAll('li')].map((one) => one.textContent)
+  expect(parts[0]).toBe('Housing90%')
+  expect(parts.length).toBe(pie.querySelectorAll('circle').length)
+  fireEvent.click(screen.getByRole('button', { name: 'Breakdown' }))
+  expect(shown()).toBe('In and Out')
 
-  // Nor does choosing a currency, or a pointer that was dragged.
+  // Choosing a currency does not change the graph, nor does a pointer that was dragged.
   chooseCurrency('CAD', 'PHP')
-  expect(inAndOut()).toBe('true')
+  expect(shown()).toBe('In and Out')
   fireEvent.pointerDown(hero, { clientX: 200, clientY: 100 })
   fireEvent.click(document.querySelector('[data-hero]')!, { clientX: 100, clientY: 100 })
-  expect(inAndOut()).toBe('true')
+  expect(shown()).toBe('In and Out')
 })
 
 test('a swipe across the green area changes the month, not the graph', async () => {
@@ -301,7 +306,7 @@ test('a swipe across the green area changes the month, not the graph', async () 
   }
   swipe(100, 300)
   expect(await screen.findByRole('button', { name: 'Month: May. Change' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'In and Out' })).toBeTruthy()
   await waitFor(() => expect(document.querySelector('[data-hero]')).toBeTruthy())
   swipe(300, 100)
   expect(await screen.findByRole('button', { name: 'Month: Jun. Change' })).toBeTruthy()
@@ -344,7 +349,7 @@ test('a month with nothing in it still has its figure and its graphs', async () 
   })
   await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Monthly' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'In and Out' })).toBeTruthy()
 })
 
 /** What a month has is up to `has`, after the category filter and the search. */
@@ -380,7 +385,7 @@ test('the chosen currency stays in a month that has something in another one onl
   fireEvent.click(within(sheet).getByRole('button', { name: /^May/ }))
   await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing in PHP this month.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
+  fireEvent.click(screen.getByRole('button', { name: 'In and Out' }))
   expect(await screen.findByRole('img', { name: /^Kept in each month of 2030, in PHP: / })).toBeTruthy()
 
   // Through a swipe and through the arrows.
@@ -409,7 +414,7 @@ test('with a filter, a month without a match keeps its currency, its figure and 
   swipe(100, 300)
   await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Monthly' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'In and Out' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Month: May. Change' }))
   const sheet = screen.getByRole('dialog', { name: 'Which month?' })
   expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()

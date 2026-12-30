@@ -94,31 +94,115 @@
   font-size: var(--text-label);
 }
 
+/* The spending by category: a ring, and beside it what its slices are. */
+.pie {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.pie svg {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  /* The first slice starts at the top. */
+  transform: rotate(-90deg);
+}
+
+.pie circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 22;
+}
+
+.pie ul {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-label);
+  line-height: 22px;
+}
+
+.pie li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pie li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pie li b {
+  font-weight: 600;
+}
+
+.pie li i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background-color: currentColor;
+  border-radius: 2px;
+}
+
+/* The larger the slice, the lighter: never text, only the ring and its squares. */
+.slice0 {
+  color: var(--color-graph);
+}
+
+.slice1 {
+  color: var(--color-graph-muted);
+}
+
+.slice2 {
+  color: color-mix(in srgb, var(--color-graph-muted) 60%, var(--color-field));
+}
+
+.slice3 {
+  color: color-mix(in srgb, var(--color-on-field-muted) 40%, var(--color-field));
+}
+
+.pie li span,
+.pie li b {
+  color: var(--color-on-field);
+}
+
+/* The name of the graph, which a tap changes. */
 .switch {
   display: flex;
   align-items: center;
-  margin: 0 calc(-1 * var(--space-2));
-}
-
-.switch button {
+  gap: var(--space-2);
   min-height: 44px;
+  margin: 0 calc(-1 * var(--space-2));
   padding: 0 var(--space-2);
   background: none;
   border: 0;
-  color: var(--color-on-field-muted);
+  color: var(--color-on-field);
   font-size: var(--text-label);
   font-weight: 600;
 }
 
-.switch button[aria-pressed='true'] {
-  color: var(--color-on-field);
-  text-decoration: underline 2px;
-  text-underline-offset: 6px;
+.switch span {
+  display: flex;
+  gap: var(--space-1);
 }
 
-.switch span {
-  margin-left: auto;
-  padding-right: var(--space-2);
-  color: var(--color-on-field-muted);
-  font-size: var(--text-small);
+.switch i {
+  width: 6px;
+  height: 6px;
+  background-color: var(--color-on-field-muted);
+  border-radius: var(--radius-full);
+  opacity: 0.5;
+}
+
+.switch i.on {
+  background-color: var(--color-on-field);
+  opacity: 1;
 }

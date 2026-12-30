@@ -1,17 +1,38 @@
 import { addMonths, formatShortMonth, monthsFrom } from '../data/dates.ts'
-import { absolute, larger, negate, percentOf, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
-import type { CashFlowMonth, CashFlowTotal } from '../data/types.ts'
+import {
+  absolute,
+  addAmounts,
+  larger,
+  negate,
+  percentOf,
+  signOf,
+  splitMoney,
+  subtract,
+  type Currency,
+} from '../data/money.ts'
+import type { CashFlowLine, CashFlowMonth, CashFlowTotal } from '../data/types.ts'
 import styles from './CashFlowGraph.module.css'
 import { Money } from './Money.tsx'
 
-/** What is under the figure of Cash Flow: what came in and went out, or what was kept month by month. */
-export type GraphView = 'flow' | 'month'
+/**
+ * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
+ * the spending by category as a pie.
+ */
+export const GRAPH_VIEWS = ['flow', 'month', 'pie'] as const
+export type GraphView = (typeof GRAPH_VIEWS)[number]
+
+const NAMES: Record<GraphView, string> = { flow: 'In and Out', month: 'Monthly', pie: 'Breakdown' }
+
+/** The one that a tap goes to. */
+export const nextView = (view: GraphView) => GRAPH_VIEWS[(GRAPH_VIEWS.indexOf(view) + 1) % GRAPH_VIEWS.length]!
 
 interface Props {
   view: GraphView
   onView: (view: GraphView) => void
   /** The sums of the month that is shown. */
   total: CashFlowTotal
+  /** The lines of the month in the currency of `total`. */
+  lines: CashFlowLine[]
   month: string
   thisMonth: string
   firstMonth: string
@@ -19,21 +40,81 @@ interface Props {
   months: CashFlowMonth[] | undefined
 }
 
-export function CashFlowGraph({ view, onView, ...shown }: Props) {
+export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
   return (
     <>
       {/* Of one height, so that nothing below moves when the graph changes. */}
-      <div className={styles.view}>{view === 'flow' ? <InAndOut total={shown.total} /> : <ByMonth {...shown} />}</div>
-      <div className={styles.switch} role="group" aria-label="Graph">
-        <button type="button" aria-pressed={view === 'flow'} onClick={() => onView('flow')}>
-          In and out
-        </button>
-        <button type="button" aria-pressed={view === 'month'} onClick={() => onView('month')}>
-          Monthly
-        </button>
-        <span aria-hidden="true">Tap to switch</span>
+      <div className={styles.view}>
+        {view === 'flow' ? <InAndOut total={shown.total} /> : view === 'month' ? <ByMonth {...shown} /> : <Breakdown lines={lines} />}
       </div>
+      {/* One name, and a dot for each graph: a tap goes to the next. */}
+      <button type="button" className={styles.switch} title="Next graph" onClick={() => onView(nextView(view))}>
+        {NAMES[view]}
+        <span aria-hidden="true">
+          {GRAPH_VIEWS.map((one) => (
+            <i key={one} className={one === view ? styles.on : undefined} />
+          ))}
+        </span>
+      </button>
     </>
+  )
+}
+
+/** The colours of the slices, the largest first. There are no more slices than these; the last is the rest. */
+const COLOURS = [styles.slice0, styles.slice1, styles.slice2, styles.slice3]
+const SLICES = COLOURS.length
+
+/** The spending by category as a ring, the largest first, with the share of each. */
+function Breakdown({ lines }: { lines: CashFlowLine[] }) {
+  const spending = lines.filter((line) => line.kind === 'spending')
+  const spent = [...new Set(spending.map((line) => line.category))]
+    .map((category) => ({
+      name: category === 'Uncategorized' ? 'No category' : category,
+      amount: negate(addAmounts('0.00', ...spending.filter((line) => line.category === category).map((line) => line.money.amount))),
+    }))
+    // A category that got more back than it cost has no slice.
+    .filter((one) => signOf(one.amount) > 0)
+    .sort((a, b) => signOf(subtract(b.amount, a.amount)))
+  if (!spent.length) return <p className={styles.compared}>No spending</p>
+
+  const rest = spent.slice(SLICES - 1)
+  const parts =
+    spent.length > SLICES
+      ? [...spent.slice(0, SLICES - 1), { name: 'Other', amount: addAmounts(...rest.map((one) => one.amount)) }]
+      : spent
+  const all = addAmounts(...spent.map((one) => one.amount))
+  const shares = parts.map((one) => percentOf(one.amount, all))
+  return (
+    <div className={styles.pie}>
+      <svg viewBox="0 0 100 100" role="img" aria-label="Spending by category">
+        {parts.map((_, i) => {
+          const before = shares.slice(0, i).reduce((sum, share) => sum + share, 0)
+          // A slice ends a little early, so that two of them do not run into each other.
+          const length = Math.max(shares[i]! - 1, 0.5)
+          return (
+            <circle
+              key={i}
+              className={COLOURS[i]}
+              cx="50"
+              cy="50"
+              r="36"
+              pathLength="100"
+              strokeDasharray={`${length} ${100 - length}`}
+              strokeDashoffset={-before}
+            />
+          )
+        })}
+      </svg>
+      <ul>
+        {parts.map((one, i) => (
+          <li key={i}>
+            <i className={COLOURS[i]} aria-hidden="true" />
+            <span>{one.name}</span>
+            <b>{shares[i]}%</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -136,7 +217,7 @@ export function KeptBars({
 }
 
 /** The bars of the year of `month`, with the step from the month before. */
-function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: Omit<Props, 'view' | 'onView'>) {
+function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: Omit<Props, 'view' | 'onView' | 'lines'>) {
   if (!months) return <p className={styles.compared}>Loading…</p>
   return (
     <>
