@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import styles from './Nav.module.css'
 import { at, canSlide, matches, rest, slide, SLIDE } from './slide.ts'
@@ -103,35 +103,46 @@ export function Nav() {
 
 const isPhone = () => matches('(max-width: 768px)')
 
+/** How long the placeholder takes to give way to the page that is drawn under it. */
+const REVEAL = { duration: 150, easing: 'ease-out' }
+
+/** A page in outline: a title, a figure and lines. It stands in for the page beside this one. */
+function outline() {
+  const bones = document.createElement('div')
+  bones.className = styles.skeleton ?? ''
+  bones.setAttribute('aria-hidden', 'true')
+  bones.dataset.skeleton = ''
+  for (const part of [styles.boneTitle, styles.boneFigure, ...Array<string | undefined>(7).fill(styles.boneLine)]) {
+    bones.appendChild(document.createElement('div')).className = `${styles.bone} ${part}`
+  }
+  return bones
+}
+
 /**
  * On a phone, a swipe across a page of the bar goes to the page beside it there, and the page follows
  * the finger. From the last it goes round to the first, and from the first to the last. Not one across the header of the page or its figure, which is swiped for what it shows,
  * and not one in a sheet or a dialog. A tap in the bar slides the same way.
  *
- * The next page is drawn as soon as the finger has chosen a side, so it is there before the finger
- * leaves, and nothing has to wait then. It takes the place of this one, and a copy of this one moves
- * beside it. A finger that lets go too early brings this page back.
+ * Nothing is drawn while the finger is down: drawing a page takes longer than a frame, so the page
+ * under the finger stood still and then jumped, with an empty strip beside it until the next one was
+ * there. Beside the page moves the next one as it was drawn ahead (see TabPreviews), or, while that
+ * is not ready, an outline of a page. When the finger leaves, both slide on, which the browser does
+ * without the script, and the next page itself is drawn meanwhile, hidden under what stands in for
+ * it. That fades away when the page is there and the slide is over. A finger that lets go too early
+ * slides this page back, and nothing was drawn.
  */
 export function useTabSwipe() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   /** What moves: the page, not the bar. */
   const page = useRef<HTMLElement | null>(null)
-  /** The page before, from when it was left until the next one stands in its place. */
-  const left = useRef<{
-    /** Where it goes out: -1 to the left, 1 to the right. */
-    side: -1 | 1
-    offset: number
-    copy: HTMLElement
-    /** The finger is still down, and the pages follow it. */
-    held: boolean
-    /** The next page is drawn, beside the copy. */
-    ready: boolean
-    /** Whether the next page stays. Known when the finger has left. */
-    goes: boolean
-    /** The finger let go too early, and this page is being drawn again. */
-    back: boolean
-  } | null>(null)
+  const skeleton = useRef<HTMLElement | null>(null)
+  /** What stands in for the next page now: that page drawn ahead, or the outline. None at rest. */
+  const cover = useRef<HTMLElement | null>(null)
+  /** The address of the page it stands in for. */
+  const covered = useRef<string | null>(null)
+  /** The page before, from when it was left until the next one is drawn and the slide is over. */
+  const left = useRef<{ copy: HTMLElement; slid: boolean; drawn: boolean } | null>(null)
   const busy = useRef(false)
   /** The address of the page that is drawn; none before the first. */
   const shown = useRef<string | null>(null)
@@ -140,74 +151,72 @@ export function useTabSwipe() {
   const beside = (direction: -1 | 1) =>
     tabs.includes(pathname) ? tabs[(tabs.indexOf(pathname) - direction + tabs.length) % tabs.length] : undefined
 
-  /** Both pages where the finger is. Against the side the page left to, they give a little, and no more. */
-  const follow = (element: HTMLElement) => {
-    const from = left.current
-    if (!from) return
-    const x = from.offset * from.side > 0 ? from.offset : from.offset * 0.3
-    if (!from.ready) {
-      element.style.transform = at(x)
-      return
-    }
-    from.copy.style.transform = at(x)
-    element.style.transform = at(x - from.side * window.innerWidth)
+  const uncover = () => {
+    const over = cover.current
+    cover.current = null
+    if (!over) return
+    for (const animation of over.getAnimations()) animation.cancel()
+    Object.assign(over.style, { visibility: '', transform: '', willChange: '' })
   }
 
-  /** The finger has left, or there was none: both pages move on to where they belong. */
-  const settle = (element: HTMLElement) => {
-    const from = left.current
-    if (!from) return
-    const { side, copy } = from
-    const width = window.innerWidth
-    if (from.goes) {
-      left.current = null
-      slide(copy, side * width, () => copy.remove())
-      slide(element, 0, () => {
-        rest(element)
-        busy.current = false
-      })
-      return
-    }
-    // Back: the page before is drawn again under its copy, which then goes.
-    slide(copy, 0, () => undefined)
-    slide(element, -side * width, () => {
-      from.back = true
-      void navigate(-1)
-    })
+  /**
+   * What stands in for the page at `to`, at `x` over the place of the page. Chosen when the finger
+   * first moves to that side and kept until the swipe is over: a page that gets ready meanwhile does
+   * not take the place of the outline under the finger.
+   */
+  const placeholder = (element: HTMLElement, to: string, x: number) => {
+    const kept = cover.current && covered.current === to && !cover.current.getAnimations().length
+    const ahead = [...document.querySelectorAll<HTMLElement>('[data-preview]')].find(
+      (preview) => preview.dataset.preview === to && preview.dataset.ready === 'true',
+    )
+    const over = kept ? cover.current! : (ahead ?? (skeleton.current ??= outline()))
+    covered.current = to
+    // Another than before when the finger has changed sides; and one may still fade from the swipe before.
+    if (over !== cover.current || over.getAnimations().length) uncover()
+    if (!over.isConnected) element.before(over)
+    cover.current = over
+    Object.assign(over.style, { visibility: 'visible', transform: at(x), willChange: 'transform' })
+    return over
   }
 
-  // Before the new page is painted, so it is never seen in its place before it stands beside the other.
+  /** The next page is drawn and the slide is over: what stood in for it gives way to the page. */
+  const arrive = (element: HTMLElement) => {
+    const from = left.current
+    const over = cover.current
+    if (!from?.slid || !from.drawn || !over) return
+    left.current = null
+    from.copy.remove()
+    element.style.visibility = ''
+    over.animate([{ opacity: 1 }, { opacity: 0 }], REVEAL).onfinish = uncover
+    busy.current = false
+  }
+
+  // Before the new page is painted.
   useLayoutEffect(() => {
     const element = page.current
     const from = left.current
     const first = shown.current === null
     const same = shown.current === pathname
     shown.current = pathname
-    if (!element || !from) {
-      // Not from the page beside it in the bar, as into a project and back: the new page fades in.
-      const main = document.querySelector('main')
-      if (!first && !same && main && canSlide(main)) main.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE)
+    if (element && from) {
+      from.drawn = true
+      arrive(element)
       return
     }
-    if (from.back) {
-      left.current = null
-      from.copy.remove()
-      rest(element)
-      busy.current = false
-      return
-    }
-    // The page before goes on as a copy with the new one beside it, so the screen is never empty
-    // between the two.
-    element.before(from.copy)
-    from.ready = true
-    follow(element)
-    if (!from.held) settle(element)
+    // Not from the page beside it in the bar, as into a project and back: the new page fades in.
+    const main = document.querySelector('main')
+    if (!first && !same && main && canSlide(main)) main.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE)
     // Only when the address changes: what it calls reads what is kept in the refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
 
-  /** Goes to the page on the other side. This page stays where it is until the next one is ready. */
-  const leave = (element: HTMLElement, side: -1 | 1, to: string, held = false) => {
+  /**
+   * Goes to the page on the other side. A copy of this page slides out from `offset`, and the
+   * placeholder slides in beside it. The page itself stays in its place, hidden, and the next one is
+   * drawn into it.
+   */
+  const leave = (element: HTMLElement, side: -1 | 1, to: string, offset = 0) => {
+    const width = window.innerWidth
     const copy = element.cloneNode(true) as HTMLElement
     copy.inert = true
     copy.setAttribute('aria-hidden', 'true')
@@ -217,10 +226,20 @@ export function useTabSwipe() {
       top: `${-window.scrollY}px`,
       left: '0',
       right: '0',
-      transform: '',
-      willChange: 'transform',
+      transform: at(offset),
     })
-    left.current = { side, offset: 0, copy, held, ready: false, goes: true, back: false }
+    const state = { copy, slid: false, drawn: false }
+    left.current = state
+    busy.current = true
+    const over = placeholder(element, to, offset - side * width)
+    element.before(copy)
+    rest(element)
+    element.style.visibility = 'hidden'
+    slide(over, 0, () => undefined)
+    slide(copy, side * width, () => {
+      state.slid = true
+      arrive(element)
+    })
     void navigate(to)
   }
 
@@ -243,70 +262,41 @@ export function useTabSwipe() {
       const element = page.current
       if (!element) return
       element.style.willChange = 'transform'
-      const next = beside(offset < 0 ? -1 : 1)
-      // The first move says which side: the page there is drawn now, while the finger is still down.
-      if (!left.current && next && canSlide(element)) leave(element, offset < 0 ? -1 : 1, next, true)
-      if (left.current) {
-        left.current.offset = offset
-        follow(element)
+      const side = offset < 0 ? -1 : 1
+      const next = beside(side)
+      if (next && canSlide(element)) {
+        element.style.transform = at(offset)
+        placeholder(element, next, offset - side * window.innerWidth)
         return
       }
       // With no page on that side, as on a page that is not in the bar, it gives a little, and no more.
       element.style.transform = at(next ? offset : offset * 0.3)
     },
-    onEnd({ completed, direction }) {
+    onEnd({ completed, direction, offset }) {
       const element = page.current
       if (!element) return
-      const from = left.current
-      if (from) {
-        busy.current = true
-        from.held = false
-        from.goes = completed && direction === from.side
-        // A page that is not drawn yet settles when it is.
-        if (from.ready) settle(element)
-        return
-      }
       const next = completed ? beside(direction) : undefined
       if (!canSlide(element)) {
         rest(element)
         if (next) void navigate(next)
-      } else {
-        busy.current = true
-        slide(element, 0, () => {
-          rest(element)
-          busy.current = false
-        })
+        return
       }
+      if (next) {
+        leave(element, direction, next, offset)
+        return
+      }
+      // Let go too early, or nothing on that side: back to where it was.
+      busy.current = true
+      slide(element, 0, () => {
+        rest(element)
+        busy.current = false
+      })
+      if (cover.current) slide(cover.current, -direction * window.innerWidth, uncover)
     },
   })
 
   return {
-    onTouchStart(event: TouchEvent<HTMLElement>) {
-      drag.onTouchStart(event)
-      // The next page takes the place of what the finger is on, and what is taken out of the page
-      // still hears of its finger, but the shell does not any more. So the rest is heard there.
-      const heard = new AbortController()
-      const options = { signal: heard.signal, passive: true }
-      const on = event.target
-      const touch = (native: Event) => native as unknown as TouchEvent<HTMLElement>
-      on.addEventListener('touchmove', (native) => drag.onTouchMove(touch(native)), options)
-      on.addEventListener(
-        'touchend',
-        (native) => {
-          heard.abort()
-          drag.onTouchEnd(touch(native))
-        },
-        options,
-      )
-      on.addEventListener(
-        'touchcancel',
-        () => {
-          heard.abort()
-          drag.onTouchCancel()
-        },
-        options,
-      )
-    },
+    ...drag,
     onClickCapture(event: MouseEvent<HTMLElement>) {
       const link = (event.target as Element).closest('nav a')
       const to = link?.getAttribute('href')
@@ -315,10 +305,9 @@ export function useTabSwipe() {
       const marked = link?.closest('ul')?.querySelector('[aria-current]')?.getAttribute('href')
       const from = tabs.indexOf(marked ?? pathname)
       if (to === pathname || from < 0 || !tabs.includes(to) || tabs.indexOf(to) === from) return
-      // The link does not go there itself: the page goes out beside the one that comes in.
+      // The link does not go there itself: the page goes out beside what comes in for the next one.
       event.preventDefault()
       page.current = element
-      busy.current = true
       leave(element, tabs.indexOf(to) > from ? -1 : 1, to)
     },
   }

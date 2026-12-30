@@ -16,6 +16,7 @@ import { EmptyPage } from './components/EmptyPage.tsx'
 import notice from './components/Notice.module.css'
 import { Nav, useTabSwipe } from './components/Nav.tsx'
 import { SignIn } from './components/SignIn.tsx'
+import { TabPreviews } from './components/TabPreviews.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
 import { createPersonClient } from './data/person-client.ts'
 import { DataContext } from './data/queries.ts'
@@ -105,12 +106,14 @@ function Page() {
   )
 }
 
-function Shell({ children }: { children?: ReactNode }) {
+/** `beside` stands next to the page, not in it: it does not move with the page. */
+function Shell({ children, beside }: { children?: ReactNode; beside?: ReactNode }) {
   const swipe = useTabSwipe()
   return (
     <div className={styles.shell} {...swipe}>
       <Nav />
       <main className={styles.content}>{children}</main>
+      {beside}
     </div>
   )
 }
@@ -146,7 +149,7 @@ function SampleApp() {
   return (
     <PersonContext value={SAMPLE_SESSION}>
       <DataContext value={source}>
-        <Shell>
+        <Shell beside={<TabPreviews />}>
           <Toasts />
           <Page />
         </Shell>
@@ -185,7 +188,7 @@ function Workspace({ person }: { person: Person | null }) {
     <QueryClientProvider client={queryClient}>
       <PersonContext value={session}>
         <DataContext value={source}>
-          <Shell>
+          <Shell beside={person && <TabPreviews />}>
             {person && (
               <p className={styles.person}>
                 <Link to="/sharing">{person.name} · Accounts and sharing</Link>

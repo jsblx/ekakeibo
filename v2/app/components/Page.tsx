@@ -14,6 +14,7 @@ import controls from './Controls.module.css'
 import type { CurrencyChoice } from './currency.ts'
 import { Icon } from './Icon.tsx'
 import styles from './Page.module.css'
+import { PreviewContext } from './preview.ts'
 import { useIsPhone } from './useIsPhone.ts'
 import { ChoiceList, Sheet } from './Sheet.tsx'
 import { at, canSlide, rest, slide, SLIDE } from './slide.ts'
@@ -86,6 +87,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
   const [sheet, setSheet] = useState<'choice' | 'filter' | null>(null)
   const [asked, setAsked] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const preview = useContext(PreviewContext)
   const bar = useRef<HTMLDivElement>(null)
   const titles = useRef<HTMLDivElement>(null)
   const chosen = useRef<HTMLSpanElement>(null)
@@ -93,6 +95,8 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
   const searching = search !== undefined && (asked || search.value !== '')
 
   useEffect(() => {
+    // A page drawn ahead stands at its top, whatever the page on the screen is scrolled to.
+    if (preview) return
     const check = () => {
       const element = bar.current
       if (!element) return
@@ -108,7 +112,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
     check()
     window.addEventListener('scroll', check, { passive: true })
     return () => window.removeEventListener('scroll', check)
-  }, [])
+  }, [preview])
 
   // A choice that does not fit beside the title goes below it, instead of being cut off.
   useLayoutEffect(() => {
@@ -138,7 +142,8 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
 
   return (
     <>
-      <title>{`${title} · eKakeibo`}</title>
+      {/* The title is that of the page on the screen, not of one drawn ahead. */}
+      {!preview && <title>{`${title} · eKakeibo`}</title>}
       <div ref={bar} className={`${styles.bar} ${small ? styles.scrolled : ''}`} data-header>
         {searching ? (
           <>

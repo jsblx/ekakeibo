@@ -1,7 +1,8 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import styles from './DataList.module.css'
 import { Icon } from './Icon.tsx'
+import { PreviewContext } from './preview.ts'
 import { Sheet, SheetButton } from './Sheet.tsx'
 import { useHold } from './useHold.ts'
 
@@ -136,9 +137,16 @@ interface Props<T> {
  * page itself scrolls. A row is a table row where the list is wide enough for it, and a stacked row
  * from edge to edge where it is not, as on a phone.
  */
+/** For a list in a page drawn ahead: it does not follow the window, which another page scrolls. */
+const STILL = {
+  initialOffset: 0,
+  observeElementOffset: (_: unknown, tell: (offset: number, isScrolling: boolean) => void) => tell(0, false),
+}
+
 export function DataList<T>(props: Props<T>) {
   const { label, columns, emptyText, onEndReached, rowOf, classOf, openFirst = false, tableFrom = TABLE_WIDTH, ...given } = props
   const body = useRef<HTMLDivElement>(null)
+  const preview = useContext(PreviewContext)
   const [offset, setOffset] = useState(0)
   const [stacked, setStacked] = useState(true)
   // By the key of the entry, so that it is still the same row after the list has changed.
@@ -166,7 +174,8 @@ export function DataList<T>(props: Props<T>) {
   useLayoutEffect(() => {
     const measure = () => {
       if (!body.current) return
-      setOffset(body.current.getBoundingClientRect().top + window.scrollY)
+      // A page drawn ahead stands fixed at its top, wherever the window is scrolled to.
+      setOffset(body.current.getBoundingClientRect().top + (preview ? 0 : window.scrollY))
       // With its fraction: 829.6px is not yet a table.
       setStacked(body.current.getBoundingClientRect().width < tableFrom)
     }
@@ -176,7 +185,7 @@ export function DataList<T>(props: Props<T>) {
     observer.observe(document.body)
     if (body.current) observer.observe(body.current)
     return () => observer.disconnect()
-  }, [empty, tableFrom])
+  }, [empty, tableFrom, preview])
 
   const getItemKey = useCallback((index: number) => entries[index]?.key ?? index, [entries])
   const virtualizer = useWindowVirtualizer<HTMLDivElement>({
@@ -188,6 +197,7 @@ export function DataList<T>(props: Props<T>) {
     // Without this, a row that changes height moves the page while the browser is still reporting
     // sizes, and it logs "ResizeObserver loop completed with undelivered notifications".
     useAnimationFrameWithResizeObserver: true,
+    ...(preview && STILL),
   })
 
   const virtualItems = virtualizer.getVirtualItems()

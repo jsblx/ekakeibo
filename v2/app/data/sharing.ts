@@ -33,7 +33,9 @@ function useList<T>(path: string, read: (source: DataSource) => Promise<T>) {
   return useQuery({ queryKey: ['data', path], queryFn: () => read(source), networkMode: 'always' })
 }
 
-export const useAccountDetails = () => useList('accounts', (source) => source.listAccountDetails())
+// Not under the key of useAccounts: the sample data answers the two differently, and with the pages
+// of the bar drawn ahead (TabPreviews) both are asked for at the same time.
+export const useAccountDetails = () => useList('account-details', (source) => source.listAccountDetails())
 export const useGroups = () => useList('groups', (source) => source.listGroups())
 export const useInvitations = () => useList('invitations', (source) => source.listInvitations())
 

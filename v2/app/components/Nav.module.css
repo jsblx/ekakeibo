@@ -121,3 +121,39 @@
     transition: none;
   }
 }
+
+/* Stands in for the page beside this one while a swipe moves between them: see useTabSwipe. */
+.skeleton {
+  position: fixed;
+  inset: 0;
+  /* Over the page and its header, under the bar. */
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: calc(env(safe-area-inset-top) + var(--space-4)) var(--space-4) 0;
+  background-color: var(--color-bg);
+  pointer-events: none;
+  /* Out of sight until a swipe shows it. */
+  visibility: hidden;
+}
+
+.bone {
+  flex: none;
+  border-radius: var(--radius-md);
+  background-color: var(--color-band);
+}
+
+.boneTitle {
+  width: 40%;
+  height: 28px;
+}
+
+.boneFigure {
+  height: 132px;
+}
+
+.boneLine {
+  height: 44px;
+  background-color: var(--color-tint);
+}
