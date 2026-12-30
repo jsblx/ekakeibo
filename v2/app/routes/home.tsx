@@ -25,6 +25,7 @@ import {
   useCashFlow,
   useCashFlowMonths,
   useForecast,
+  useAddsPayments,
   useSavesBooks,
   useTransactions,
 } from '../data/queries.ts'
@@ -346,6 +347,7 @@ export default function Home() {
   const day = today()
   const month = day.slice(0, 7)
   const savesBooks = useSavesBooks()
+  const addsPayments = useAddsPayments()
   // The currency that was on the screen when the drawer was opened, as long as it is open.
   const [adding, setAdding] = useState<Currency | null>(null)
   const [view, setView] = useState<GraphView>('accounts')
@@ -434,7 +436,7 @@ export default function Home() {
         title="Home"
         shortTitle="What we have"
         short={balance !== undefined && currency ? formatMoney({ amount: balance, currency }) : undefined}
-        add={savesBooks && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
+        add={addsPayments && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
       >
         {have && cash && balance !== undefined && currency && (
           <Hero expandable onSwipe={swipe} canSwipe={() => currencies.length > 1} at={currencies.indexOf(currency)} onTap={() => show(view === 'accounts' ? 'kept' : 'accounts')}>

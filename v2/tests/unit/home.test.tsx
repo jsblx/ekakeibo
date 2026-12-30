@@ -1543,12 +1543,21 @@ test.each([
   expect(posted).toEqual([expect.objectContaining({ accountId: account, amount: '-100' })])
 })
 
-test('with no account of one\'s own in the currency on Home, no other takes the transaction', async () => {
-  const shared = { id: 'd', name: 'Theirs', currency: 'PHP', ownerId: 'them', isMine: false }
-  const { dialog } = await addFromHome('PHP', [...CAD_ONLY, shared])
-  await waitFor(() => expect(text(dialog)).toContain('you have none of your own in PHP yet'))
+test('with no account in the currency on Home, no other takes the transaction', async () => {
+  const { dialog } = await addFromHome('PHP', CAD_ONLY)
+  await waitFor(() => expect(text(dialog)).toContain('you have none in PHP yet'))
   expect(dialog.querySelector('form')).toBeNull()
   expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull()
+})
+
+test('an account that is shared with the person takes a transaction from Home, named with its owner', async () => {
+  const shared = { id: 'd', name: 'Theirs', currency: 'PHP', ownerId: 'them', ownerName: 'Robin Sample', isMine: false }
+  const { posted, dialog } = await addFromHome('PHP', [...CAD_ONLY, shared])
+  await waitFor(() => expect(offered(dialog)).toEqual(['Theirs (Robin Sample, PHP)']))
+  expect(within(dialog).queryByRole('button', { name: 'Split into parts' })).toBeNull()
+  fillAndSave(dialog, 'PHP')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(posted).toEqual([expect.objectContaining({ accountId: 'd', amount: '-100' })])
 })
 
 test('while the accounts are not there, the drawer from Home stays in its currency and saves nothing', async () => {
@@ -1707,7 +1716,7 @@ test('a payment dated next January is in the balance on Transactions, but not ye
 
   // The CAD accounts, each with the balance after its newest payment.
   const newest = new Map<string, Transaction>()
-  for (const accountId of ['chequing', 'savings']) {
+  for (const accountId of ['chequing', 'savings', 'joint']) {
     newest.set(accountId, (await later.listTransactions({ accountIds: [accountId] })).items[0]!)
   }
   expect([...newest.values()].some(({ date }) => date >= '2027-01-01')).toBe(true)

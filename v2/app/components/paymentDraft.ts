@@ -64,6 +64,8 @@ export interface Saved extends Fields {
   version?: string
   /** The other side, if the payment is one side of a transfer. */
   other?: Split['other']
+  /** Who added it, if not the owner of the account. */
+  addedBy?: string
   /** Null for a payment that is not split. */
   parts: SavedPart[] | null
   /** Whether it is a side of a transfer itself. In a split payment, the parts say so. */

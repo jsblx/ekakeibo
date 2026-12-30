@@ -7,7 +7,7 @@ import type { AccountDetails, Group, Invitation, Person } from '../sharing-types
 import type { Transaction } from '../types.ts'
 import { ACCOUNTS, OPENING } from './records.ts'
 
-/** Who the sample books belong to: the `ownerId` of their accounts. */
+/** Who the sample books belong to: the `ownerId` of their accounts, but for the one that is shared with them. */
 export const SAMPLE_PERSON: Person = { id: 'me', name: 'Sample Person', email: 'sample.person@example.com' }
 
 const OTHER = { id: 'robin', name: 'Robin Sample', email: 'robin.sample@example.com' }
@@ -38,7 +38,7 @@ export function sampleSharing(transactions: Transaction[]): {
     const openingBalance = fromMinorUnits(OPENING[account.id] ?? 0n, 2)
     return {
       ...account,
-      ownerName: SAMPLE_PERSON.name,
+      ownerName: account.ownerName ?? SAMPLE_PERSON.name,
       openingBalance,
       balance: transactions.find((t) => t.accountId === account.id)?.balance ?? openingBalance,
       shares: account.id === SHARED ? [{ groupId: HOUSEHOLD.id, personId: OTHER.id }] : [],

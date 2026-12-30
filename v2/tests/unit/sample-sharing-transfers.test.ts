@@ -22,7 +22,7 @@ async function allTransactions() {
 }
 
 describe('accounts and sharing', () => {
-  test('the accounts are those of the sample books, owned by the sample person, with their balances', async () => {
+  test('the accounts are those of the sample books, all but one owned by the sample person, with their balances', async () => {
     const data = source()
     const accounts = await data.listAccountDetails()
     const { balances } = await data.getAccountSummary({ month: TODAY.slice(0, 7) })
@@ -30,7 +30,11 @@ describe('accounts and sharing', () => {
       (await data.listAccounts()).map(({ id, name, currency }) => ({ id, name, currency })),
     )
     for (const account of accounts) {
-      expect(account).toMatchObject({ ownerId: SAMPLE_PERSON.id, ownerName: SAMPLE_PERSON.name, isMine: true })
+      expect(account).toMatchObject(
+        account.id === 'joint'
+          ? { name: 'Joint Household', ownerId: 'robin', ownerName: 'Robin Sample', isMine: false, shares: [] }
+          : { ownerId: SAMPLE_PERSON.id, ownerName: SAMPLE_PERSON.name, isMine: true },
+      )
       expect(account.openingBalance).toMatch(/^\d+\.\d\d$/)
       expect(account.balance).toBe(balances.find(({ accountId }) => accountId === account.id)!.balance)
     }

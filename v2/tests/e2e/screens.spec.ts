@@ -206,7 +206,8 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   const hero = page.locator('[data-hero]')
   const figure = hero.locator('dd')
   await expect(figure).toContainText(/C\$[\d,]+\.\d\d/)
-  await expect(hero).toContainText('in 2 accounts')
+  // Two of the sample person's own, and the joint one that is shared with them.
+  await expect(hero).toContainText('in 3 accounts')
   await expect(hero.getByRole('list', { name: 'In other currencies' }).getByRole('listitem')).toHaveCount(2)
   await expect(hero).toContainText(/this month/)
   // The line of what was in the accounts, named in words.
@@ -236,8 +237,10 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
       await expect(row.getByRole('button', { name: /^See transactions: / })).toBeVisible()
     }
   }
-  // Sample data saves no books, so there is nothing to add, edit or delete.
-  await expect(page.getByRole('main').getByRole('button', { name: /^(add|edit|delete) /i })).toHaveCount(0)
+  // Sample data saves no books, so there is nothing to add, edit or delete, but a payment.
+  await expect(
+    page.getByRole('main').getByRole('button', { name: /^(add(?! transaction)|edit|delete) /i }),
+  ).toHaveCount(0)
   await expectNoSidewaysScroll(page)
   await expectTouchTargets(page)
   await screenshot(page, 'home')
@@ -265,7 +268,8 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await page.getByRole('dialog').getByRole('button', { name: 'USD' }).click()
   await expect(figure).toContainText(/\$[\d,]+\.\d\d/)
   await expect(hero).toContainText('in 1 account')
-  await expect(page.getByRole('button', { name: /add transaction/i })).toHaveCount(0)
+  // A payment can be added in the sample books, and is kept until the page is read again.
+  await expect(page.getByRole('button', { name: /add transaction/i }).first()).toBeVisible()
 
   // Scrolled, the header names the figure, where the page is high enough to get that far.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })

@@ -51,7 +51,8 @@ describe('reports', () => {
   test('year on year, cost ratios and the trend say what the transactions say', async () => {
     const data = source()
     const spent = async (month: string) => {
-      const { totals } = await data.listTransactions({ categoryIds: ['Groceries'], currency: 'CAD', month })
+      // Also what was paid from the joint account, in its owner's category of the same name.
+      const { totals } = await data.listTransactions({ categoryIds: ['Groceries', 'robin:Groceries'], currency: 'CAD', month })
       return negate(totals[0]!.amount)
     }
     const months = ['2030-01', '2030-02', '2030-03', '2030-04', '2030-05', '2030-06']

@@ -164,6 +164,79 @@ test('adds a payment, and an income category says which way the money went', asy
   await waitFor(() => expect(onClose).toHaveBeenCalled())
 })
 
+test('a new payment can go to an account that is shared with the person, with a category of its owner and no split', async () => {
+  await open()
+  const account = field('Account') as unknown as HTMLSelectElement
+  expect([...account.options].map((option) => option.text)).toContain('Joint Household (Robin Sample, CAD)')
+  type('Category', 'Coffee')
+  type('Account', 'joint')
+  // One's own category does not fit there, and only those of the owner are offered.
+  const category = field('Category') as unknown as HTMLSelectElement
+  expect(category.value).toBe('')
+  expect([...category.options].map((option) => [option.text, option.value])).toEqual([
+    ['Choose', ''],
+    ['Dining out', 'robin:Dining out'],
+    ['Groceries', 'robin:Groceries'],
+    ['Utilities', 'robin:Utilities'],
+  ])
+  expect(screen.queryByRole('button', { name: 'Split into parts' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Pair as transfer…' })).toBeNull()
+  type('Category', 'robin:Groceries')
+  type('Amount in CAD', '40')
+  type('What for', 'Lamp oil')
+  await submit()
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      path: 'transactions',
+      body: expect.objectContaining({ accountId: 'joint', amount: '-40', categoryId: 'robin:Groceries' }) as unknown,
+    },
+  ])
+  expect((sent[0]!.body as { parts?: unknown }).parts).toBeUndefined()
+
+  // Back on one's own account, one's own categories and the split are there again.
+  cleanup()
+  await open()
+  type('Account', 'joint')
+  type('Account', 'chequing')
+  expect(screen.getByRole('option', { name: 'Coffee' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Split into parts' })).toBeTruthy()
+})
+
+test('a split is not moved to an account that is shared with the person', async () => {
+  await open()
+  tap('Split into parts')
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Joint Household (Robin Sample, CAD)' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Rainy Day Savings (CAD)' }).disabled).toBe(false)
+})
+
+test('a saved payment of one\'s own is not offered the account of somebody else', async () => {
+  await open(saved)
+  expect(screen.queryByRole('option', { name: /Joint Household/ })).toBeNull()
+})
+
+test('a payment that the other person added says so, to the owner and to that person', async () => {
+  await open({ ...saved, addedBy: 'Robin Sample' })
+  expect(screen.getByText('Added by Robin Sample')).toBeTruthy()
+  cleanup()
+  await open(saved)
+  expect(screen.queryByText(/Added by/)).toBeNull()
+  cleanup()
+
+  render(
+    <QueryClientProvider client={newClient()}>
+      <DataContext.Provider value={moreFromServer(source)}>
+        <PaymentDrawer transaction={{ ...saved, isMine: false, addedBy: 'Sample Person' }} onClose={onClose} />
+      </DataContext.Provider>
+    </QueryClientProvider>,
+  )
+  const dialog = screen.getByRole('dialog', { name: 'Category and note' })
+  expect(dialog.textContent).toContain('Added by Sample Person')
+  // Still only the category and the note.
+  expect(within(dialog).getAllByRole('textbox')).toHaveLength(1)
+  expect(within(dialog).queryByRole('button', { name: /Delete|Split/ })).toBeNull()
+})
+
 test('splits while adding, and says above Save what is still unassigned', async () => {
   await open()
   type('Amount in CAD', '96.40')

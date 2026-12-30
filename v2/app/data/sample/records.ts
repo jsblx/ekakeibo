@@ -14,7 +14,12 @@ export const ACCOUNTS: Account[] = [
   { ...mine, id: 'peso', name: 'Peso Savings', currency: 'PHP' },
   { ...mine, id: 'wallet', name: 'Pocket Wallet', currency: 'PHP' },
   { ...mine, id: 'travel', name: 'Travel Card', currency: 'USD' },
+  // Of the other member of the household, who shares it with the sample person.
+  { id: 'joint', name: 'Joint Household', currency: 'CAD', ownerId: 'robin', ownerName: 'Robin Sample', isMine: false },
 ]
+
+/** The one account that belongs to somebody else. */
+export const JOINT = 'joint'
 
 export interface Rule extends Item {
   accountId: string
@@ -70,6 +75,19 @@ export const RULES: Rule[] = [
   rule('travel', 'Leisure', 'Software', 2, [500, 2_200], ['Photo storage', 'Editing app'], monthly(3_500n)),
 ]
 
+/**
+ * What is paid from the joint account, in the categories of its owner. Each has the same name, and so
+ * the same code, as one of the sample person's own, whose budget counts it too.
+ */
+export const JOINT_RULES: Rule[] = [
+  rule(JOINT, 'Food', 'Groceries', 3, [3_000, 9_000], ['Household groceries', 'Market stall']),
+  rule(JOINT, 'Food', 'Dining out', 1, [2_500, 6_000], ['Dinner for two']),
+  rule(JOINT, 'Housing', 'Utilities', 1, [3_000, 6_500], ['Heating bill']),
+]
+
+/** The id of a category of the owner of the joint account; those of the sample person have their name as id. */
+export const jointCategory = (item: string) => `robin:${item}`
+
 /** So many months ago, budgets went up to this many percent of what they are now. */
 const RAISES = [
   { monthsAgo: 8, percent: 94n },
@@ -115,6 +133,7 @@ export const OPENING: Record<string, bigint> = {
   peso: 4_500_000n,
   wallet: 60_000_000n,
   travel: 120_000n,
+  joint: 900_000n,
 }
 
 /** A small repeatable random number generator (mulberry32), from 0 up to 1. */
@@ -202,6 +221,30 @@ export function makeRecords(today: string, monthCount = MONTHS): {
       accountName: chequing.name,
       money: { amount, currency: chequing.currency },
     })
+  }
+  // The joint account, with numbers of its own and made after all the others, so that those stay as they are.
+  const jointRandom = randomNumbers(21)
+  const jointUpTo = (count: number) => Math.floor(jointRandom() * count)
+  const joint = accounts.get(JOINT)!
+  for (let back = monthCount - 1; back >= 0; back--) {
+    const month = addMonths(today.slice(0, 7), -back)
+    const lastDay = back === 0 ? Number(today.slice(8)) : 28
+    for (const { item, times, range, descriptions } of JOINT_RULES) {
+      for (let i = 0; i < times; i++) {
+        const [low, high] = range
+        transactions.push({
+          id: `t${String(transactions.length).padStart(6, '0')}`,
+          date: `${month}-${String(1 + jointUpTo(lastDay)).padStart(2, '0')}`,
+          description: descriptions[jointUpTo(descriptions.length)]!,
+          categoryId: jointCategory(item),
+          item,
+          isMine: false,
+          accountId: joint.id,
+          accountName: joint.name,
+          money: { amount: negate(fromMinorUnits(BigInt(low + jointUpTo(high - low + 1)), 2)), currency: joint.currency },
+        })
+      }
+    }
   }
   // From the time when a note was written for an account and not on a payment.
   const wallet = accounts.get('wallet')!

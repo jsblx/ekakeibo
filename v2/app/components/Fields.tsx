@@ -61,9 +61,12 @@ const optionGroups = (groups: [string, Category[]][]) =>
     </optgroup>
   ))
 
-/** What a select of one's own categories offers; `none` is what stands for no category. */
-export function CategoryOptions({ none }: { none: string }) {
-  const { groups } = useCategoryGroups()
+/**
+ * What a select of categories offers: one's own, or with `ownerId` those of the owner of a shared
+ * account. `none` is what stands for no category.
+ */
+export function CategoryOptions({ none, ownerId }: { none: string; ownerId?: string }) {
+  const { groups } = useCategoryGroups(ownerId)
   return (
     <>
       <option value="">{none}</option>

@@ -72,14 +72,14 @@ async function done(call: Mock<(...sent: never[]) => Promise<void>>, times = 1) 
 
 test('More names the accounts and the group, and the You row shows the sample person', async () => {
   show('/more')
-  expect(await screen.findByText('5 accounts, 1 group')).toBeTruthy()
+  expect(await screen.findByText('6 accounts, 1 group')).toBeTruthy()
   expect(tableRow('Sample Person')).toContain('sample.person@example.com')
   noError()
 })
 
 test('on More, renaming and signing out finish without an error, and the person stays', async () => {
   const source = show('/more')
-  await screen.findByText('5 accounts, 1 group')
+  await screen.findByText('6 accounts, 1 group')
   fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
   const dialog = screen.getByRole('dialog', { name: 'Your name' })
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Somebody Else' } })
@@ -104,6 +104,7 @@ test('Accounts and sharing shows the invitation, the accounts, the group and the
   expect(tableRow('Everyday Chequing')).toContain('You and Robin Sample')
   expect(tableRow('Everyday Chequing')).toContain('C$')
   expect(tableRow('Peso Savings')).toContain('Only you')
+  expect(tableRow('Joint Household')).toContain('Belongs to Robin Sample')
   const group = screen.getByRole('group', { name: 'Household' })
   expect(words(group)).toContain('Sample Person')
   expect(words(group)).toContain('robin.sample@example.com')

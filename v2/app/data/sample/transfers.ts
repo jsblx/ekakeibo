@@ -44,17 +44,19 @@ function suggestedPair(transactions: Transaction[]): TransferSuggestion[] {
 }
 
 /** `transactions` and `looseEntries` newest first. */
-export function sampleTransfers(transactions: Transaction[], looseEntries: LooseEntry[]) {
+export function sampleTransfers(all: Transaction[], looseEntries: LooseEntry[]) {
+  // Only one's own payments are paired. `all` is the list of the books, which grows.
+  const own = () => all.filter((t) => t.isMine)
   // What is asked for by an id that is not in the books is answered with the newest, never with an error.
-  const transactionOf = (id: string) => transactions.find((t) => t.id === id) ?? transactions[0]!
+  const transactionOf = (id: string) => all.find((t) => t.id === id) ?? all[0]!
 
   return {
-    suggestions: suggestedPair(transactions),
+    suggestions: suggestedPair(own()),
 
     /** As the server chooses: on another account, close in time, the other way, and in one currency the same amount. */
     candidates(id: string, account: string): TransferSide[] {
       const one = transactionOf(id)
-      return transactions
+      return own()
         .filter(
           (t) =>
             t.accountId !== one.accountId &&
@@ -86,8 +88,8 @@ export function sampleTransfers(transactions: Transaction[], looseEntries: Loose
     looseEntry: (id: string): LooseEntry => looseEntries.find((entry) => entry.id === id) ?? looseEntries[0]!,
 
     sharedPayment(id: string): SharedPayment {
-      const { date, description, categoryId, accountId, accountName, money, isMine } = transactionOf(id)
-      return { id, date, description, categoryId, accountId, accountName, money, isMine }
+      const { date, description, categoryId, accountId, accountName, money, isMine, note, addedBy } = transactionOf(id)
+      return { id, date, description, categoryId, accountId, accountName, money, isMine, ...(note && { note }), ...(addedBy && { addedBy }) }
     },
   }
 }

@@ -20,6 +20,11 @@ export function useSource(): DataSource {
 const read = { networkMode: 'always', placeholderData: keepPreviousData } as const
 
 export const useSavesBooks = () => useSource().savesBooks
+/** Whether "Add transaction" is offered. */
+export function useAddsPayments() {
+  const { savesBooks, addsPayments = false } = useSource()
+  return savesBooks || addsPayments
+}
 
 export function useAccounts() {
   const source = useSource()

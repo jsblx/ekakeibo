@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addAmounts, negate, subtract, totalsByCurrency } from '../../app/data/money.ts'
+import { addAmounts, negate, signOf, subtract, totalsByCurrency } from '../../app/data/money.ts'
 import { createSampleSource, PAGE_SIZE } from '../../app/data/sample/source.ts'
 import type { DataSource, Transaction, TransactionFilter } from '../../app/data/types.ts'
 
@@ -83,7 +83,11 @@ describe('budgets and cash flow', () => {
     const budget = (await data.listBudgets({})).lines.find((line) => line.id === 'CAD:Food:Groceries')!
     const flow = (await data.getCashFlow({ month: '2030-06' })).lines.find((line) => line.id === budget.id)!
     expect(flow.money).toEqual({ amount: sum, currency: 'CAD' })
-    expect(budget.used).toBe(sum.replace('-', ''))
+    // The budget also counts the joint account, which Cash Flow has in a line of its owner.
+    const theirs = (await data.getCashFlow({ month: '2030-06' })).lines.find((line) => line.id === 'robin:CAD:Food:Groceries')!
+    expect(theirs).toMatchObject({ ownerName: 'Robin Sample', categoryId: 'robin:Groceries' })
+    expect(signOf(theirs.money.amount)).toBe(-1)
+    expect(budget.used).toBe(negate(addAmounts(sum, theirs.money.amount)))
   })
 
   test('give the part of a yearly budget up to this month', async () => {
@@ -220,5 +224,92 @@ describe('the figures of accounts', () => {
     expect(one.currencies.map((line) => [line.currency, line.balance])).toEqual([
       ['PHP', balances.find((b) => b.accountId === 'wallet')!.balance],
     ])
+  })
+})
+
+describe('the account that is shared with the sample person', () => {
+  const payment = { accountId: 'joint', date: '2030-06-14', description: 'Lamp oil', amount: '-40.00', categoryId: 'robin:Groceries' }
+  const add = (data: DataSource, body: object) => data.change({ method: 'POST', path: 'transactions', body }, {})
+  const groceries = async (data: DataSource) =>
+    (await data.listBudgets({})).lines.find((line) => line.id === 'CAD:Food:Groceries')!
+
+  test('belongs to somebody else, whose categories have ids of their own and the codes of the same items', async () => {
+    const data = source()
+    const shared = (await data.listAccounts()).filter((account) => !account.isMine)
+    expect(shared).toEqual([
+      { id: 'joint', name: 'Joint Household', currency: 'CAD', ownerId: 'robin', ownerName: 'Robin Sample', isMine: false },
+    ])
+    const categories = await data.listCategories()
+    const theirs = categories.filter((category) => category.ownerId === 'robin')
+    expect(theirs.map(({ id, isMine }) => [id, isMine])).toEqual([
+      ['robin:Dining out', false],
+      ['robin:Groceries', false],
+      ['robin:Utilities', false],
+    ])
+    for (const { code, item } of theirs) {
+      expect(categories.find((own) => own.isMine && own.item === item)!.code).toBe(code)
+    }
+    const rows = await allTransactions(data, { accountIds: ['joint'] })
+    expect(rows.length).toBeGreaterThan(50)
+    for (const row of rows) expect(row).toMatchObject({ isMine: false, categoryId: `robin:${row.item}` })
+  })
+
+  test('takes a transaction, which names who added it and counts in the budget of the same code', async () => {
+    const data = source()
+    const before = await groceries(data)
+    const months = async () =>
+      (await data.listBudgetMonths({ from: '2030-06', until: '2030-06' })).find((one) => one.currency === 'CAD')!.months[0]!.spent
+    const spentBefore = await months()
+    await add(data, { ...payment, note: 'For the porch' })
+
+    const [added] = (await data.listTransactions({ accountIds: ['joint'], search: 'Lamp oil' })).items
+    expect(added).toMatchObject({
+      date: '2030-06-14',
+      item: 'Groceries',
+      categoryId: 'robin:Groceries',
+      money: { amount: '-40.00', currency: 'CAD' },
+      note: 'For the porch',
+      addedBy: 'Sample Person',
+      isMine: false,
+    })
+    expect(await data.getSharedPayment(added!.id)).toMatchObject({ addedBy: 'Sample Person', isMine: false })
+    const after = await groceries(data)
+    expect(after.used).toBe(addAmounts(before.used, '40.00'))
+    expect(after.remaining).toBe(subtract(before.remaining, '40.00'))
+    expect(await months()).toBe(addAmounts(spentBefore, '40.00'))
+  })
+
+  test('takes neither a split nor a category of the sample person', async () => {
+    const data = source()
+    const { total } = await data.listTransactions({})
+    await expect(add(data, { ...payment, categoryId: null, parts: [{ amount: '-40.00', categoryId: null }] })).rejects.toMatchObject({ status: 403 })
+    await expect(add(data, { ...payment, categoryId: 'Groceries' })).rejects.toMatchObject({ status: 403 })
+    expect((await data.listTransactions({})).total).toBe(total)
+    // Without a category it is taken.
+    await add(data, { ...payment, categoryId: null })
+    expect((await data.listTransactions({})).total).toBe(total + 1)
+  })
+
+  test('its rows cannot be edited, split or deleted, also not the one that the sample person added', async () => {
+    const data = source()
+    await add(data, payment)
+    const rows = (await data.listTransactions({ accountIds: ['joint'] })).items
+    const added = rows.find((row) => row.addedBy)!
+    const other = rows.find((row) => !row.addedBy)!
+    for (const { id } of [added, other]) {
+      await expect(data.change({ method: 'PATCH', path: `transactions/${id}`, body: {} }, {})).rejects.toMatchObject({ status: 403 })
+      await expect(data.change({ method: 'DELETE', path: `transactions/${id}`, body: {} }, {})).rejects.toMatchObject({ status: 403 })
+    }
+    expect((await data.listTransactions({ accountIds: ['joint'] })).items).toEqual(rows)
+  })
+
+  test('is offered neither for pairing a transfer nor as the account of the sample file', async () => {
+    const data = source()
+    const [own] = (await data.listTransactions({ accountIds: ['chequing'] })).items
+    for (const side of await data.listTransferCandidates(own!.id, '')) expect(side.accountName).not.toBe('Joint Household')
+    for (const pair of await data.listTransferSuggestions()) {
+      expect([pair.out.accountName, pair.in.accountName]).not.toContain('Joint Household')
+    }
+    expect(data.sampleBankFile!().accountId).not.toBe('joint')
   })
 })

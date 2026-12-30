@@ -12,7 +12,8 @@ test('every sample category says how often it is used, and all transactions are 
   const details = await data.listCategoryDetails()
   expect(details.length).toBeGreaterThan(10)
   for (const one of details) {
-    expect(one).toMatchObject({ id: one.item, isMine: true })
+    // Those of the owner of the joint account have ids of their own.
+    expect(one).toMatchObject(one.isMine ? { id: one.item, ownerId: 'me' } : { id: `robin:${one.item}`, ownerId: 'robin' })
     expect(one.code).toMatch(/^(In|Out)flow:/)
     expect(one.uses).toBeGreaterThan(0)
   }

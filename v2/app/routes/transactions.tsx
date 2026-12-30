@@ -18,7 +18,7 @@ import { Suggested } from '../components/Suggested.tsx'
 import { dateOf, lineClass, lineColumns, lineDetails, toLines, type Line } from '../components/transactionLines.tsx'
 import { formatDay, formatDayHeading, formatMonth, today } from '../data/dates.ts'
 import { CURRENCIES, formatMoney } from '../data/money.ts'
-import { useAccountSummary, useAccounts, useLooseEntries, useSavesBooks, useTransactions } from '../data/queries.ts'
+import { useAccountSummary, useAccounts, useAddsPayments, useLooseEntries, useSavesBooks, useTransactions } from '../data/queries.ts'
 import { MOST_SUGGESTED_PAIRS } from '../data/transfer-types.ts'
 import { useTransferSuggestions } from '../data/transfers.ts'
 import type { LooseEntry, Note, Transaction } from '../data/types.ts'
@@ -59,6 +59,7 @@ export default function Transactions() {
   const [open, setOpen] = useState<{ transaction?: Transaction; entry?: LooseEntry; start: TransactionStart } | null>(null)
   const [deleting, setDeleting] = useState<Note | null>(null)
   const savesBooks = useSavesBooks()
+  const addsPayments = useAddsPayments()
   const { data: accounts = [] } = useAccounts()
   const categories = useCategoryChoices({ withNone: true })
   const isLoose = accountId === NOT_IN_ACCOUNT
@@ -221,7 +222,7 @@ export default function Transactions() {
             </>
           ),
         }}
-        add={savesBooks ? { label: 'Add transaction', onClick: () => setOpen({ start: 'edit' }) } : undefined}
+        add={addsPayments ? { label: 'Add transaction', onClick: () => setOpen({ start: 'edit' }) } : undefined}
       >
         {!text && (accounts.length > 0 || isLoose) && !headerFailed && (
           <AccountHeader

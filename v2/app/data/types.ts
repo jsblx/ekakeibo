@@ -16,6 +16,8 @@ export interface Account {
   currency: Currency
   ownerId: string
   isMine: boolean
+  /** Who it belongs to. Always there for an account of somebody else. */
+  ownerName?: string
 }
 
 /** What a transaction or note is for, and the category it belongs to. */
@@ -390,6 +392,8 @@ export interface NetWorth {
 export interface DataSource {
   /** Whether transactions, budgets and categories can be added and changed. */
   savesBooks: boolean
+  /** In the sample books: a payment can be added all the same, and is kept until the page is read again. */
+  addsPayments?: boolean
   listAccounts(): Promise<Account[]>
   listCategories(): Promise<Category[]>
   listBudgets(query: LineFilter): Promise<BudgetList>
