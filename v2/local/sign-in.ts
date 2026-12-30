@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { Context } from 'hono'
 import { html } from 'hono/html'
-import { signIn, type SignInMethod, type SignInOutcome } from '../server/sign-in.ts'
+import { sessionToken, signIn, type SignInContext, type SignInMethod, type SignInOutcome } from '../server/sign-in.ts'
 
 export const URL_PATH = '/api/local-sign-in'
 
@@ -9,6 +9,28 @@ const MESSAGES: Record<Exclude<SignInOutcome, 'signed_in'>, { status: 403 | 429;
   not_listed: { status: 403, text: 'This address is not on the list. Add it with "pnpm people allow".' },
   refused: { status: 403, text: 'The address or the code is wrong.' },
   rate_limited: { status: 429, text: 'Too many attempts. Try again in 15 minutes.' },
+}
+
+/** The made-up person who owns the made-up books. */
+export const OPEN_AS = 'alex@example.com'
+
+/**
+ * While this is a proof of concept, nobody is asked who they are: a visitor without a session gets
+ * one as OPEN_AS. Only where the app starts, the page itself and the question who is signed in, and
+ * then that request is sent again, now with the cookie. Gives nothing where it did not sign in.
+ */
+export async function signInWithoutAsking(c: Context, context: SignInContext) {
+  // A page the visitor goes to, not what the page then asks for (the manifest comes without cookies).
+  const isPage =
+    !/^\/(api\/|\/)/.test(c.req.path) &&
+    (c.req.header('Sec-Fetch-Mode') === 'navigate' || (c.req.header('Accept') ?? '').includes('text/html'))
+  const isStart = c.req.path === '/api/session' || isPage
+  if (c.req.method !== 'GET' || !isStart) return undefined
+  const token = sessionToken(c)
+  if (token && (await context.database.asPerson(token, () => Promise.resolve(true)))) return undefined
+  if ((await signIn(c, context, { email: OPEN_AS }, () => true)) !== 'signed_in') return undefined
+  c.header('Cache-Control', 'no-store')
+  return c.redirect(c.req.path + new URL(c.req.url).search, 307)
 }
 
 function sameText(a: string, b: string) {

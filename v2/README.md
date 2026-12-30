@@ -33,13 +33,13 @@ pnpm dev
 
 Open http://localhost:5273. The first start downloads PostgreSQL. Ctrl-C stops everything and keeps the data.
 
-Sign in as `alex@example.com` or `sam@example.com`. These made-up people are on the list of a new local database; add others with `pnpm people allow <address>`. The local sign-in believes whoever comes and is never part of a build. Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure session cookie there.
+While this is a proof of concept, nobody signs in: the app opens as the made-up `alex@example.com`. That is part of the local server only, never of a build. To be someone else, such as `sam@example.com`, open http://localhost:5273/api/local-sign-in; add others with `pnpm people allow <address>`. Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure session cookie there.
 
 A new database is empty. To fill it with five years of made-up data, run `pnpm db:seed` in another window while `pnpm dev` runs. It is all owned by `alex@example.com`, who shares one account with `sam@example.com`.
 
 ### On a phone
 
-`pnpm phone` builds the app and serves it to your own Tailscale network, over HTTPS, so that it can also be installed. It prints the address and a code that signing in asks for. It uses `tailscale serve`, never `tailscale funnel`, so there is no public address, and it ends with Ctrl-C. Needed once: HTTPS certificates turned on for the tailnet, and a user on this Mac who may change Tailscale's settings (`tailscale set --operator=<user>`, run by an administrator).
+`pnpm phone` builds the app and serves it to your own Tailscale network, over HTTPS, so that it can also be installed. It prints the address, which opens without signing in for everyone in the tailnet. It uses `tailscale serve`, never `tailscale funnel`, so there is no public address, and it ends with Ctrl-C. Needed once: HTTPS certificates turned on for the tailnet, and a user on this Mac who may change Tailscale's settings (`tailscale set --operator=<user>`, run by an administrator).
 
 ## What the figures mean
 

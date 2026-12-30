@@ -86,12 +86,12 @@ async function start(...options: string[]) {
 const commands = () => started.map(({ args }) => args.join(' '))
 const SERVER = 'local/main.ts --with-client'
 
-/** The server runs on the port, and the printed code is the one that it asks for. */
+/** The server runs on the port, and asks for no code. */
 function expectServer(port: string, url: string) {
   const { env } = started.find(({ args }) => args.join(' ') === SERVER)!
   expect(env.PORT).toBe(port)
-  expect(env.LOCAL_SIGN_IN_CODE).toMatch(/^[A-Z2-9]{8}$/)
-  expect(output).toContain(`open ${url}\nCode for signing in: ${env.LOCAL_SIGN_IN_CODE}\n`)
+  expect(env.LOCAL_SIGN_IN_CODE).toBeUndefined()
+  expect(output).toContain(`open ${url}\n`)
 }
 
 test('an address that is open already is used, without "tailscale serve"', async () => {
