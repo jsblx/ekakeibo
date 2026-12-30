@@ -107,15 +107,15 @@ const isPhone = () => matches('(max-width: 768px)')
  * the finger. From the last it goes round to the first, and from the first to the last. Not one across the header of the page or its figure, which is swiped for what it shows,
  * and not one in a sheet or a dialog. A tap in the bar slides the same way.
  *
- * Only one page is drawn at a time: this one slides out, and the next slides in from the other side.
+ * Only one page is drawn at a time: a copy of this one slides out while the next slides in beside it.
  */
 export function useTabSwipe() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   /** What moves: the page, not the bar. */
   const page = useRef<HTMLElement | null>(null)
-  /** The side the page before went out to, until the next one has come in from the other. */
-  const left = useRef<-1 | 1 | null>(null)
+  /** The page before, as it stood when it was left, until the next one has come in beside it. */
+  const left = useRef<{ side: -1 | 1; offset: number; copy: HTMLElement } | null>(null)
   const busy = useRef(false)
   /** The address of the page that is drawn; none before the first. */
   const shown = useRef<string | null>(null)
@@ -127,30 +127,49 @@ export function useTabSwipe() {
   // Before the new page is painted, so it is never seen in its place before it slides there.
   useLayoutEffect(() => {
     const element = page.current
-    const side = left.current
+    const from = left.current
     left.current = null
     const first = shown.current === null
     const same = shown.current === pathname
     shown.current = pathname
-    if (!element || !side) {
+    if (!element || !from) {
       // Not from the page beside it in the bar, as into a project and back: the new page fades in.
       const main = document.querySelector('main')
       if (!first && !same && main && canSlide(main)) main.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE)
       return
     }
-    element.style.transform = at(-side * window.innerWidth)
+    // The page before goes on out as a copy while the new one comes in beside it, so the screen is
+    // never empty between the two.
+    const { side, offset, copy } = from
+    const width = window.innerWidth
+    element.before(copy)
+    slide(copy, side * width, () => copy.remove())
+    element.style.transform = at(offset - side * width)
     slide(element, 0, () => {
       rest(element)
       busy.current = false
     })
   }, [pathname])
 
-  const leave = (element: HTMLElement, side: -1 | 1, to: string) => {
+  /**
+   * Goes to the page on the other side. The page stays where the finger left it until the next one
+   * is ready: only then do both move.
+   */
+  const leave = (element: HTMLElement, side: -1 | 1, to: string, offset = 0) => {
     busy.current = true
-    slide(element, side * window.innerWidth, () => {
-      left.current = side
-      void navigate(to)
+    const copy = element.cloneNode(true) as HTMLElement
+    copy.inert = true
+    copy.setAttribute('aria-hidden', 'true')
+    // Fixed where the page stands now: the new page starts at its top, wherever this one was scrolled to.
+    Object.assign(copy.style, {
+      position: 'fixed',
+      top: `${-window.scrollY}px`,
+      left: '0',
+      right: '0',
+      transform: at(offset),
     })
+    left.current = { side, offset, copy }
+    void navigate(to)
   }
 
   const drag = useSwipeDrag({
@@ -175,7 +194,7 @@ export function useTabSwipe() {
       // With no page on that side, as on a page that is not in the bar, it gives a little, and no more.
       element.style.transform = at(beside(offset < 0 ? -1 : 1) ? offset : offset * 0.3)
     },
-    onEnd({ completed, direction }) {
+    onEnd({ completed, direction, offset }) {
       const element = page.current
       if (!element) return
       const next = completed ? beside(direction) : undefined
@@ -183,7 +202,7 @@ export function useTabSwipe() {
         rest(element)
         if (next) void navigate(next)
       } else if (next) {
-        leave(element, direction, next)
+        leave(element, direction, next, offset)
       } else {
         busy.current = true
         slide(element, 0, () => {
@@ -204,7 +223,7 @@ export function useTabSwipe() {
       const marked = link?.closest('ul')?.querySelector('[aria-current]')?.getAttribute('href')
       const from = tabs.indexOf(marked ?? pathname)
       if (to === pathname || from < 0 || !tabs.includes(to) || tabs.indexOf(to) === from) return
-      // The link does not go there itself: the page goes out first.
+      // The link does not go there itself: the page goes out beside the one that comes in.
       event.preventDefault()
       page.current = element
       leave(element, tabs.indexOf(to) > from ? -1 : 1, to)

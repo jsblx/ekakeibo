@@ -118,3 +118,71 @@ test('Notes and Ledgers are gone from the navigation, and their addresses lead t
   }
   await expect(page.getByRole('link', { name: /^(Notes|Ledgers)$/ })).toHaveCount(0)
 })
+
+test('a swipe between the tabs never leaves the screen empty', async ({ page, isMobile }, testInfo) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  const { width, height } = page.viewportSize()!
+  const y = Math.round(height * 0.7)
+  /** Swipes, and says the least of the width that the pages covered in any frame after the finger left. */
+  const swipe = async (by: -1 | 1, shot?: string) => {
+    const from = { x: width / 2, y }
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + by * 60, y }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + by * 150, y }] })
+    await page.evaluate(() => {
+      const state = { least: Infinity, frames: 0, done: false }
+      Object.assign(window, { covered: state })
+      const frame = () => {
+        const covered = [...document.querySelectorAll('main')].reduce((sum, main) => {
+          const box = main.getBoundingClientRect()
+          return sum + Math.max(0, Math.min(box.right, window.innerWidth) - Math.max(box.left, 0))
+        }, 0)
+        // The finger is still down in the first frames: from its release on the screen must be full.
+        if (state.frames > 0 || document.querySelectorAll('main').length > 1) {
+          state.frames += 1
+          state.least = Math.min(state.least, covered)
+        }
+        if (state.frames > 0 && covered >= window.innerWidth && document.querySelectorAll('main').length === 1) {
+          state.done = true
+          return
+        }
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await touch.detach()
+    if (shot) {
+      await page.waitForTimeout(60)
+      const file = testInfo.outputPath(`${shot}.png`)
+      await page.screenshot({ path: file })
+      await testInfo.attach(shot, { path: file, contentType: 'image/png' })
+    }
+    await page.waitForFunction(() => (window as unknown as { covered: { done: boolean } }).covered.done)
+    return page.evaluate(() => (window as unknown as { covered: { least: number; frames: number } }).covered)
+  }
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+    // To the left through every tab and round to the first, then back round to the last.
+    const way = [
+      [-1, '/budgets'],
+      [-1, '/cash-flow'],
+      [-1, '/transactions'],
+      [-1, '/more'],
+      [-1, '/'],
+      [1, '/more'],
+      [1, '/transactions'],
+    ] as const
+    for (const [by, url] of way) {
+      const { least, frames } = await swipe(by, `swipe-${colorScheme}${url.replace('/', '-')}`)
+      await expect(page).toHaveURL(url)
+      expect(frames, `no frame seen on the way to ${url}`).toBeGreaterThan(1)
+      expect(least, `the screen was partly empty on the way to ${url}`).toBeGreaterThanOrEqual(width - 1)
+    }
+    await expect(page.locator('main')).toHaveCount(1)
+  }
+})
