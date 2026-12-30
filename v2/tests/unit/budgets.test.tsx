@@ -10,6 +10,9 @@ import type { BudgetLine, BudgetMonth, DataSource } from '../../app/data/types.t
 import Budgets from '../../app/routes/budgets.tsx'
 import styles from '../../app/components/budgetRows.module.css'
 import graphStyles from '../../app/components/BudgetGraph.module.css'
+import { BudgetDetails } from '../../app/components/BudgetGraph.tsx'
+import { daysLeft, leftPerDay, paceShare } from '../../app/data/budget-figures.ts'
+import { createSampleSource } from '../../app/data/sample/source.ts'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll. It has no windows either.
 beforeEach(() => {
@@ -372,4 +375,66 @@ test('the actions of a row lead to its transactions, in the currency of the budg
   await waitFor(() => expect(router.state.location.pathname).toBe('/transactions'))
   const query = new URLSearchParams(router.state.location.search)
   expect(Object.fromEntries(query)).toEqual({ category: 'coffee id', currency: 'PHP' })
+})
+
+test('the pace is the share of the month, or of the year so far, that has passed', () => {
+  // The 15th of 30 days.
+  expect(paceShare('monthly', '2030-06-15')).toBe(50)
+  expect(paceShare('monthly', '2030-12-31')).toBe(100)
+  // A yearly budget runs from January to the end of this month: 31 of 59 days.
+  expect(paceShare('yearly', '2030-01-31')).toBe(100)
+  expect(paceShare('yearly', '2030-02-01')).toBeCloseTo((32 / 59) * 100)
+})
+
+test('what is left per day is spread over the days after today, cut to the cent', () => {
+  expect(daysLeft('2030-12-17')).toBe(14)
+  expect(leftPerDay('148.20', '2030-12-17', 'CAD')).toBe('10.58')
+  // Nothing to spread where nothing is left, or on the last day.
+  expect(leftPerDay('-8.65', '2030-12-17', 'CAD')).toBeNull()
+  expect(leftPerDay('0.00', '2030-12-17', 'CAD')).toBeNull()
+  expect(leftPerDay('148.20', '2030-12-31', 'CAD')).toBeNull()
+})
+
+test('the full page has a bar with a pace mark for each sample budget, those over first, and the figures', async () => {
+  const today = '2030-06-15'
+  const source = createSampleSource({ today })
+  const lines = (await source.listBudgets({})).lines.filter((line) => line.currency === 'CAD' && line.kind === 'spending')
+  const months = (await source.listBudgetMonths({ from: '2029-07', until: '2030-06' })).find((one) => one.currency === 'CAD')!.months
+  const { container } = render(<BudgetDetails currency="CAD" lines={lines} months={months} today={today} />)
+
+  const bars = [...container.querySelectorAll<HTMLElement>('[data-budget-bar]')]
+  expect(lines.length).toBeGreaterThan(1)
+  expect(bars.map((bar) => bar.dataset.budgetBar).sort()).toEqual(lines.map((line) => line.item).sort())
+  // The mark is at the pace, within the part of the bar that is the budget.
+  for (const bar of bars) {
+    const line = lines.find((one) => one.item === bar.dataset.budgetBar)!
+    const left = parseFloat(bar.querySelector<HTMLElement>('[data-pace]')!.style.left)
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThanOrEqual(paceShare(line.period, today))
+  }
+  const over = bars.map((bar) => bar.dataset.over === 'true')
+  expect(over).toEqual([...over].sort((a, b) => Number(b) - Number(a)))
+
+  // The figures of the month, and each month of the graph as numbers.
+  expect(screen.getByText('Budgeted').nextElementSibling!.textContent).toMatch(/^C\$[\d,]+\.\d\d$/)
+  expect(screen.getByText('Spent', { selector: 'dt' }).nextElementSibling!.textContent).toMatch(/^-C\$/)
+  expect(container.querySelector('[data-days-left]')!.textContent).toMatch(/^15 days to go/)
+  expect(within(screen.getByRole('heading', { name: 'Month by month' }).parentElement!).getAllByRole('row')).toHaveLength(13)
+})
+
+test('a budget that went over is listed first and its bar runs on beyond the budget', () => {
+  const lines = [
+    budget({ item: 'Groceries', budgetToDate: '600.00', used: '300.00', remaining: '300.00' }),
+    budget({ item: 'Coffee', budgetToDate: '70.00', used: '140.00', remaining: '-70.00' }),
+  ]
+  const { container } = render(<BudgetDetails currency="CAD" lines={lines} months={undefined} today="2030-06-15" />)
+  const [coffee, groceries] = [...container.querySelectorAll<HTMLElement>('[data-budget-bar]')]
+  expect([coffee!.dataset.budgetBar, coffee!.dataset.over]).toEqual(['Coffee', 'true'])
+  expect(groceries!.dataset.over).toBeUndefined()
+  // The budget is half of the bar, and the pace half of that.
+  expect(coffee!.querySelector<HTMLElement>('[data-pace]')!.style.left).toBe('25%')
+  expect(groceries!.querySelector<HTMLElement>('[data-pace]')!.style.left).toBe('50%')
+  expect(screen.getByRole('rowheader', { name: /^Coffee/ }).closest('tr')!.textContent).toBe('Coffee over-C$140.00C$70.00-C$70.00')
+  expect(screen.getByText('Left', { selector: 'dt' }).nextElementSibling!.textContent).toBe('C$230.00')
+  expect(container.querySelector('[data-days-left]')!.textContent).toBe('15 days to go: C$15.33 left per day')
 })

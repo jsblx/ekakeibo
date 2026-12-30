@@ -106,3 +106,29 @@ test('the full page of Home has the month ends behind the line and the accounts 
   // Nothing is wider than the phone.
   expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
+
+test('the full page of Budgets has the figures of the month and a bar with a pace mark for each budget', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  await page.goto('/budgets')
+  const hero = page.locator('[data-hero]')
+  await expect(page.getByRole('button', { name: 'Show the graph on the full page' })).toBeVisible()
+  const box = (await hero.boundingBox())!
+  const from = { x: box.x + box.width / 2, y: box.y + 30 }
+  await swipe(page, from, { x: from.x + 5, y: from.y + 200 })
+  await expect(page.locator('[data-hero][data-expanded]')).toBeVisible()
+
+  const more = page.locator('[data-hero-more]')
+  await expect(more.getByText('Budgeted')).toBeVisible()
+  await expect(more.getByRole('heading', { name: 'Each budget' })).toBeVisible()
+  const bars = more.locator('[data-budget-bar]')
+  await expect(bars.first()).toBeVisible()
+  expect(await bars.count()).toBeGreaterThan(1)
+  await expect(more.locator('[data-budget-bar] [data-pace]')).toHaveCount(await bars.count())
+  await expect(more.getByRole('heading', { name: 'Month by month' })).toBeAttached()
+  // Nothing is wider than the phone.
+  expect(await more.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath('budgets-full-page.png') })
+})

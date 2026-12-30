@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from 'react'
-import { budgetOfMonth } from '../data/budget-figures.ts'
-import { daysBetween, formatMonth, formatShortMonth, monthEnd } from '../data/dates.ts'
+import { budgetOfMonth, daysLeft, leftPerDay, paceShare } from '../data/budget-figures.ts'
+import { daysBetween, formatMonth, formatMonthName, formatShortMonth, monthEnd } from '../data/dates.ts'
 import {
   absolute,
   addAmounts,
@@ -14,8 +14,9 @@ import {
 } from '../data/money.ts'
 import type { BudgetLine, BudgetMonth, Period } from '../data/types.ts'
 import styles from './BudgetGraph.module.css'
+import { AmountRows, KeyFigures, Section } from './GraphPage.tsx'
 import { Money } from './Money.tsx'
-import { Dots, GraphSwitch } from './Page.tsx'
+import { Dots, GraphSwitch, HeroMore } from './Page.tsx'
 
 /** What the graph under the figure of Budgets shows. */
 export type BudgetView = 'used' | 'months'
@@ -169,6 +170,140 @@ function Months({ months, todays, currency }: { months: BudgetMonth[]; todays: s
   )
 }
 
+/** Money out carries a minus. */
+const out = (amount: string) => (signOf(amount) > 0 ? negate(amount) : amount)
+
+/**
+ * One budget as a bar: what was spent against the budget to date, and a mark where spending would
+ * stand today on an even pace. What went over the budget is hatched, beyond the end of the budget.
+ */
+function BudgetBar({ line, pace }: { line: BudgetLine; pace: number }) {
+  const largest = larger(line.used, line.budgetToDate)
+  const end = size(line.budgetToDate, largest)
+  const used = size(line.used, largest)
+  const over = signOf(line.remaining) < 0
+  return (
+    <div
+      className={styles.bar}
+      data-budget-bar={line.item}
+      data-over={over || undefined}
+      role="img"
+      aria-label={`${percentOf(line.used, line.budgetToDate)}% used, ${Math.round(pace)}% on an even pace`}
+    >
+      <i className={styles.track} style={{ width: `${end}%` }} />
+      <i className={styles.spent} style={{ width: `${Math.min(used, end)}%` }} />
+      {over && <i className={styles.excess} style={{ left: `${end}%`, width: `${used - end}%` }} />}
+      {/* Nothing budgeted to date: no bar to mark a pace on. */}
+      {signOf(line.budgetToDate) !== 0 && <b data-pace style={{ left: `${(pace * end) / 100}%` }} />}
+    </div>
+  )
+}
+
+/**
+ * Under the graph on the full page: the figures of the month, every budget as a bar with its amounts,
+ * those over their budget first, and the last months as numbers side by side.
+ */
+export function BudgetDetails({
+  currency,
+  lines,
+  months,
+  today,
+}: Pick<Props, 'currency' | 'lines' | 'months' | 'today'>) {
+  const month = today.slice(0, 7)
+  const of = (amount: string) => ({ amount, currency })
+  const used = addAmounts('0.00', ...lines.map((line) => line.used))
+  const planned = addAmounts('0.00', ...lines.map((line) => line.budgetToDate))
+  const left = subtract(planned, used)
+  const days = daysLeft(today)
+  const perDay = leftPerDay(left, today, currency)
+  const isOver = (line: BudgetLine) => signOf(line.remaining) < 0
+  const share = (line: BudgetLine) => percentOf(line.used, line.budgetToDate)
+  // Those over their budget first, the furthest over on top. Then the ones that have used the most.
+  const sorted = [
+    ...lines.filter(isOver).sort((a, b) => signOf(subtract(a.remaining, b.remaining))),
+    ...lines.filter((line) => !isOver(line)).sort((a, b) => share(b) - share(a)),
+  ]
+  const yearly = lines.some((line) => line.period === 'yearly')
+
+  return (
+    <>
+      <Section title={formatMonthName(month)}>
+        <KeyFigures
+          figures={[
+            { label: 'Budgeted', money: of(planned) },
+            { label: 'Spent', money: of(out(used)) },
+            { label: signOf(left) < 0 ? 'Over' : 'Left', money: of(left) },
+          ]}
+        />
+        <p className={styles.days} data-days-left>
+          {days === 0 ? 'The last day of the month' : `${days} ${days === 1 ? 'day' : 'days'} to go`}
+          {perDay && (
+            <>
+              : <Money money={of(perDay)} /> left per day
+            </>
+          )}
+        </p>
+      </Section>
+      <Section title="Each budget">
+        <table className={styles.budgets}>
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">Spent</th>
+              <th scope="col">Budget</th>
+              <th scope="col">Left</th>
+            </tr>
+          </thead>
+          {sorted.map((line) => (
+            <tbody key={line.id}>
+              <tr>
+                <th scope="row">
+                  {line.item}
+                  {isOver(line) && <em> over</em>}
+                </th>
+                <td>
+                  <Money money={of(out(line.used))} />
+                </td>
+                <td>
+                  <Money money={of(line.budgetToDate)} />
+                </td>
+                <td>
+                  <Money money={of(line.remaining)} />
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={4}>
+                  <BudgetBar line={line} pace={paceShare(line.period, today)} />
+                </td>
+              </tr>
+            </tbody>
+          ))}
+        </table>
+        <p className={styles.days}>
+          <span>
+            <i className={styles.paceKey} />
+            Where an even pace stands today.
+          </span>
+          {yearly && <span>Yearly budgets count from January.</span>}
+        </p>
+      </Section>
+      {months && (
+        <Section title="Month by month">
+          <AmountRows
+            columns={['Spent', 'Budget', 'Left']}
+            rows={[...months].reverse().map(({ month: each, spent, budget }) => ({
+              label: formatMonth(each),
+              on: each === month,
+              // Without the budget of then, only what was spent is known.
+              amounts: [of(out(spent)), ...(budget === null ? [] : [of(budget), of(subtract(budget, spent))])],
+            }))}
+          />
+        </Section>
+      )}
+    </>
+  )
+}
+
 /** For the view that is not shown: it only keeps its room, for nobody to see, hear or reach. */
 const away = (isAway: boolean) =>
   isAway ? { className: styles.away, inert: true, 'aria-hidden': true as const } : {}
@@ -229,6 +364,9 @@ export function BudgetGraph({ view, onView, currency, currencies, lines, months,
           )}
         </span>
       </div>
+      <HeroMore>
+        <BudgetDetails currency={currency} lines={lines} months={months} today={today} />
+      </HeroMore>
     </>
   )
 }

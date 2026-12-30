@@ -1,5 +1,5 @@
 import { addMonths, daysBetween, monthEnd } from './dates.ts'
-import { addAmounts, compareToPercent, decimalsOf, scaleAmount, subtract } from './money.ts'
+import { addAmounts, compareToPercent, decimalsOf, scaleAmount, shareDown, signOf, subtract } from './money.ts'
 import type { BudgetFigures, Period } from './types.ts'
 
 /** Which transactions count for a budget on this day: from `from` up to, but without, `to`. */
@@ -43,4 +43,26 @@ export function spendingState(used: string, budgetToDate: string): 'over' | 'ful
   if (compareTo(100) > 0) return 'over'
   if (compareTo(100) === 0) return 'full'
   return compareTo(75) > 0 ? 'low' : ''
+}
+
+/**
+ * How much of the time of a budget to date has passed, today included, in percent: of the month for a
+ * monthly one, of January to the end of this month for a yearly one. Spending on an even pace has
+ * used this share of the budget to date.
+ */
+export function paceShare(period: Period, today: string): number {
+  const { from, to } = budgetPeriod(period, today)
+  return ((daysBetween(from, today) + 1) / daysBetween(from, to)) * 100
+}
+
+/** The days of this month after today. */
+export const daysLeft = (today: string) => daysBetween(today, monthEnd(today.slice(0, 7))) - 1
+
+/**
+ * What can be spent on each of the days after today so that what is left lasts the month, cut to the
+ * smallest unit. Nothing where nothing is left, or on the last day.
+ */
+export function leftPerDay(left: string, today: string, currency: string): string | null {
+  const days = daysLeft(today)
+  return signOf(left) > 0 && days > 0 ? shareDown(left, days, decimalsOf(currency)) : null
 }

@@ -236,3 +236,116 @@
 .end > span {
   margin-top: 0;
 }
+
+/* On the full page: a line of words under the figures or the bars. */
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every budget: its name and amounts, and under them its bar. The amounts end where their column ends. */
+.budgets {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.budgets th,
+.budgets td {
+  padding: 0 0 0 var(--space-3);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.budgets thead th {
+  height: 24px;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+}
+
+.budgets tbody {
+  border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 25%, var(--color-field));
+}
+
+.budgets tbody tr:first-child > * {
+  height: 30px;
+}
+
+.budgets tbody th {
+  width: 100%;
+  max-width: 0;
+  padding-left: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.budgets em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.budgets td[colspan] {
+  padding: 0 0 var(--space-3);
+}
+
+.bar {
+  position: relative;
+  height: 8px;
+}
+
+.bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.track {
+  background-color: color-mix(in srgb, var(--color-on-field-muted) 30%, var(--color-field));
+  border-radius: 3px;
+}
+
+.spent {
+  background-color: var(--color-graph);
+  border-radius: 3px;
+}
+
+/* Beyond the end of the budget. Told by its hatching and the word beside the name, not by a colour. */
+.excess {
+  background: repeating-linear-gradient(135deg, var(--color-on-field) 0 3px, var(--color-field) 3px 6px);
+  border-radius: 0 3px 3px 0;
+}
+
+.bar[data-over] .spent {
+  border-radius: 3px 0 0 3px;
+}
+
+/* Where spending stands today on an even pace: a line through the bar. */
+.bar b,
+.paceKey {
+  width: 2px;
+  background-color: var(--color-on-field);
+  box-shadow: 0 0 0 1px var(--color-field);
+}
+
+.bar b {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  margin-left: -1px;
+}
+
+.paceKey {
+  display: inline-block;
+  height: 12px;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+}

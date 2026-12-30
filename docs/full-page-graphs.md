@@ -35,4 +35,12 @@ To be filled in by the change for Cash Flow: what its full page shows, and why.
 
 ## Budgets
 
-To be filled in by the change for Budgets: what its full page shows, and why.
+- The month in figures: budgeted, spent and left, with the days to go and what is left per day. That is
+  the question the page is opened with: how much can still be spent, and for how long it has to last.
+- Each budget as a bar of spent against budget, with its three amounts and a mark where an even pace
+  stands today (the share of the month passed; for a yearly budget, of January to this month's end). A
+  bar past the mark is ahead of the month. Budgets that are over come first, hatched beyond the budget.
+- Month by month: spent, budget and the difference for the twelve months of the small graph, which
+  shows one month's numbers at a time. A month from before budgets were kept shows only what was spent.
+- Left out: each budget against its own previous month. The page loads only this month per budget, so
+  that would need a new query.
