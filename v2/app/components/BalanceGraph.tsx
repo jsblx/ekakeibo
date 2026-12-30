@@ -1,8 +1,10 @@
 import type { PointerEvent } from 'react'
 import { formatShortMonth, monthsFrom } from '../data/dates.ts'
-import { formatMoney, larger, negate, percentOf, splitMoney, subtract, type Currency } from '../data/money.ts'
+import { graphScale, placeOn } from '../data/graph-scale.ts'
+import { formatMoney, splitMoney, type Currency } from '../data/money.ts'
 import type { CurrencySummary } from '../data/types.ts'
 import styles from './BalanceGraph.module.css'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
 
 /** One place on the line: what was in the accounts then, and how that time is called. */
 export interface BalancePoint {
@@ -32,6 +34,8 @@ const HEIGHT = 78
 const SIDE = 8
 const TOP = 12
 const BOTTOM = 70
+/** The floor of a scale that does not start at zero: a little higher, for the mark that lies along the base. */
+const BOTTOM_CUT = 66
 
 interface Props {
   points: BalancePoint[]
@@ -48,14 +52,14 @@ interface Props {
  */
 export function BalanceLine({ points, currency, year, at, onRead }: Props) {
   const last = points.length - 1
-  const amounts = points.map((point) => point.amount)
-  const high = amounts.reduce(larger)
-  const low = negate(amounts.map(negate).reduce(larger))
-  const range = subtract(high, low)
+  // Zoomed in on the months: only as far as the amounts go, with a little room below and above.
+  const scale = graphScale(points.map((point) => point.amount))
+  const from = { amount: scale.low, currency }
+  const bottom = scale.cut ? BOTTOM_CUT : BOTTOM
   const x = (i: number) => SIDE + (i * (WIDTH - 2 * SIDE)) / last
   // A line that never moved runs through the middle.
   const y = (amount: string) =>
-    high === low ? (TOP + BOTTOM) / 2 : BOTTOM - (percentOf(subtract(amount, low), range) / 100) * (BOTTOM - TOP)
+    scale.high === scale.low ? (TOP + BOTTOM) / 2 : bottom - (placeOn(scale, amount) / 100) * (bottom - TOP)
 
   const number = (amount: string) => {
     const [sign, , digits] = splitMoney({ amount, currency })
@@ -87,13 +91,15 @@ export function BalanceLine({ points, currency, year, at, onRead }: Props) {
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
+        data-cut={scale.cut || undefined}
         aria-label={`Money in ${currency} accounts at the end of each month of ${year}: ${points
           .map((point) => `${point.name} ${number(point.amount)}`)
-          .join(', ')}`}
+          .join(', ')}${scale.cut ? `; ${cutSaid(from)}` : ''}`}
       >
         <path className={styles.line} d={`M${points.map((point, i) => `${x(i)} ${y(point.amount)}`).join('L')}`} />
         <line className={styles.at} x1={x(at)} x2={x(at)} y1={0} y2={HEIGHT} />
       </svg>
+      {scale.cut && <ScaleCut from={from} />}
     </div>
   )
 }

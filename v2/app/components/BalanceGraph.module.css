@@ -25,10 +25,15 @@
   outline-offset: -2px;
 }
 
-.reading svg {
+.reading > svg {
   display: block;
   width: 100%;
   height: 64px;
+}
+
+/* The mark of a scale that does not start at zero, on the green ground. */
+.reading [data-scale-cut] {
+  color: var(--color-on-field-muted);
 }
 
 /* Of the same width however far the drawing is stretched. */

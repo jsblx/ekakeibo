@@ -1207,7 +1207,9 @@ test('in January the line starts from what there was when the year began', async
     currencies: [{ ...currency('CAD', ['700.00']), cash: { before: '2500.00', months: ['700.00'] } }],
   }
   show({ accounts: CAD_ONLY.slice(0, 1), summary })
-  expect(await lineSays()).toBe('Money in CAD accounts at the end of each month of 2031: Start 2,500.00, Jan 700.00')
+  expect(await lineSays()).toBe(
+    'Money in CAD accounts at the end of each month of 2031: Start 2,500.00, Jan 700.00; the scale starts at C$430.00, not at zero',
+  )
   await waitFor(() => expect(text(hero())).toContain('in 1 account, -C$1,800.00 this month'))
   expect(text(hero())).toContain('Tap to switch')
   slideTo(0)
@@ -1614,7 +1616,7 @@ async function homeFigures(source: DataSource, name: string) {
       return [code, text(item).replace(SYMBOLS[code!]!, '')]
     })
   // The line, and the words beside the figure about this month.
-  const [, inNovember, atTheEnd] = /Nov (-?[\d,]+\.\d\d), Dec (-?[\d,]+\.\d\d)$/.exec(await lineSays())!
+  const [, inNovember, atTheEnd] = /Nov (-?[\d,]+\.\d\d), Dec (-?[\d,]+\.\d\d)(?:;|$)/.exec(await lineSays())!
   const change = await waitFor(() => /([+-]?)(?:C\$|\$|₱)([\d,]+\.\d\d) this month/.exec(text(hero()))!.slice(1).join(''))
   const year = await waitFor(() => amountsIn(text(group('Where this is going'))).at(-1)!)
   fireEvent.click(graphName('Monthly'))
