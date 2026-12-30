@@ -43,7 +43,7 @@
   /* Type sizes. */
   --text-figure: 50px; /* the one main figure of a page */
   --text-title: 20px; /* page title */
-  --text-amount: 20px;
+  --text-amount: 20px; /* a figure that stands alone. In a row, an amount takes --text-name, like the text beside it. */
   --text-heading: 19px; /* dialogs and sections */
   --text-name: 17px; /* what a row is, and fields. Not under 16px, or some phones zoom in on focus. */
   --text-body: 16px;
