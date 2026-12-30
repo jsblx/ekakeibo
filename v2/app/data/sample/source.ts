@@ -7,6 +7,7 @@ import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { categoryDetails } from './books-extra.ts'
+import { sampleHoldings } from './holdings.ts'
 import { categoryRules, earlierImports, reviewRows, ruleSuggestions } from './imports.ts'
 import { sampleProjects } from './projects.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
@@ -84,6 +85,7 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const projects = sampleProjects(transactions, today)
   const sharing = sampleSharing(transactions)
   const transfers = sampleTransfers(transactions, looseEntries)
+  const holdings = sampleHoldings(today)
 
   /** The sum for each item and currency, of the transactions in the months that start with `period`. */
   function sumsFor(period: string) {
@@ -96,7 +98,7 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     return sums
   }
 
-  return {
+  const source: DataSource = {
     savesBooks: false,
 
     listAccounts: () => Promise.resolve(ACCOUNTS),
@@ -377,5 +379,21 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     change: () => Promise.resolve(),
     signOut: () => Promise.resolve(),
     exportFile: () => Promise.resolve(new Blob([], { type: XLSX_TYPE })),
+
+    savesHoldings: true,
+    async getNetWorth() {
+      // The balances of all accounts, as the account summary has them.
+      const { currencies } = await source.getAccountSummary({ month: today.slice(0, 7) })
+      return holdings.netWorth(currencies.map(({ currency, balance }) => ({ currency, amount: balance })))
+    },
+    saveHolding(input) {
+      holdings.save(input)
+      return Promise.resolve()
+    },
+    deleteHolding(id) {
+      holdings.remove(id)
+      return Promise.resolve()
+    },
   }
+  return source
 }

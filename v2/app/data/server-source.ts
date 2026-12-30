@@ -93,6 +93,12 @@ export function createServerSource(): DataSource {
     change: ({ method, path, body }, headers) => api(method, path, body, undefined, headers),
     signOut: (path) => api('POST', path),
     exportFile: (currency, day) => apiFile(withQuery('export', { currency, today: day }), XLSX_TYPE),
+
+    // Holdings are not on the server yet.
+    savesHoldings: false,
+    getNetWorth: () => Promise.resolve({ holdings: [], currencies: [] }),
+    saveHolding: () => Promise.reject(new Error('Not available yet')),
+    deleteHolding: () => Promise.reject(new Error('Not available yet')),
   }
 }
 
@@ -133,5 +139,9 @@ export function createUnavailableSource(): DataSource {
     change: fail,
     signOut: fail,
     exportFile: fail,
+    savesHoldings: false,
+    getNetWorth: fail,
+    saveHolding: fail,
+    deleteHolding: fail,
   }
 }

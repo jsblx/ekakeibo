@@ -346,6 +346,40 @@ export interface Change {
   body?: object
 }
 
+/** Investments and assets are owned; loans and liabilities are owed. */
+export type HoldingKind = 'investment' | 'asset' | 'loan' | 'liability'
+
+/** Something a person owns or owes that is no account with transactions. */
+export interface Holding {
+  id: string
+  name: string
+  kind: HoldingKind
+  currency: Currency
+  /** Always positive. Of a loan or liability, what is still owed. */
+  value: string
+  /** The day of that value, as YYYY-MM-DD. */
+  asOf: string
+  note?: string
+  /** Oldest first. The last entry is `value` on `asOf`. */
+  history: { date: string; value: string }[]
+}
+
+export interface HoldingInput {
+  id?: string
+  name: string
+  kind: HoldingKind
+  currency: Currency
+  value: string
+  asOf: string
+  note?: string
+}
+
+export interface NetWorth {
+  holdings: Holding[]
+  /** One for each currency; different currencies are never added together. `net` is accounts + owned - owed. */
+  currencies: { currency: Currency; accounts: string; owned: string; owed: string; net: string }[]
+}
+
 /**
  * The reads and saves of the screens that also work with sample data. The pages do not know where
  * the data is kept. Filtering, sorting, paging and summing happen behind it, as a database does them.
@@ -410,4 +444,11 @@ export interface DataSource {
   signOut(path: 'sign-out' | 'sign-out-everywhere'): Promise<void>
   /** The books in one currency, as an xlsx file. */
   exportFile(currency: Currency, today: string): Promise<Blob>
+
+  /** Whether holdings can be added and changed. */
+  savesHoldings: boolean
+  getNetWorth(): Promise<NetWorth>
+  /** Without an id it adds one. With one it updates the name and note, and a new value or day is added to the history. */
+  saveHolding(input: HoldingInput): Promise<void>
+  deleteHolding(id: string): Promise<void>
 }

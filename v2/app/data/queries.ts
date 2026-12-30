@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { createContext, useContext } from 'react'
 import { today } from './dates.ts'
 import type { Currency } from './money.ts'
-import type { DataSource, Favourite, FavouriteList, LineFilter, LooseEntryFilter, MonthRange, TransactionFilter } from './types.ts'
+import type { DataSource, Favourite, HoldingInput, FavouriteList, LineFilter, LooseEntryFilter, MonthRange, TransactionFilter } from './types.ts'
 
 /** The hooks that the pages use for every read and save. */
 
@@ -126,5 +126,33 @@ export function useLooseEntries(filter: LooseEntryFilter, { enabled = true } = {
     queryFn: ({ pageParam }) => source.listLooseEntries({ ...filter, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+  })
+}
+
+export const useSavesHoldings = () => useSource().savesHoldings
+
+/** What is owned and owed beside the accounts, and the sums for each currency. */
+export function useNetWorth() {
+  const source = useSource()
+  return useQuery({ ...read, queryKey: ['data', 'net-worth'], queryFn: () => source.getNetWorth() })
+}
+
+export function useSaveHolding() {
+  const source = useSource()
+  const client = useQueryClient()
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (input: HoldingInput) => source.saveHolding(input),
+    onSettled: () => client.invalidateQueries({ queryKey: ['data', 'net-worth'] }),
+  })
+}
+
+export function useDeleteHolding() {
+  const source = useSource()
+  const client = useQueryClient()
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (id: string) => source.deleteHolding(id),
+    onSettled: () => client.invalidateQueries({ queryKey: ['data', 'net-worth'] }),
   })
 }
