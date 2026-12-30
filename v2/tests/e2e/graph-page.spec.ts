@@ -35,6 +35,46 @@ test('a swipe down on the graph opens it over the whole page, and the handle or 
 
   await hint.tap()
   await expect(open).toBeVisible()
-  await swipe(page, { x: from.x, y: from.y + 200 }, { x: from.x + 5, y: from.y })
+  // Up, from the graph: lower down is the room that scrolls.
+  await swipe(page, { x: from.x, y: from.y + 90 }, { x: from.x + 5, y: from.y })
+  await expect(open).toHaveCount(0)
+})
+
+test('on the full page the graph keeps its height, and the room under it scrolls without closing the page', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  // Low enough that the categories of the month do not all fit under the graph.
+  await page.setViewportSize({ width: 412, height: 560 })
+  await page.goto('/cash-flow')
+  const graph = page.locator('[data-hero] > div').first()
+  const open = page.locator('[data-hero][data-expanded]')
+  const before = (await graph.boundingBox())!
+
+  await page.getByRole('button', { name: 'Show the graph on the full page' }).tap()
+  await expect(open).toBeVisible()
+  // The graph is as high as it was, and what is new stands under it.
+  const after = (await graph.boundingBox())!
+  expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(8)
+  const more = page.locator('[data-hero-more]')
+  await expect(more.getByRole('heading', { name: 'Spending' })).toBeVisible()
+  const room = (await more.boundingBox())!
+  expect(room.y).toBeGreaterThanOrEqual(after.y + after.height)
+  const close = (await page.getByRole('button', { name: 'Close' }).boundingBox())!
+  expect(room.y + room.height).toBeLessThanOrEqual(close.y + 1)
+
+  // It scrolls, by a finger too, and neither closes the page nor moves the page behind it.
+  expect(await more.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const from = { x: room.x + room.width / 2, y: room.y + room.height - 20 }
+  await swipe(page, from, { x: from.x + 5, y: from.y - 120 })
+  await more.evaluate((element) => element.scrollBy(0, 120))
+  await expect.poll(() => more.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await swipe(page, { x: from.x, y: from.y - 120 }, { x: from.x + 5, y: from.y })
+  await expect(open).toBeVisible()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+  // A swipe up that starts on the graph still closes it.
+  await swipe(page, { x: after.x + after.width / 2, y: after.y + 100 }, { x: after.x + after.width / 2 + 5, y: after.y + 20 })
   await expect(open).toHaveCount(0)
 })

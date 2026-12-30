@@ -493,7 +493,10 @@
   padding-bottom: 0;
 }
 
-/* The figure over the whole page, between the header and the tabs. It scrolls by itself. */
+/*
+ * The figure over the whole page, between the header and the tabs. The graph keeps its height on
+ * top, and the room under it scrolls by itself.
+ */
 .hero.expanded {
   position: fixed;
   right: 0;
@@ -502,27 +505,33 @@
   display: flex;
   flex-direction: column;
   margin: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
 }
 
-/* What is higher than the page scrolls; nothing is pressed together. */
 .expanded > * {
   flex: none;
 }
 
+/* It reaches both edges, so that a finger at the edge scrolls it too. */
+.expanded > .more {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-3) calc(-1 * var(--space-4)) 0;
+  padding: 0 var(--space-4) var(--space-4);
+  border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 40%, var(--color-field));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* The way back: a bar that stays at the bottom, with an arrow that points up. */
 .expanded .handle {
-  position: sticky;
-  bottom: 0;
-  flex: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   width: auto;
   height: 52px;
-  margin: auto calc(-1 * var(--space-4)) 0;
+  margin: 0 calc(-1 * var(--space-4));
   padding: 0;
   background-color: var(--color-field);
   border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 40%, var(--color-field));

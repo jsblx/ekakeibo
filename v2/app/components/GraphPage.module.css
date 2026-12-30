@@ -1,0 +1,155 @@
+/* The parts of a graph on the full page. They stand on the green of the figure. */
+.section {
+  margin-top: var(--space-4);
+  font-size: var(--text-label);
+}
+
+.section h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+/* A name and its amounts. Every amount ends where its column ends, so the decimal points line up. */
+.rows {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.rows th,
+.rows td {
+  height: 32px;
+  padding: 0 0 0 var(--space-3);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rows thead th,
+.rows thead td {
+  height: 24px;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+}
+
+/* The name takes the room that the amounts leave. */
+.rows tbody th {
+  width: 100%;
+  max-width: 0;
+  padding-left: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.rows tbody tr {
+  border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 25%, var(--color-field));
+}
+
+.rows .on th,
+.rows .on td {
+  font-weight: 600;
+}
+
+/* A few figures side by side: a small label over each amount. */
+.figures {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures div {
+  flex: 1;
+  min-width: 0;
+}
+
+.figures dt {
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* One series month by month, with a scale of its own. */
+.mini {
+  margin: var(--space-3) 0 0;
+}
+
+.mini figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-label);
+}
+
+.mini figcaption span {
+  color: var(--color-on-field-muted);
+}
+
+.mini figcaption b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars {
+  position: relative;
+  display: flex;
+  height: 40px;
+  margin-top: var(--space-1);
+}
+
+.bars span {
+  position: relative;
+  flex: 1;
+}
+
+.bars i {
+  position: absolute;
+  left: 50%;
+  width: 14px;
+  margin-left: -7px;
+  background-color: color-mix(in srgb, var(--color-on-field-muted) 68%, var(--color-field));
+  border-radius: 3px 3px 0 0;
+}
+
+.bars i.below {
+  border-radius: 0 0 3px 3px;
+}
+
+.bars .on i {
+  background-color: var(--color-graph);
+}
+
+/* Where the amounts are zero. */
+.bars > b {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--color-on-field-muted);
+}
+
+.names {
+  display: flex;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+  line-height: 20px;
+}
+
+.names span {
+  flex: 1;
+  text-align: center;
+}
+
+.names .on {
+  color: var(--color-on-field);
+  font-weight: 600;
+}

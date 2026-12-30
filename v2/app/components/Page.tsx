@@ -5,10 +5,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type TouchEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { splitMoney, symbolOf, type Currency, type Money } from '../data/money.ts'
 import controls from './Controls.module.css'
@@ -284,6 +284,18 @@ const FADE = { duration: 150, easing: 'ease-out' }
 /** Whether the figure a child stands in fills the page, so that it can show more there. */
 export const HeroExpanded = createContext(false)
 
+/** The room under the graph while it fills the page, which scrolls by itself. */
+const HeroMoreRoom = createContext<HTMLElement | null>(null)
+
+/**
+ * What the full page shows under its graph: the numbers behind it, and what it has no room for. It
+ * stands in the room that scrolls, and is not there while the full page is closed.
+ */
+export function HeroMore({ children }: { children: ReactNode }) {
+  const room = useContext(HeroMoreRoom)
+  return room && createPortal(children, room)
+}
+
 export function Hero({
   onSwipe,
   canSwipe,
@@ -308,9 +320,7 @@ export function Hero({
   const hero = useRef<HTMLDivElement>(null)
   /** What moves: the green stays. */
   const content = useRef<HTMLDivElement>(null)
-  const start = useRef<{ x: number; y: number; at: number; reads: boolean; top: boolean; handle: boolean } | null>(
-    null,
-  )
+  const start = useRef<{ x: number; y: number; at: number; reads: boolean; top: boolean } | null>(null)
   const pressed = useRef<{ x: number; y: number } | null>(null)
   const touch = useRef<{ at: number; held: number; reads: boolean } | null>(null)
   /** The side the content went out to, until what comes next has come in from the other. */
@@ -322,8 +332,9 @@ export function Hero({
   const ghost = useRef<HTMLElement | null>(null)
   const under = useContext(UnderFigure)
   const phone = useIsPhone()
-  // Where the full page starts and ends, and how much higher than the figure it is.
-  const [expanded, setExpanded] = useState<{ top: number; bottom: number; room: number } | null>(null)
+  // Where the full page starts and ends.
+  const [expanded, setExpanded] = useState<{ top: number; bottom: number } | null>(null)
+  const [more, setMore] = useState<HTMLElement | null>(null)
   const canExpand = expandable && phone
   const open = canExpand ? expanded : null
 
@@ -336,16 +347,11 @@ export function Hero({
     }
   }, [open])
 
-  function expand(hero: HTMLElement) {
+  function expand() {
     // Under the edge of the header, so that nothing of the page shows between them.
     const top = Math.floor(document.querySelector('[data-header]')?.getBoundingClientRect().bottom ?? 0)
     const nav = document.querySelector('nav')?.getBoundingClientRect().top ?? window.innerHeight
-    setExpanded({
-      top,
-      bottom: window.innerHeight - nav,
-      // The bar that closes it is higher than the handle that opens it.
-      room: Math.max(0, nav - top - hero.offsetHeight - 34),
-    })
+    setExpanded({ top, bottom: window.innerHeight - nav })
   }
 
   /** A swipe down opens it over the page and one up closes it. Says whether the finger did either. */
@@ -357,12 +363,10 @@ export function Hero({
     if (from.reads && event.timeStamp - from.at > READ_MS) return false
     const x = to.clientX - from.x
     const y = to.clientY - from.y
-    const hero = event.currentTarget
     if (canExpand && Math.abs(y) > SWIPE && Math.abs(y) > Math.abs(x)) {
-      if (!open && y > 0 && from.top) expand(hero)
-      // Up: on the handle, or anywhere while there is nothing to scroll.
-      if (open && y < 0 && (from.handle || (hero.scrollTop === 0 && hero.scrollHeight <= hero.clientHeight)))
-        setExpanded(null)
+      if (!open && y > 0 && from.top) expand()
+      // Up, on the graph or the handle: the room under them scrolls, and never gets here.
+      if (open && y < 0) setExpanded(null)
       return true
     }
     return false
@@ -419,6 +423,8 @@ export function Hero({
       const target = event.target as Element
       // Not from a sheet opened here, which stands elsewhere in the document.
       if (!onSwipe || busy.current || !event.currentTarget.contains(target)) return false
+      // Nor from the room under the graph, which scrolls.
+      if (target.closest('[data-hero-more]')) return false
       touch.current = { at: event.timeStamp, held: 0, reads: target.closest('[data-reads]') !== null }
       return true
     },
@@ -466,7 +472,7 @@ export function Hero({
           .join(' ')}
         style={
           open
-            ? ({ top: open.top, bottom: open.bottom, '--hero-room': `${open.room}px` } as CSSProperties)
+            ? { top: open.top, bottom: open.bottom }
             : undefined
         }
         data-hero
@@ -480,8 +486,8 @@ export function Hero({
           if (!event.currentTarget.contains(target)) return
           // The name of the graph changes it as a tap does.
           if (target.closest('[data-graph-switch]')) keep()
-          // Not what does something of its own.
-          if (target.closest('button, a, input, select')) return
+          // Not what does something of its own, nor the room under the graph.
+          if (target.closest('button, a, input, select, [data-hero-more]')) return
           const from = pressed.current
           // A drag is a swipe or reads, never a tap. A keyboard, with no detail, has not dragged.
           if (event.detail && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP) return
@@ -492,16 +498,19 @@ export function Hero({
         onTouchStart={(event) => {
           const finger = event.touches[0]
           const target = event.target as Element
-          // Not from a sheet opened here, which stands elsewhere in the document.
+          // Not from a sheet opened here, which stands elsewhere in the document, nor from the room
+          // under the graph, where a finger scrolls.
           start.current =
-            finger && event.touches.length === 1 && event.currentTarget.contains(target)
+            finger &&
+            event.touches.length === 1 &&
+            event.currentTarget.contains(target) &&
+            !target.closest('[data-hero-more]')
               ? {
                   x: finger.clientX,
                   y: finger.clientY,
                   at: event.timeStamp,
                   reads: target.closest('[data-reads]') !== null,
                   top: window.scrollY === 0,
-                  handle: target.closest('[data-hero-handle]') !== null,
                 }
               : null
           drag.onTouchStart(event)
@@ -514,15 +523,18 @@ export function Hero({
         }}
       >
         <div ref={content}>
-          <HeroExpanded value={open !== null}>{children}</HeroExpanded>
+          <HeroExpanded value={open !== null}>
+            <HeroMoreRoom value={open ? more : null}>{children}</HeroMoreRoom>
+          </HeroExpanded>
         </div>
+        {open && <div ref={setMore} className={styles.more} data-hero-more />}
         {canExpand && (
           <button
             type="button"
             className={styles.handle}
             data-hero-handle
             aria-label={open ? 'Close' : 'Show the graph on the full page'}
-            onClick={(event) => (open ? setExpanded(null) : expand(event.currentTarget.parentElement!))}
+            onClick={() => (open ? setExpanded(null) : expand())}
           >
             <Icon name="down" />
           </button>

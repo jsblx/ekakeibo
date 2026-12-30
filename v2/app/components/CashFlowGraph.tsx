@@ -1,5 +1,4 @@
 import { addMonths, formatShortMonth, monthsFrom } from '../data/dates.ts'
-import { useContext } from 'react'
 import {
   absolute,
   addAmounts,
@@ -14,7 +13,7 @@ import {
 import type { CashFlowLine, CashFlowMonth, CashFlowTotal } from '../data/types.ts'
 import styles from './CashFlowGraph.module.css'
 import { Money } from './Money.tsx'
-import { GraphSwitch, HeroExpanded } from './Page.tsx'
+import { GraphSwitch, HeroMore } from './Page.tsx'
 
 /**
  * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
@@ -43,7 +42,6 @@ interface Props {
 }
 
 export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
-  const expanded = useContext(HeroExpanded)
   return (
     <>
       {/* Of one height, so that nothing below moves when the graph changes. */}
@@ -54,7 +52,10 @@ export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
       <div className={styles.switch}>
         <GraphSwitch views={GRAPH_VIEWS.map((one) => [one, NAMES[one]] as const)} view={view} onView={onView} />
       </div>
-      {expanded && <Categories lines={lines} currency={shown.total.currency} />}
+      {/* Under the graph while it fills the page. */}
+      <HeroMore>
+        <Categories lines={lines} currency={shown.total.currency} />
+      </HeroMore>
     </>
   )
 }
