@@ -9,6 +9,7 @@ import { createSampleSource } from '../../app/data/sample/source.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
 import CategoryRules from '../../app/routes/category-rules.tsx'
 import Import from '../../app/routes/import.tsx'
+import { moreFromServer } from '../more-from-server.ts'
 
 const SAVED = {
   id: 'i',
@@ -82,7 +83,7 @@ function show(page: React.ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PersonContext value={{ person, refresh: () => Promise.resolve() }}>
-        <DataContext value={createSampleSource()}>
+        <DataContext value={moreFromServer(createSampleSource())}>
           <RouterProvider router={router} />
         </DataContext>
       </PersonContext>

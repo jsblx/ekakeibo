@@ -10,6 +10,8 @@ import page from '../../app/components/Page.module.css'
 import type { Project, ProjectEntry } from '../../app/data/project-types.ts'
 import own from '../../app/routes/project.module.css'
 import ProjectRoute from '../../app/routes/project.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 beforeEach(() => {
   // jsdom has no layout, so every row is given a height, and it cannot scroll or open dialogs.
@@ -70,11 +72,13 @@ async function show(values: Partial<Project> = {}, items = [entry({}), inMainEnt
   )
   const view = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/projects/one']}>
-        <Routes>
-          <Route path="/projects/:project" element={<ProjectRoute />} />
-        </Routes>
-      </MemoryRouter>
+      <DataContext value={moreFromServer()}>
+        <MemoryRouter initialEntries={['/projects/one']}>
+          <Routes>
+            <Route path="/projects/:project" element={<ProjectRoute />} />
+          </Routes>
+        </MemoryRouter>
+      </DataContext>
     </QueryClientProvider>,
   )
   if (items.length) await screen.findByRole('table', { name: 'Entries' })

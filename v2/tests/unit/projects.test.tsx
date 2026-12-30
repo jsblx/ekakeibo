@@ -10,6 +10,8 @@ import money from '../../app/components/Money.module.css'
 import type { Project } from '../../app/data/project-types.ts'
 import own from '../../app/routes/projects.module.css'
 import Projects from '../../app/routes/projects.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll.
 beforeEach(() => {
@@ -45,9 +47,11 @@ function show(answer: Project[] | 'error' | 'never') {
   })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <Projects />
-      </MemoryRouter>
+      <DataContext value={moreFromServer()}>
+        <MemoryRouter>
+          <Projects />
+        </MemoryRouter>
+      </DataContext>
     </QueryClientProvider>,
   )
 }

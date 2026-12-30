@@ -7,6 +7,8 @@ import { HOLD_MS } from '../../app/components/useHold.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
 import Sharing from '../../app/routes/sharing.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 const me = { id: 'me', name: 'Alex', email: 'alex@example.com' }
 
@@ -76,9 +78,11 @@ async function show(accounts: AccountDetails[]) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
-        <MemoryRouter>
-          <Sharing />
-        </MemoryRouter>
+        <DataContext value={moreFromServer()}>
+          <MemoryRouter>
+            <Sharing />
+          </MemoryRouter>
+        </DataContext>
       </PersonContext>
     </QueryClientProvider>,
   )
@@ -193,9 +197,11 @@ async function showGroups(groups: Group[], invitations: Invitation[] = []) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
-        <MemoryRouter>
-          <Sharing />
-        </MemoryRouter>
+        <DataContext value={moreFromServer()}>
+          <MemoryRouter>
+            <Sharing />
+          </MemoryRouter>
+        </DataContext>
       </PersonContext>
     </QueryClientProvider>,
   )
@@ -341,9 +347,11 @@ async function showShare({ shares = [] as string[], groups = [household], refuse
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
-        <MemoryRouter>
-          <Sharing />
-        </MemoryRouter>
+        <DataContext value={moreFromServer()}>
+          <MemoryRouter>
+            <Sharing />
+          </MemoryRouter>
+        </DataContext>
       </PersonContext>
     </QueryClientProvider>,
   )

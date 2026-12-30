@@ -9,6 +9,7 @@ import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import type { Seen, Split, Wanted } from '../../app/data/transfer-types.ts'
 import type { LooseEntry, SharedPayment, Transaction } from '../../app/data/types.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 /** What was sent to the server, in order. */
 let sent: { method: string; path: string; body: unknown }[] = []
@@ -105,7 +106,7 @@ async function open(transaction?: Transaction, start?: TransactionStart, client 
   if (transaction?.isMine && !transaction.splitId) parts = readOf(transaction)
   const drawer = (shown?: Transaction) => (
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <MemoryRouter>
           <PaymentDrawer transaction={shown} start={start} onClose={onClose} />
         </MemoryRouter>
@@ -456,7 +457,7 @@ test('on a shared account, only what was changed of the category and the notes i
   const client = new QueryClient()
   render(
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <PaymentDrawer transaction={shared} onClose={onClose} />
       </DataContext.Provider>
     </QueryClientProvider>,
@@ -634,7 +635,7 @@ test('an older copy of the split is not used, also when the new read fails', asy
   vi.stubGlobal('fetch', offline)
   render(
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <PaymentDrawer transaction={{ ...saved, splitId: 's' }} onClose={onClose} />
       </DataContext.Provider>
     </QueryClientProvider>,
@@ -659,7 +660,7 @@ test('a read that began before the drawer was opened again is not used', async (
   const client = newClient()
   const drawer = (
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <PaymentDrawer transaction={{ ...saved, splitId: 's' }} onClose={onClose} />
       </DataContext.Provider>
     </QueryClientProvider>
@@ -840,7 +841,7 @@ test('member: refused as changed, the drawer keeps the text, and the button read
 function show(transaction: Transaction, start?: TransactionStart, client = newClient()) {
   render(
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <MemoryRouter>
           <PaymentDrawer transaction={transaction} start={start} onClose={onClose} />
         </MemoryRouter>
@@ -1037,7 +1038,7 @@ const lent: LooseEntry = {
 async function openEntry(start: TransactionStart = 'edit') {
   render(
     <QueryClientProvider client={newClient()}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <MemoryRouter>
           <PaymentDrawer entry={lent} start={start} onClose={onClose} />
         </MemoryRouter>

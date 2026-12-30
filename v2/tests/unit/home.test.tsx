@@ -28,6 +28,7 @@ import Reports from '../../app/routes/reports.tsx'
 import routes from '../../app/routes.ts'
 import Transactions from '../../app/routes/transactions.tsx'
 import Transfers from '../../app/routes/transfers.tsx'
+import { moreFromServer } from '../more-from-server.ts'
 
 /** The 28th of December: the rent of 1 January may be entered already. */
 const DAY = new Date(2030, 11, 28, 12)
@@ -255,7 +256,7 @@ function show({
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const page = () => (
     <QueryClientProvider client={client}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <MemoryRouter>
           <Home />
           <Where />
@@ -561,7 +562,7 @@ test.each([
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,
@@ -1162,7 +1163,7 @@ test('the line opens the Forecast page on the same figure', async () => {
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,
@@ -1405,7 +1406,7 @@ test('after a transaction is added on Transactions, Home shows the new figures',
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,
@@ -1548,7 +1549,7 @@ function pages(source: DataSource) {
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,
@@ -1561,7 +1562,7 @@ function open(Page: ComponentType, source: DataSource) {
   cleanup()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <MemoryRouter>
           <Page />
         </MemoryRouter>
@@ -1801,7 +1802,7 @@ test('a currency without any budget still opens Budgets in it, and another can b
   )
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,

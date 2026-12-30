@@ -134,15 +134,23 @@ export default function App() {
   )
 }
 
+/** Nobody is signed in with the sample data, so somebody is made up for the pages that name the person. */
+const SAMPLE_SESSION = {
+  person: { id: 'me', name: 'Sample Person', email: 'sample.person@example.com' },
+  refresh: () => Promise.resolve(),
+}
+
 function SampleApp() {
   const [source] = useState(() => createSampleSource())
   return (
-    <DataContext value={source}>
-      <Shell>
-        <Toasts />
-        <Page />
-      </Shell>
-    </DataContext>
+    <PersonContext value={SAMPLE_SESSION}>
+      <DataContext value={source}>
+        <Shell>
+          <Toasts />
+          <Page />
+        </Shell>
+      </DataContext>
+    </PersonContext>
   )
 }
 

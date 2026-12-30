@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { DataContext } from '../../app/data/queries.ts'
 import type { Account, DataSource } from '../../app/data/types.ts'
 import Reports from '../../app/routes/reports.tsx'
+import { moreFromServer } from '../more-from-server.ts'
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -53,7 +54,7 @@ function show(currencies: string[], { phone = false } = {}) {
   })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,

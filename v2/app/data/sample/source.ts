@@ -1,8 +1,10 @@
 import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
+import { XLSX_TYPE } from '../export-file.ts'
 import { addMonths, monthEnd, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
 import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
 import { cursorAfterNote, firstPage } from '../note-places.ts'
-import { forecastReport } from '../reports.ts'
+import { forecastReport, monthlyReport, ratiosReport, trendReport, yearsReport } from '../reports.ts'
+import type { ReportFrame, ReportName, Reports } from '../report-types.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
@@ -57,6 +59,8 @@ function withBalances(newestFirst: Omit<Transaction, 'balance'>[]): Transaction[
  * Made-up data held in memory: what is saved is gone when the page reloads. Nothing is written to
  * localStorage or IndexedDB.
  */
+const noPage = { items: [], nextCursor: null, total: 0 }
+
 export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const records = makeRecords(today)
   const transactions = withBalances(records.transactions.sort(newestFirst))
@@ -339,5 +343,84 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
       favourites.set(list, order)
       return Promise.resolve()
     },
+
+    // What the pages behind More ask for. Nothing is made up for them yet: every answer is empty,
+    // but for the two that share their place in the cache with the lists above.
+    listCategoryDetails: () => Promise.resolve(categories.map((category) => ({ ...category, uses: 0 }))),
+
+    getReport<Name extends ReportName>(name: Name, { currency, year }: { currency: string; year: number }) {
+      const thisMonth = today.slice(0, 7)
+      const none = { firstMonth: null, decimals: 2, lines: [] }
+      const reports: Reports = {
+        monthly: monthlyReport({ ...none, year, thisMonth, cashBefore: '0.00' }),
+        forecast: forecastReport({ ...none, thisMonth, budgets: {}, cashNow: '0.00' }),
+        years: yearsReport({ year, until: today, untilBefore: today, lines: [] }),
+        ratios: ratiosReport({ year, until: today, lines: [] }),
+        trend: trendReport({ ...none, thisMonth }),
+      }
+      return Promise.resolve<Reports[Name] & ReportFrame>({ ...reports[name], currency, firstMonth: null })
+    },
+
+    listProjects: () => Promise.resolve([]),
+    listProjectEntries: () => Promise.resolve(noPage),
+
+    listAccountDetails: () =>
+      Promise.resolve(
+        ACCOUNTS.map((account) => {
+          const openingBalance = fromMinorUnits(OPENING[account.id] ?? 0n, 2)
+          const balance = transactions.find((t) => t.accountId === account.id)?.balance ?? openingBalance
+          return { ...account, ownerName: '', openingBalance, balance, shares: [] }
+        }),
+      ),
+
+    listGroups: () => Promise.resolve([]),
+    listInvitations: () => Promise.resolve([]),
+    reviewImport: () => Promise.resolve([]),
+    listImports: () => Promise.resolve(noPage),
+    listCategoryRules: () => Promise.resolve([]),
+    listRuleSuggestions: () => Promise.resolve([]),
+    listTransferCandidates: () => Promise.resolve([]),
+    listTransferSuggestions: () => Promise.resolve([]),
+
+    getSplit: () =>
+      Promise.resolve({
+        date: today,
+        description: '',
+        accountId: ACCOUNTS[0]!.id,
+        accountName: ACCOUNTS[0]!.name,
+        money: { amount: '0.00', currency: ACCOUNTS[0]!.currency },
+        note: null,
+        parts: [],
+        version: '',
+      }),
+
+    getLooseEntry: (id) =>
+      Promise.resolve({
+        id,
+        date: today,
+        description: '',
+        categoryId: null,
+        item: null,
+        money: { amount: '0.00', currency: ACCOUNTS[0]!.currency },
+        note: null,
+        version: '',
+      }),
+
+    getSharedPayment: (id) =>
+      Promise.resolve({
+        id,
+        date: today,
+        description: '',
+        categoryId: null,
+        accountId: ACCOUNTS[0]!.id,
+        accountName: ACCOUNTS[0]!.name,
+        money: { amount: '0.00', currency: ACCOUNTS[0]!.currency },
+        isMine: false,
+      }),
+
+    // Nothing lasts: the page goes on as if it were saved.
+    change: () => Promise.resolve(),
+    signOut: () => Promise.resolve(),
+    exportFile: () => Promise.resolve(new Blob([], { type: XLSX_TYPE })),
   }
 }

@@ -8,6 +8,7 @@ import { DataContext } from '../../app/data/queries.ts'
 import { monthlyReport } from '../../app/data/reports.ts'
 import type { Account, DataSource } from '../../app/data/types.ts'
 import Reports from '../../app/routes/reports.tsx'
+import { moreFromServer } from '../more-from-server.ts'
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -76,7 +77,7 @@ async function show(report: ReturnType<typeof reportOf>, { phone = true } = {}) 
   )
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,

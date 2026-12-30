@@ -1,8 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { api } from './api.ts'
-import { withQuery } from './server-source.ts'
-import type { Split, TransferSide, TransferSuggestion } from './transfer-types.ts'
-import type { LooseEntry, SharedPayment } from './types.ts'
+import { useSource } from './queries.ts'
 
 /** The hooks for transfers and splits. Changes are saved with useChange in sharing.ts. */
 
@@ -10,21 +7,22 @@ const read = { networkMode: 'always' } as const
 
 /** `account` empty means any. */
 export function useTransferCandidates(transaction: string, account: string) {
+  const source = useSource()
   return useQuery({
     ...read,
     queryKey: ['data', 'transfer-candidates', transaction, account],
-    queryFn: () =>
-      api<TransferSide[]>('GET', withQuery(`transactions/${transaction}/transfer-candidates`, { account })),
+    queryFn: () => source.listTransferCandidates(transaction, account),
   })
 }
 
 /** `enabled` false where there is no server to ask, as with the sample data. */
 export function useTransferSuggestions({ enabled = true } = {}) {
+  const source = useSource()
   return useQuery({
     ...read,
     enabled,
     queryKey: ['data', 'transfer-suggestions'],
-    queryFn: () => api<TransferSuggestion[]>('GET', 'transfer-suggestions'),
+    queryFn: () => source.listTransferSuggestions(),
   })
 }
 
@@ -37,27 +35,30 @@ const fresh = { ...read, staleTime: Infinity, gcTime: 0, retry: false } as const
 
 /** One of one's own, with all of its parts and the version that a change has to name. */
 export function useSplit(transaction: string, opening: number) {
+  const source = useSource()
   return useQuery({
     ...fresh,
     queryKey: ['split', transaction, opening],
-    queryFn: ({ signal }) => api<Split>('GET', `transactions/${transaction}/split`, undefined, signal),
+    queryFn: ({ signal }) => source.getSplit(transaction, signal),
   })
 }
 
 /** An entry that is in no account. */
 export function useLooseEntry(entry: string, opening: number) {
+  const source = useSource()
   return useQuery({
     ...fresh,
     queryKey: ['loose-entry', entry, opening],
-    queryFn: ({ signal }) => api<LooseEntry>('GET', `loose-entries/${entry}`, undefined, signal),
+    queryFn: ({ signal }) => source.getLooseEntry(entry, signal),
   })
 }
 
 /** One on an account of somebody else, as far as it is shown there. */
 export function useSharedPayment(transaction: string, opening: number) {
+  const source = useSource()
   return useQuery({
     ...fresh,
     queryKey: ['payment', transaction, opening],
-    queryFn: ({ signal }) => api<SharedPayment>('GET', `transactions/${transaction}`, undefined, signal),
+    queryFn: ({ signal }) => source.getSharedPayment(transaction, signal),
   })
 }

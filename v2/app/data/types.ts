@@ -1,6 +1,10 @@
+import type { CategoryDetails } from './books-types.ts'
+import type { BankRow, CategoryRule, ReviewedRow, RuleSuggestion, SavedImport } from './import-types.ts'
 import type { Currency, Money } from './money.ts'
-import type { ForecastReport, ReportFrame } from './report-types.ts'
-import type { SplitPart } from './transfer-types.ts'
+import type { Project, ProjectEntryPage } from './project-types.ts'
+import type { ForecastReport, ReportFrame, ReportName, Reports } from './report-types.ts'
+import type { AccountDetails, Group, Invitation } from './sharing-types.ts'
+import type { Split, SplitPart, TransferSide, TransferSuggestion } from './transfer-types.ts'
 
 /** Dates are "YYYY-MM-DD" and months "YYYY-MM": they sort as text and have no time zone. */
 
@@ -335,6 +339,13 @@ export interface LineFilter {
   categoryIds?: string[]
 }
 
+/** One change to save, as the server takes it. */
+export interface Change {
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  path: string
+  body?: object
+}
+
 /**
  * The reads and saves of the screens that also work with sample data. The pages do not know where
  * the data is kept. Filtering, sorting, paging and summing happen behind it, as a database does them.
@@ -367,4 +378,36 @@ export interface DataSource {
   listFavourites(list: FavouriteList): Promise<Favourite[]>
   /** Replaces all of them. */
   saveFavourites(list: FavouriteList, favourites: Favourite[]): Promise<void>
+
+  // What the pages behind More ask for.
+  /** The categories, each with how often it is used. */
+  listCategoryDetails(): Promise<CategoryDetails[]>
+  /** `today` is the day where the person is. */
+  getReport<Name extends ReportName>(
+    name: Name,
+    query: { currency: string; year: number; today: string },
+  ): Promise<Reports[Name] & ReportFrame>
+  listProjects(): Promise<Project[]>
+  listProjectEntries(project: string, cursor?: string): Promise<ProjectEntryPage>
+  /** The accounts, each with its balances and who it is shared with. */
+  listAccountDetails(): Promise<AccountDetails[]>
+  listGroups(): Promise<Group[]>
+  listInvitations(): Promise<Invitation[]>
+  /** What the server knows about the rows of a bank file. */
+  reviewImport(accountId: string, rows: BankRow[]): Promise<ReviewedRow[]>
+  listImports(cursor?: string): Promise<Page<SavedImport>>
+  listCategoryRules(): Promise<CategoryRule[]>
+  listRuleSuggestions(): Promise<RuleSuggestion[]>
+  /** `account` empty means any. */
+  listTransferCandidates(transaction: string, account: string): Promise<TransferSide[]>
+  listTransferSuggestions(): Promise<TransferSuggestion[]>
+  getSplit(transaction: string, signal?: AbortSignal): Promise<Split>
+  getLooseEntry(entry: string, signal?: AbortSignal): Promise<LooseEntry>
+  getSharedPayment(transaction: string, signal?: AbortSignal): Promise<SharedPayment>
+  /** Saves one change. The headers name the try: see useChange. */
+  change(change: Change, headers: Record<string, string>): Promise<void>
+  /** Ends this session, or all of them. */
+  signOut(path: 'sign-out' | 'sign-out-everywhere'): Promise<void>
+  /** The books in one currency, as an xlsx file. */
+  exportFile(currency: Currency, today: string): Promise<Blob>
 }

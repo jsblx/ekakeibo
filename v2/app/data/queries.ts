@@ -8,7 +8,7 @@ import type { DataSource, Favourite, FavouriteList, LineFilter, LooseEntryFilter
 
 export const DataContext = createContext<DataSource | null>(null)
 
-function useSource(): DataSource {
+export function useSource(): DataSource {
   const source = useContext(DataContext)
   if (!source) throw new Error('There is no data source.')
   return source
