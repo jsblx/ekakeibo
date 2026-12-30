@@ -23,6 +23,7 @@ test('the navigation marks the current page', () => {
     'Reports',
     'Projects',
     'Categories',
+    'Net worth',
     'Import',
     'Export',
     'More',

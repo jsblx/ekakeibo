@@ -17,5 +17,6 @@ export default [
   route('export', 'routes/export.tsx'),
   route('category-rules', 'routes/category-rules.tsx'),
   route('more', 'routes/more.tsx'),
+  route('net-worth', 'routes/net-worth.tsx'),
   route('sharing', 'routes/sharing.tsx'),
 ] satisfies RouteConfig

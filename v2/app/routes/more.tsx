@@ -34,6 +34,7 @@ export default function More() {
     '/projects': projects && count(projects.length, 'project', 'projects'),
     '/categories':
       categories && count(categories.filter(({ isMine }) => isMine).length, 'item', 'items'),
+    '/net-worth': 'Investments, loans, assets',
     '/sharing':
       accounts && groups && `${count(accounts.length, 'account', 'accounts')}, ${count(groups.length, 'group', 'groups')}`,
     '/export': 'A copy as a spreadsheet',

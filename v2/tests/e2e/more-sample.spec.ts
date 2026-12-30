@@ -72,6 +72,13 @@ test('on a phone, More and every page behind it open with sample data and withou
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectPage('Categories', 'Coffee')
 
+  await openFromMore('Net worth')
+  await expectPage('Net worth', 'Accounts with transactions are on')
+  await expect(main.getByRole('region', { name: /^Net worth in / }).first()).toContainText('Owed')
+  for (const group of ['Investments', 'Other assets', 'Loans', 'Other liabilities'])
+    await expect(main.getByRole('heading', { level: 2, name: group, exact: true })).toBeVisible()
+  await expect(main).toContainText('C$')
+
   await openFromMore('Accounts and sharing')
   await expectPage('Accounts and sharing', 'Everyday Chequing')
   await expect(main).toContainText('Robin Sample')
