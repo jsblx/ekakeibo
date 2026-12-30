@@ -221,7 +221,7 @@ function History({
   )
   const names: [GraphView, string][] = [
     ['accounts', 'In the accounts'],
-    ['kept', 'Month by month'],
+    ['kept', 'Monthly'],
   ]
 
   return (

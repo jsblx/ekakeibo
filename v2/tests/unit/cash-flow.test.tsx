@@ -279,7 +279,7 @@ test('one figure says what was kept, and a tap on the green area changes the gra
   expect(screen.getByRole('img', { name: /^Kept in each month of 2030, in CAD: Jan 0.00, .*May \+500.00, Jun \+674.50$/ })).toBeTruthy()
 
   // The names are buttons, which choose and do not switch back and forth.
-  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
   expect(inAndOut()).toBe('false')
   fireEvent.click(screen.getByRole('button', { name: 'In and out' }))
   expect(inAndOut()).toBe('true')
@@ -344,7 +344,7 @@ test('a month with nothing in it still has its figure and its graphs', async () 
   })
   await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Monthly' })).toBeTruthy()
 })
 
 /** What a month has is up to `has`, after the category filter and the search. */
@@ -380,7 +380,7 @@ test('the chosen currency stays in a month that has something in another one onl
   fireEvent.click(within(sheet).getByRole('button', { name: /^May/ }))
   await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing in PHP this month.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
   expect(await screen.findByRole('img', { name: /^Kept in each month of 2030, in PHP: / })).toBeTruthy()
 
   // Through a swipe and through the arrows.
@@ -409,7 +409,7 @@ test('with a filter, a month without a match keeps its currency, its figure and 
   swipe(100, 300)
   await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Monthly' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Month: May. Change' }))
   const sheet = screen.getByRole('dialog', { name: 'Which month?' })
   expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()

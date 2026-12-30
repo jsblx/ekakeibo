@@ -103,7 +103,7 @@ function AllAccounts({
           {view === 'months' ? (
             <>
               <th scope="col" className={styles.graphCell}>
-                <span className={styles.unseen}>Month by month</span>
+                <span className={styles.unseen}>Monthly</span>
                 <MonthLetters year={year} current={Number(month.slice(5)) - 1} short />
               </th>
               <th scope="col">{name}</th>
@@ -278,7 +278,7 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, chos
               {(
                 [
                   ['flow', 'In and out'],
-                  ['months', 'Month by month'],
+                  ['months', 'Monthly'],
                 ] as const
               ).map(([id, label]) => (
                 <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>

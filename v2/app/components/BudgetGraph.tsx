@@ -194,7 +194,7 @@ export function BudgetGraph({ view, onView, currency, currencies, lines, months,
   const todays = budgetOfMonth({ monthly: total('monthly'), yearly: total('yearly') }, currency)
   const names: [BudgetView, string][] = [
     ['used', 'Used so far'],
-    ['months', 'Month by month'],
+    ['months', 'Monthly'],
   ]
 
   return (

@@ -29,7 +29,7 @@ export function CashFlowGraph({ view, onView, ...shown }: Props) {
           In and out
         </button>
         <button type="button" aria-pressed={view === 'month'} onClick={() => onView('month')}>
-          Month by month
+          Monthly
         </button>
         <span aria-hidden="true">Tap to switch</span>
       </div>

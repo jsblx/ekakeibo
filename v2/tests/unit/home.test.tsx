@@ -279,14 +279,14 @@ const rowsOf = async (name: string | RegExp) =>
 const hero = () => document.querySelector<HTMLElement>('[data-hero]')!
 const figure = () => text(hero().querySelector('dd')!)
 /** The name under the graph that changes it. */
-const graphName = (name: 'In the accounts' | 'Month by month') =>
+const graphName = (name: 'In the accounts' | 'Monthly') =>
   within(screen.getByRole('group', { name: 'Graph' })).getByRole('button', { name })
 const lineOfAccounts = () => screen.findByRole('img', { name: /^Money in [A-Z]{3} accounts at the end of each month/ })
 const lineSays = async () => (await lineOfAccounts()).getAttribute('aria-label')!.replaceAll('\u00a0', ' ')
 /** Changes to the bars, if they are not there, and finds them. */
 const bars = async () => {
   await screen.findByRole('group', { name: 'Graph' })
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   return screen.findByRole('img', { name: /^Kept in each month of / })
 }
 const barsSay = async () => (await bars()).getAttribute('aria-label')!.replaceAll('\u00a0', ' ')
@@ -730,7 +730,7 @@ test('a slide over the line reads an earlier month, and the arrow keys do too', 
   expect(text(hero())).toContain('in 1 account, -₱10.00 this month')
   slideTo(0)
   expect(text(hero())).toContain('₱4.50 at the end of Jan')
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   expect(text(hero())).toContain('this month')
   fireEvent.click(graphName('In the accounts'))
   expect(text(hero())).toContain('this month')
@@ -774,7 +774,7 @@ test('a tap on the green area or on a name below it switches between the two gra
     if (graph === 'bars') await screen.findByRole('img', { name: /^Kept in/ })
     else expect(screen.queryByRole('img', { name: /^Kept in/ })).toBeNull()
     expect(graphName('In the accounts').getAttribute('aria-pressed')).toBe(String(graph === 'line'))
-    expect(graphName('Month by month').getAttribute('aria-pressed')).toBe(String(graph === 'bars'))
+    expect(graphName('Monthly').getAttribute('aria-pressed')).toBe(String(graph === 'bars'))
   }
 
   tap(hero())
@@ -788,7 +788,7 @@ test('a tap on the green area or on a name below it switches between the two gra
   // The name of the graph that is shown leaves it there.
   fireEvent.click(graphName('In the accounts'))
   await shows('line')
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   await shows('bars')
 
   // A drag is not a tap.
@@ -982,7 +982,7 @@ test.each([
       ...(savesBooks ? ['Add transaction'] : []),
       `Currency: ${name}. Change`,
       'In the accounts',
-      'Month by month',
+      'Monthly',
     ])
     expect(screen.queryByRole('link', { name: /add|edit|delete|favourite/i })).toBeNull()
     swipe(-120)
@@ -1265,7 +1265,7 @@ test('the figure waits for nothing else, and says nothing of the accounts until 
   expect(text(hero())).not.toMatch(/\d accounts?/)
   // The line comes with the figure, the bars are still on their way.
   expect(await lineSays()).toContain('Dec 1,000.00')
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   expect(text(hero())).toContain('Loading…')
   expect(screen.queryByRole('img', { name: /^Kept/ })).toBeNull()
   for (const name of ['December so far', 'Budgets low or over']) expect(text(group(name))).toContain('Loading…')
@@ -1296,7 +1296,7 @@ test.each([
   )
   show({ answers: { [name]: answer.ask } })
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   const alert = await within(hero()).findByRole('alert')
   expect(alert.textContent).toContain('The graph could not be loaded.')
   expect(figure()).toBe('C$1,000.00')
@@ -1429,7 +1429,7 @@ test('after a transaction is added on Transactions, Home shows the new figures',
   await waitFor(() => expect(figure()).toBe('C$900.00'))
   await waitFor(() => expect(text(hero())).toContain('-C$75.00 this month'))
   expect(await lineSays()).toContain('Nov 975.00, Dec 900.00')
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   await waitFor(() => expect(text(hero())).toContain('-C$75.00 in Dec so far'))
   await waitFor(async () =>
     expect((await rowsOf('December so far')).join()).toMatch(/-C\$75\.00 > .*C\$80\.00 over/),
@@ -1595,7 +1595,7 @@ async function homeFigures(source: DataSource, name: string) {
   const [, inNovember, atTheEnd] = /Nov (-?[\d,]+\.\d\d), Dec (-?[\d,]+\.\d\d)$/.exec(await lineSays())!
   const change = await waitFor(() => /([+-]?)(?:C\$|\$|₱)([\d,]+\.\d\d) this month/.exec(text(hero()))!.slice(1).join(''))
   const year = await waitFor(() => amountsIn(text(group('Where this is going'))).at(-1)!)
-  fireEvent.click(graphName('Month by month'))
+  fireEvent.click(graphName('Monthly'))
   const inDecember = amountsIn(text((await within(hero()).findByText(/in Dec so far/)).closest('p')!))[0]!
   const bar = /Dec ([+-]?[\d,]+\.\d\d)/.exec(await barsSay())![1]!
   const [keptRow, budgetRow] = await waitFor(async () => {
