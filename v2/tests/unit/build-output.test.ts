@@ -17,7 +17,7 @@ let server: ChildProcess | undefined
 /** Text that is in the test-only sign-in, whatever a bundler does to the names in the code. */
 const MARKS = ['local-sign-in', 'Test-only sign-in', 'Code from the terminal', 'LOCAL_SIGN_IN_CODE']
 /** From the made-up data for tests. */
-const SAMPLE_MARKS = ['Jeepney', 'Made-up sample data']
+const SAMPLE_MARKS = ['Jeepney']
 
 const contentOf = (folder: string) =>
   readdirSync(folder, { recursive: true, withFileTypes: true })

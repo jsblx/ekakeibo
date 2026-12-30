@@ -64,7 +64,9 @@ for (const [name, url, table] of [
     await page.goto(url)
     const list = page.getByRole('table', { name: table })
     await expect(list.getByRole('cell').first()).toBeVisible()
-    await expect(page.getByText('Made-up sample data.')).toBeVisible()
+    // Nothing is said about sample data, nor about the server, which the sample data does not need.
+    await expect(page.getByText('Made-up sample data.')).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveCount(0)
     await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
     await expect(page.locator('main')).not.toContainText('$')
 
@@ -423,8 +425,7 @@ test('budgets on a phone open with the graph of the months and six rows under it
   await expectTouchTargets(page)
   await expectNoSidewaysScroll(page)
 
-  // The goal of the design, without the notice about sample data, which the real app does not have.
-  await page.addStyleTag({ content: 'main > p:first-child { display: none }' })
+  // The goal of the design.
   const tabs = (await page.getByRole('navigation').boundingBox())!
   const rows = page.getByRole('table', { name: 'Budgets' }).locator('[data-row-button]')
   const seen = await rows.evaluateAll(

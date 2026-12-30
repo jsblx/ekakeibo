@@ -3,8 +3,7 @@ import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
 import { signIn, startApp, type RunningApp } from './running-app.ts'
 
 // How many rows are on the first screen of a phone, against the goals of
-// docs/design/mobile-redesign.html. The design measured without the notices of sample data and of a
-// lost connection, so neither is there here. Headings and the line about transfers are not rows.
+// docs/design/mobile-redesign.html. Headings and the line about transfers are not rows.
 //
 // Measured twice: with sample data, and in the signed-in app, which has more on the screen: buttons
 // that add, favourites on top and the line about transfers. The second needs PostgreSQL.
@@ -75,7 +74,6 @@ for (const one of PAGES) {
     await page.goto(one.url)
     await expect(page.getByRole('table', { name: one.table }).locator('[data-row-button]').first()).toBeVisible()
     await expect(one.ready(page)).toBeVisible()
-    await page.getByText('Made-up sample data.').evaluate((notice) => notice.remove())
 
     await expectRows(page, one, 'first-screen')
   })

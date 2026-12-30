@@ -4,6 +4,7 @@ import { isRouteErrorResponse, Link, Links, Meta, Outlet, Scripts, ScrollRestora
 import type { Route } from './+types/root'
 import { ConnectionNotice } from './components/ConnectionNotice.tsx'
 import { EmptyPage } from './components/EmptyPage.tsx'
+import notice from './components/Notice.module.css'
 import { Nav } from './components/Nav.tsx'
 import { SignIn } from './components/SignIn.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
@@ -52,6 +53,19 @@ function Shell({ children }: { children?: ReactNode }) {
   )
 }
 
+/**
+ * What the app has to say on its own. It lies over the top of the page and moves nothing. The sample
+ * data needs no server, so there the connection is not watched.
+ */
+function Toasts({ connection = false }: { connection?: boolean }) {
+  return (
+    <div className={notice.toasts}>
+      <UpdatePrompt />
+      {connection && <ConnectionNotice />}
+    </div>
+  )
+}
+
 export default function App() {
   const [queryClient] = useState(() => new QueryClient())
   return (
@@ -64,9 +78,7 @@ function SampleApp() {
   return (
     <DataContext value={source}>
       <Shell>
-        <UpdatePrompt />
-        <ConnectionNotice />
-        <p className={styles.sample}>Made-up sample data. Changes are lost when the page reloads.</p>
+        <Toasts />
         <Outlet />
       </Shell>
     </DataContext>
@@ -80,8 +92,7 @@ function SessionGate() {
   if (data && !data.person) {
     return (
       <SignIn url={data.signInUrl}>
-        <UpdatePrompt />
-        <ConnectionNotice />
+        <Toasts connection />
       </SignIn>
     )
   }
@@ -110,8 +121,7 @@ function Workspace({ person }: { person: Person | null }) {
                 <Link to="/sharing">{person.name} · Accounts and sharing</Link>
               </p>
             )}
-            <UpdatePrompt />
-            <ConnectionNotice />
+            <Toasts connection />
             <Outlet />
           </Shell>
         </DataContext>
@@ -131,7 +141,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return (
     <Shell>
       {/* Also here, so that a broken version can still be replaced by a fixed one. */}
-      <UpdatePrompt />
+      <Toasts />
       {notFound ? (
         <EmptyPage title="Page not found" text="There is no page at this address." />
       ) : (

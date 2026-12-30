@@ -6,12 +6,6 @@
   padding: env(safe-area-inset-top) var(--space-4) calc(88px + env(safe-area-inset-bottom));
 }
 
-.sample {
-  padding: var(--space-2) 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-small);
-}
-
 /* On a phone it is behind "More", and the header starts at the top. */
 .person {
   display: none;

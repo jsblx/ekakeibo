@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ConnectionNotice } from '../../app/components/ConnectionNotice.tsx'
@@ -52,6 +52,22 @@ describe('connection notice', () => {
     expect((await screen.findByRole('status')).textContent).toContain('offline')
   })
 
+  test('goes away by itself after some time', async () => {
+    vi.useFakeTimers()
+    try {
+      renderNotice(() => Promise.reject(new TypeError('Failed to fetch')))
+      await act(() => vi.advanceTimersByTimeAsync(1_000))
+      expect(screen.getByRole('status').textContent).toContain('offline')
+      await act(() => vi.advanceTimersByTimeAsync(6_000))
+      expect(screen.queryByRole('status')).toBeNull()
+      // Asked again and still no connection: nothing new to say.
+      await act(() => vi.advanceTimersByTimeAsync(20_000))
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('stays away when all is well', async () => {
     const client = renderNotice(() => Promise.resolve(Response.json({ database: 'ok' })))
     await vi.waitFor(() => expect(client.getQueryData(['health'])).toBe('ok'))
@@ -62,4 +78,28 @@ describe('connection notice', () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>Hotel Wi-Fi</html>')))
     expect(await fetchHealth()).toBe('server-unreachable')
   })
+})
+
+test('the offer of a new version goes away by itself after some time', async () => {
+  vi.resetModules()
+  vi.stubEnv('PROD', true)
+  vi.doMock('../../app/service-worker.ts', () => ({
+    watchForUpdate: (onUpdate: (apply: () => void) => void) => {
+      onUpdate(() => undefined)
+      return () => undefined
+    },
+  }))
+  vi.useFakeTimers()
+  try {
+    const { UpdatePrompt } = await import('../../app/components/UpdatePrompt.tsx')
+    render(<UpdatePrompt />)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(screen.getByRole('status').textContent).toContain('A new version is ready.')
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(screen.queryByRole('status')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.doUnmock('../../app/service-worker.ts')
+  }
 })

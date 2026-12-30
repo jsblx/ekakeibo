@@ -3,7 +3,13 @@ import { watchForUpdate } from '../service-worker.ts'
 import controls from './Controls.module.css'
 import styles from './Notice.module.css'
 
-/** Offers a new version of the app. It is never applied without asking. */
+// Longer than a plain notice: there is a choice to make.
+const SHOWN_MS = 10_000
+
+/**
+ * Offers a new version of the app. It is never applied without asking. Unanswered, it goes away by
+ * itself like "Later"; the waiting version is offered again the next time the app is opened.
+ */
 export function UpdatePrompt() {
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null)
 
@@ -12,6 +18,12 @@ export function UpdatePrompt() {
     if (!import.meta.env.PROD) return
     return watchForUpdate((apply) => setApplyUpdate(() => apply))
   }, [])
+
+  useEffect(() => {
+    if (!applyUpdate) return
+    const timer = setTimeout(() => setApplyUpdate(null), SHOWN_MS)
+    return () => clearTimeout(timer)
+  }, [applyUpdate])
 
   if (!applyUpdate) return null
   return (
