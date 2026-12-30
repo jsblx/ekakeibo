@@ -105,7 +105,7 @@ export function EntryDialog({
       remove={
         entry && {
           title: 'Delete entry?',
-          text: `${entry.description}, ${formatMoney({ amount: entry.amount, currency: entry.isOther ? otherCurrency : currency })}. This cannot be undone.`,
+          text: `${entry.description}, ${formatMoney({ amount: negate(entry.amount), currency: entry.isOther ? otherCurrency : currency })}. This cannot be undone.`,
           change: { method: 'DELETE', path: `projects/${project.id}/entries/${entry.id}` },
         }
       }

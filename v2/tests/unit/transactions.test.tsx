@@ -205,6 +205,12 @@ test('a tap on a part says which payment it belongs to and what share it is', as
   expect(screen.getByText('60.0%')).toBeTruthy()
 })
 
+test('the bank line of a split lists each part with its own sign', () => {
+  const bank = toLines(ITEMS).find((line) => line.kind === 'bank')!
+  const facts = lineDetails(bank, { once: false, suggested: new Set() }).facts!
+  expect(facts.find(([label]) => label === 'Its parts')?.[1]).toBe("-C$60.00, -C$40.00")
+})
+
 test('all accounts have a line for each currency, and one account its balance, in and out', async () => {
   show()
   const header = await screen.findByRole('table', { name: '' })

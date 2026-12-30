@@ -256,9 +256,7 @@ export function lineDetails(line: Line, { onOpen, onDeleteNote }: Options): RowD
         ['On the statement', `one line, ${signed(whole)}`],
         [
           line.parts.length < t.split!.parts ? 'Parts shown' : 'Its parts',
-          line.parts
-            .map((part) => formatMoney({ amount: absolute(part.money.amount), currency: part.money.currency }))
-            .join(' + '),
+          line.parts.map((part) => signed(part.money)).join(', '),
         ],
         ...note,
       ],

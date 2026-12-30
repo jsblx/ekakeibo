@@ -88,9 +88,9 @@ const phone = (container: Element) => [...container.querySelectorAll(`.${own.pho
 const wide = (container: Element) => [...container.querySelectorAll(`.${own.wide} > div`)].map(words)
 
 test.each([
-  ['under', '40.00', 'leftC$60.00', 'C$40.00 of C$100.00 used', 'Used40.0%'],
-  ['exactly on', '100.00', 'leftC$0.00', 'C$100.00 of C$100.00 used', 'Used100.0%'],
-  ['over', '112.50', 'overC$12.50', 'C$112.50 of C$100.00 used', 'Used112.5%'],
+  ['under', '40.00', 'leftC$60.00', '-C$40.00 of C$100.00 used', 'Used40.0%'],
+  ['exactly on', '100.00', 'leftC$0.00', '-C$100.00 of C$100.00 used', 'Used100.0%'],
+  ['over', '112.50', 'overC$12.50', '-C$112.50 of C$100.00 used', 'Used112.5%'],
 ])('%s budget: the large figure and what is used', async (_, total, figure, used, percent) => {
   const container = await show({ total })
   expect(large(container)).toBe(figure)
@@ -100,19 +100,19 @@ test.each([
 
 test('without a budget the figure is what was spent, and nothing is said to be used', async () => {
   const container = await show({ budget: null })
-  expect(large(container)).toBe('spentC$40.00')
-  expect(phone(container)).toEqual(['All of it in ₱1,600.00'])
+  expect(large(container)).toBe('spent-C$40.00')
+  expect(phone(container)).toEqual(['All of it in -₱1,600.00'])
   expect(container.querySelector('[data-hero]')!.textContent).not.toMatch(/used|budget/i)
 })
 
 test('a phone has the total in the other currency; a wide screen keeps every figure and the sentence', async () => {
   const container = await show()
-  expect(phone(container)).toEqual(['C$40.00 of C$100.00 used', 'All of it in ₱1,600.00'])
+  expect(phone(container)).toEqual(['-C$40.00 of C$100.00 used', 'All of it in -₱1,600.00'])
   expect(wide(container).map((line) => line?.replace(/\s/g, ' '))).toEqual([
-    'Cost in CADC$40.00',
-    'Cost in PHP₱1,600.00',
-    'Paid in CADC$15.00',
-    'Paid in PHP₱1,000.00',
+    'Cost in CAD-C$40.00',
+    'Cost in PHP-₱1,600.00',
+    'Paid in CAD-C$15.00',
+    'Paid in PHP-₱1,000.00',
     'BudgetC$100.00',
     'Used40.0%',
   ])
@@ -127,14 +127,14 @@ test('the main currency is on top, and only the converted amount carries the mar
     expect(value.querySelector(`.${money.quiet}`)!.textContent.trim()).toBe('C$')
     return [words(value.children[0]), words(value.children[1])]
   }
-  expect(shown('Bamboo')).toEqual(['≈ C$25.00', '₱1,000.00'])
-  expect(shown('Rope')).toEqual(['C$15.00', '≈ ₱600.00'])
+  expect(shown('Bamboo')).toEqual(['≈ -C$25.00', '-₱1,000.00'])
+  expect(shown('Rope')).toEqual(['-C$15.00', '≈ -₱600.00'])
 })
 
-test('money that came back keeps its sign with the number', async () => {
+test('money that came back has no minus', async () => {
   await show({}, [entry({ amount: '-1000.00', inMain: '-25.00', inOther: '-1000.00' })])
   const value = screen.getByRole('button', { name: 'Bamboo' }).closest('[role="row"]')!.querySelector(`.${list.value}`)!
-  expect([words(value.children[0]), words(value.children[1])]).toEqual(['≈ -C$25.00', '-₱1,000.00'])
+  expect([words(value.children[0]), words(value.children[1])]).toEqual(['≈ C$25.00', '₱1,000.00'])
 })
 
 test.each([
@@ -149,8 +149,8 @@ test.each([
 })
 
 test.each([
-  ['Bamboo', 'Mar 5, 2030, ≈ C$25.00'],
-  ['Rope', 'Mar 5, 2030, C$15.00'],
+  ['Bamboo', 'Mar 5, 2030, ≈ -C$25.00'],
+  ['Rope', 'Mar 5, 2030, -C$15.00'],
 ])('the menu of %s is headed by the day and the amount, and delete asks first', async (name, about) => {
   await show()
   fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }))

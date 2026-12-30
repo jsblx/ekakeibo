@@ -100,7 +100,7 @@ test.each([
 test('without a budget, a row shows what was spent', async () => {
   show([project({ budget: null, total: '2140.60' })])
   expect(await stackedRows()).toMatchObject([
-    { line: 'no budget', amount: 'C$2,140.60 spent', tone: null, arrows: 1, arrowsByName: 1, links: 1 },
+    { line: 'no budget', amount: '-C$2,140.60 spent', tone: null, arrows: 1, arrowsByName: 1, links: 1 },
   ])
 })
 
@@ -147,8 +147,8 @@ test('the budget line shows no code, which screen readers still get', async () =
 })
 
 test.each([
-  [3, '100.00', '3 entries · cost ₱1,600.00'],
-  [1, null, '1 entry · cost ₱1,600.00'],
+  [3, '100.00', '3 entries · cost -₱1,600.00'],
+  [1, null, '1 entry · cost -₱1,600.00'],
 ])('a medium-wide window adds the entries (%s) and the second currency to a row', async (entries, budget, text) => {
   show([project({ entries, budget })])
   await screen.findByRole('table', { name: 'Projects' })
@@ -179,7 +179,7 @@ test('the table keeps all its columns and the sentence on the conversion, which 
   const headers = screen.getAllByRole('columnheader').map(words)
   expect(headers.slice(0, 4)).toEqual(['Project', 'Entries', 'Budget', 'Cost in both currencies'])
   const cells = screen.getAllByRole('cell')
-  expect(cells.slice(1, 4).map(words)).toEqual(['3', 'Budget C$100.00', 'C$40.00or ₱1,600.00'])
+  expect(cells.slice(1, 4).map(words)).toEqual(['3', 'Budget C$100.00', '-C$40.00or -₱1,600.00'])
   // Not in a stacked row, which has its own cells.
   for (const cell of cells.slice(1, 4)) expect(cell.className).toContain(list.hidden)
   expect(screen.getByText(/converted at the rate that it shows/).className).toMatch(/wideOnly/)

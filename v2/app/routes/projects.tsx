@@ -10,7 +10,7 @@ import { LoadState, PageHeader } from '../components/Page.tsx'
 import styles from '../components/PagedList.module.css'
 import { ProjectDialog } from '../components/ProjectDialogs.tsx'
 import { useProjects } from '../data/books.ts'
-import { subtract } from '../data/money.ts'
+import { negate, subtract } from '../data/money.ts'
 import type { Project } from '../data/project-types.ts'
 import own from './projects.module.css'
 
@@ -42,7 +42,7 @@ function moreLine({ entries, totalOther, otherCurrency }: Project) {
   return (
     <span className={own.more}>
       {entries} {entries === 1 ? 'entry' : 'entries'} · cost{' '}
-      <Money smallCode money={{ amount: totalOther, currency: otherCurrency }} />
+      <Money smallCode money={{ amount: negate(totalOther), currency: otherCurrency }} />
     </span>
   )
 }
@@ -54,7 +54,7 @@ function rowAmount(project: Project) {
   return (
     <Amount
       smallCode
-      money={{ amount: project.total, currency: project.currency }}
+      money={{ amount: negate(project.total), currency: project.currency }}
       unit="spent"
       units={[...LEFT_WORDS, 'spent']}
     />
@@ -100,10 +100,10 @@ const COLUMNS: Column<Project>[] = [
     cell: (project) => (
       <>
         <span className={styles.amount}>
-          <Money smallCode money={{ amount: project.total, currency: project.currency }} />
+          <Money smallCode money={{ amount: negate(project.total), currency: project.currency }} />
         </span>
         <span className={styles.small}>
-          or <Money smallCode money={{ amount: project.totalOther, currency: project.otherCurrency }} />
+          or <Money smallCode money={{ amount: negate(project.totalOther), currency: project.otherCurrency }} />
         </span>
       </>
     ),

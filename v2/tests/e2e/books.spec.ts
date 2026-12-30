@@ -547,12 +547,12 @@ test('a project converts what is paid in the other currency', async ({ page, isM
   await screenshot(page, 'add-entry', { fullPage: false })
   await dialog.getByRole('button', { name: 'Save' }).click()
   // A stacked row has the code before the mark, as the mobile design has it.
-  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /≈ C\$25\.00/ : /≈ C\$25\.00/)
+  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /≈ -C\$25\.00/ : /≈ -C\$25\.00/)
   // A phone says the cost and what is used of the budget in one line; a wide screen keeps both figures.
   if (isMobile) {
-    await expect(page.getByText(/^C\$25\.00 of C\$100\.00 used$/)).toBeVisible()
+    await expect(page.getByText(/^-C\$25\.00 of C\$100\.00 used$/)).toBeVisible()
   } else {
-    await expect(figureLine(page, 'Cost in CAD')).toHaveText(/C\$25\.00$/)
+    await expect(figureLine(page, 'Cost in CAD')).toHaveText(/-C\$25\.00$/)
     await expect(figureLine(page, 'Used')).toHaveText('Used25.0%')
   }
 
@@ -587,14 +587,16 @@ test('a project and its entries are followed in both currencies, changed and del
   /** What is spent of the budget, and everything in the other currency. */
   async function expectFigures(figure: RegExp, spent: string, percent: string, all: string) {
     await expect(large).toHaveText(figure)
+    // Nothing spent has no sign.
+    const minus = spent === '0\\.00' ? '' : '-'
     if (isMobile) {
-      await expect(page.getByText(new RegExp(`^C\\$${spent} of C\\$100\\.00 used$`))).toBeVisible()
-      await expect(page.locator('[data-hero] p').filter({ hasText: 'All of it in PHP' })).toHaveText(new RegExp(`PHP\\s${all}$`))
+      await expect(page.getByText(new RegExp(`^${minus}C\\$${spent} of C\\$100\\.00 used$`))).toBeVisible()
+      await expect(page.locator('[data-hero] p').filter({ hasText: 'All of it in' })).toHaveText(new RegExp(`${minus}₱${all}$`))
       await expect(figureLine(page, 'Used')).toHaveCount(0)
     } else {
-      await expect(figureLine(page, 'Cost in CAD')).toHaveText(new RegExp(`CAD\\s${spent}$`))
+      await expect(figureLine(page, 'Cost in CAD')).toHaveText(new RegExp(`${minus}C\\$${spent}$`))
       await expect(figureLine(page, 'Used')).toHaveText(`Used${percent}`)
-      await expect(figureLine(page, 'Cost in PHP')).toHaveText(new RegExp(`PHP\\s${all}$`))
+      await expect(figureLine(page, 'Cost in PHP')).toHaveText(new RegExp(`${minus}₱${all}$`))
     }
   }
 
@@ -604,11 +606,11 @@ test('a project and its entries are followed in both currencies, changed and del
   await dialog.getByLabel('C$1 in ₱').fill('40')
   await dialog.getByRole('button', { name: 'Save' }).click()
   const entry = row(page, 'Cedar planks')
-  await expect(entry).toContainText(isMobile ? /≈ C\$80\.00₱3,200\.00/ : /≈ C\$80\.00/)
+  await expect(entry).toContainText(isMobile ? /≈ -C\$80\.00-₱3,200\.00/ : /≈ -C\$80\.00/)
   await expectFigures(/^leftC\$20\.00$/, '80\\.00', '80.0%', '3,200\\.00')
   if (!isMobile) {
     await expect(figureLine(page, 'Paid in CAD')).toHaveText(/C\$0\.00$/)
-    await expect(figureLine(page, 'Paid in PHP')).toHaveText(/₱3,200\.00$/)
+    await expect(figureLine(page, 'Paid in PHP')).toHaveText(/-₱3,200\.00$/)
   }
   await expectGoodLayout(page)
   await screenshot(page, 'project-with-entry', { fullPage: false })
@@ -616,7 +618,7 @@ test('a project and its entries are followed in both currencies, changed and del
     await entry.click()
     await expect(entry).toContainText('Rate that dayC$1 = ₱40')
     await hold(entry)
-    await expect(dialog).toContainText(/≈ C\$80\.00/)
+    await expect(dialog).toContainText(/≈ -C\$80\.00/)
     await screenshot(page, 'project-entry-menu', { fullPage: false })
     await dialog.press('Escape')
   }
@@ -681,13 +683,13 @@ test('the list of projects shows what is left or was spent, and a tap on a row o
   await dialog.getByLabel('Amount').fill('3200')
   await dialog.getByLabel('C$1 in ₱').fill('40')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /≈ C\$80\.00/ : /≈ C\$80\.00/)
+  await expect(row(page, 'Bamboo')).toContainText(isMobile ? /≈ -C\$80\.00/ : /≈ -C\$80\.00/)
   const address = page.url()
   await open(page, 'Projects')
   await expect(cells(name)).toHaveText(
     isMobile
       ? [name, /^of C\$100\.00, running low$/, /^C\$20\.00 left$/]
-      : [name, '1', /^Budget C\$100\.00$/, /^C\$80\.00or ₱3,200\.00$/],
+      : [name, '1', /^Budget C\$100\.00$/, /^-C\$80\.00or -₱3,200\.00$/],
   )
   // The arrow of a row that opens another page stands with the name. A table has none.
   await expect(cells(name).first().locator('svg')).toBeVisible({ visible: isMobile })
