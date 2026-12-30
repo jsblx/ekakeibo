@@ -1,4 +1,5 @@
 import { addMonths, formatShortMonth, monthsFrom } from '../data/dates.ts'
+import { barPlaces } from '../data/graph-scale.ts'
 import {
   absolute,
   addAmounts,
@@ -15,6 +16,7 @@ import styles from './CashFlowGraph.module.css'
 import { CashFlowYear } from './CashFlowYear.tsx'
 import { Money } from './Money.tsx'
 import { GraphSwitch, HeroMore } from './Page.tsx'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
 
 /**
  * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
@@ -225,12 +227,10 @@ export function KeptBars({
   const year = month.slice(0, 4)
   const all = monthsFrom(`${year}-01`, 12)
   const keptIn = keptOf(months, currency)
-  const kept = all.map(keptIn)
-  const high = kept.reduce(larger, '0')
-  const low = negate(kept.map(negate).reduce(larger, '0'))
-  const range = subtract(high, low)
-  const zero = percentOf(high, range)
   const past = all.filter((one) => one >= firstMonth && one <= thisMonth)
+  // Only the months that there are: with all of them above zero, the bars rise from a cut base.
+  const places = barPlaces(past.map(keptIn))
+  const from = { amount: places.low, currency }
 
   return (
     <>
@@ -239,21 +239,18 @@ export function KeptBars({
         role="img"
         aria-label={`Kept in each month of ${year}, in ${currency}: ${past
           .map((one) => `${formatShortMonth(one)} ${signed(keptIn(one), currency)}`)
-          .join(', ')}`}
+          .join(', ')}${places.cut ? `; ${cutSaid(from)}` : ''}`}
+        data-cut={places.cut || undefined}
       >
-        {all.map((one, i) => {
-          const height = percentOf(absolute(kept[i]!), range)
-          const below = signOf(kept[i]!) < 0
+        {all.map((one) => {
+          const { top, height, below } = past.includes(one) ? places.bar(keptIn(one)) : { top: 0, height: 0, below: false }
           return (
-            <span key={one} className={one === month ? styles.on : undefined}>
-              <i
-                className={below ? styles.below : undefined}
-                style={{ top: `${below ? zero : zero - height}%`, height: `${height}%` }}
-              />
+            <span key={one} className={one === month ? styles.on : undefined} data-month={one}>
+              <i className={below ? styles.below : undefined} style={{ top: `${top}%`, height: `${height}%` }} />
             </span>
           )
         })}
-        <b style={{ top: `${zero}%` }} />
+        {places.cut ? <ScaleCut from={from} /> : <b data-zero style={{ top: `${places.zero}%` }} />}
       </div>
       <div className={styles.names} aria-hidden="true">
         {all.map((one) => (

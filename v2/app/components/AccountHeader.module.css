@@ -75,6 +75,25 @@
   border-radius: 1px;
 }
 
+/*
+ * A row is too low for the words of the mark: only the break sign, in the room left of the bars, and
+ * the base line. The label of the bars says where the scale starts.
+ */
+.accounts .bars[data-cut] {
+  padding-bottom: 4px;
+}
+
+.accounts .bars [data-scale-cut] {
+  inset: auto 0 -3px -14px;
+  gap: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.accounts .bars [data-scale-cut] svg {
+  width: 14px;
+}
+
 .accounts .letters {
   line-height: 18px;
 }
@@ -86,9 +105,19 @@
   margin-top: 10px;
 }
 
-.bars > span:not(.zero) {
+.bars > [data-bar] {
   position: relative;
   flex: 1;
+}
+
+/* A scale that does not start at zero: its mark lies along the base, in the height that the bars have. */
+.bars[data-cut] {
+  padding-bottom: 14px;
+}
+
+.bars [data-scale-cut] {
+  padding-inline: 0;
+  color: var(--color-on-field-muted);
 }
 
 .bars i {

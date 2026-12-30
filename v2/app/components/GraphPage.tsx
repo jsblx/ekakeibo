@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { formatShortMonth } from '../data/dates.ts'
-import { absolute, larger, negate, percentOf, signOf, subtract, type Currency, type Money as Value } from '../data/money.ts'
+import { barPlaces } from '../data/graph-scale.ts'
+import { negate, type Currency, type Money as Value } from '../data/money.ts'
 import styles from './GraphPage.module.css'
 import { Money } from './Money.tsx'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
 
 /**
  * The parts of a graph on the full page, under the small graph: the numbers behind it, and what it
@@ -81,7 +83,8 @@ export function KeyFigures({ figures }: { figures: readonly { label: string; mon
 
 /**
  * One series month by month as small bars, with a scale of its own, so that several can stand under
- * each other and each still shows its shape. Bars of amounts below zero hang under a line. The month
+ * each other and each still shows its shape. Amounts on both sides of zero keep a zero line, with the bars below zero
+ * hanging under it; amounts all on one side rise from a cut base, which is marked. The month
  * that the page shows stands out, and its amount is written beside the name of the series.
  */
 export function MiniBars({
@@ -100,11 +103,10 @@ export function MiniBars({
   out?: boolean
 }) {
   const sizes = months.map((one) => ({ month: one.month, amount: out ? negate(one.amount) : one.amount }))
-  const amounts = sizes.map((one) => one.amount)
-  const high = amounts.reduce(larger, '0')
-  const low = negate(amounts.map(negate).reduce(larger, '0'))
-  const range = subtract(high, low)
-  const zero = signOf(range) ? percentOf(high, range) : 100
+  // Amounts that are all on one side of zero rise from a cut base: zoomed in on what differs.
+  const places = barPlaces(sizes.map((one) => one.amount))
+  // The base as the amounts are written: what went out keeps its minus.
+  const from = { amount: out ? negate(places.low) : places.low, currency }
   const shown = months.find((one) => one.month === month)
   return (
     <figure className={styles.mini}>
@@ -116,20 +118,22 @@ export function MiniBars({
           </b>
         )}
       </figcaption>
-      <div className={styles.bars} role="img" aria-label={`${title} in each month`}>
+      <div
+        className={styles.bars}
+        role="img"
+        data-cut={places.cut || undefined}
+        aria-label={`${title} in each month${places.cut ? `; ${cutSaid(from)}` : ''}`}
+      >
         {sizes.map((one) => {
-          const height = percentOf(absolute(one.amount), range)
-          const below = signOf(one.amount) < 0
+          const { top, height, below } = places.bar(one.amount)
           return (
             <span key={one.month} className={one.month === month ? styles.on : undefined} data-month={one.month}>
-              <i
-                className={below ? styles.below : undefined}
-                style={{ top: `${below ? zero : zero - height}%`, height: `${height}%` }}
-              />
+              <i className={below ? styles.below : undefined} style={{ top: `${top}%`, height: `${height}%` }} />
             </span>
           )
         })}
-        {signOf(low) < 0 && <b data-zero style={{ top: `${zero}%` }} />}
+        {places.zero < 100 && <b data-zero style={{ top: `${places.zero}%` }} />}
+        {places.cut && <ScaleCut from={from} />}
       </div>
       <div className={styles.names} aria-hidden="true">
         {months.map((one) => (

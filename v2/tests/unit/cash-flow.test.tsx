@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Nav } from '../../app/components/Nav.tsx'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { KeptBars } from '../../app/components/CashFlowGraph.tsx'
 import { averageMonth, savingsRate, yearMonths } from '../../app/components/CashFlowYear.tsx'
 import { addAmounts } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
@@ -540,4 +541,32 @@ test('on the full page, the sample data has the three graphs of the year, the mo
   expect(cells(rows[0]!)[1]).toMatch(/^-C\$/)
   // The categories of the month are still there.
   expect(more.getByRole('heading', { name: 'Spending' })).toBeTruthy()
+})
+
+function keptBars(...nets: string[]) {
+  const months: CashFlowMonth[] = nets.map((net, i) => ({ month: `2030-0${i + 1}`, currency: 'CAD', income: '0.00', spending: '0.00', net }))
+  const last = months.at(-1)!.month
+  const { container } = render(<KeptBars currency="CAD" month={last} thisMonth={last} firstMonth="2030-01" months={months} />)
+  const graph = screen.getByRole('img', { name: /^Kept in each month of 2030/ })
+  const heights = [...container.querySelectorAll<HTMLElement>('[data-month] i')].map((one) => parseInt(one.style.height))
+  return { graph, heights, mark: container.querySelector('[data-scale-cut]'), zero: container.querySelector<HTMLElement>('[data-zero]') }
+}
+
+test('what was kept, above zero in every month, rises from a cut base that is marked', () => {
+  const { graph, heights, mark, zero } = keptBars('1200.00', '1300.00', '1600.00')
+  expect(graph.hasAttribute('data-cut')).toBe(true)
+  expect(graph.getAttribute('aria-label')).toMatch(/Mar \+1,600\.00; the scale starts at C\$1,140\.00, not at zero$/)
+  expect(mark?.textContent).toBe('from C$1,140.00')
+  expect(zero).toBeNull()
+  // The months that are yet to come have no bar.
+  expect(heights).toEqual([12, 32, 92, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+})
+
+test('what was kept, with a month below zero, keeps its zero line and is not cut', () => {
+  const { graph, heights, mark, zero } = keptBars('1200.00', '-300.00', '1500.00')
+  expect(graph.hasAttribute('data-cut')).toBe(false)
+  expect(graph.getAttribute('aria-label')).not.toContain('scale')
+  expect(mark).toBeNull()
+  expect(zero!.style.top).toBe('83%')
+  expect(heights.slice(0, 3)).toEqual([67, 17, 83])
 })

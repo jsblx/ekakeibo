@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Bars } from '../../app/components/AccountHeader.tsx'
 import { balanceFigures } from '../../app/components/AccountMore.tsx'
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { totalsByCurrency } from '../../app/data/money.ts'
@@ -247,6 +248,10 @@ test('month by month shows the change in each month, chosen by name or by a tap 
   expect(plain(months()[0]!.getAttribute('aria-label'))).toBe(
     'Change in each month of 2030, in CAD: Jan C$0.00, Feb C$0.00, Mar C$0.00, Apr C$0.00, May +C$8.00, Jun -C$82.50',
   )
+  // Above and below zero: the zero line stays, and nothing is cut.
+  expect(months()[0]!.hasAttribute('data-cut')).toBe(false)
+  expect(months()[0]!.querySelector('[data-zero]')).not.toBeNull()
+  expect(months()[0]!.querySelector('[data-scale-cut]')).toBeNull()
   fireEvent.click(document.querySelector('[data-hero] dl')!)
   expect(months()).toHaveLength(0)
   expect(screen.getByRole('button', { name: 'In and out' })).toBeTruthy()
@@ -470,4 +475,14 @@ test('the full page of one account shows the key figures, in and out, and the en
   ])
   // The dots of the accounts stay.
   expect(screen.getByRole('img', { name: 'Daily, 2 of 4' })).toBeTruthy()
+})
+
+test('the bars of an account that grew in every month rise from a cut base, which is marked', () => {
+  render(<Bars year="2030" months={['1200.00', '1300.00', '1600.00']} currency="CAD" />)
+  const graph = screen.getByRole('img', { name: /^Change in each month of 2030/ })
+  expect(graph.hasAttribute('data-cut')).toBe(true)
+  expect(plain(graph.getAttribute('aria-label'))).toMatch(/Mar \+C\$1,600\.00; the scale starts at C\$1,140\.00, not at zero$/)
+  expect(graph.querySelector('[data-scale-cut]')!.textContent).toBe('from C$1,140.00')
+  expect(graph.querySelector('[data-zero]')).toBeNull()
+  expect([...graph.querySelectorAll<HTMLElement>('[data-bar] i')].slice(0, 3).map((one) => one.style.height)).toEqual(['12%', '32%', '92%'])
 })

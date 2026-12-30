@@ -122,6 +122,19 @@
   flex: 1;
 }
 
+/* A scale that does not start at zero: its mark lies along the base, under the bars, which stay as high. */
+.bars[data-cut] {
+  height: 54px;
+  padding-bottom: 14px;
+}
+
+.bars [data-scale-cut] {
+  position: absolute;
+  flex: none;
+  padding-inline: 0;
+  color: var(--color-on-field-muted);
+}
+
 .bars i {
   position: absolute;
   left: 50%;

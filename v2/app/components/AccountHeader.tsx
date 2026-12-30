@@ -1,14 +1,13 @@
 import type { MouseEvent } from 'react'
 import { formatShortMonth } from '../data/dates.ts'
+import { barPlaces } from '../data/graph-scale.ts'
 import {
-  absolute,
   CURRENCIES,
   formatMoney,
   larger,
   negate,
   percentOf,
   signOf,
-  subtract,
   symbolOf,
   type Currency,
   type Money as Value,
@@ -18,6 +17,7 @@ import styles from './AccountHeader.module.css'
 import { NOT_IN_ACCOUNT, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import { Money } from './Money.tsx'
 import { AccountMore } from './AccountMore.tsx'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
 import { Figure, GraphSwitch, Hero, HeroMore, HeroNote } from './Page.tsx'
 
 /** What the graph under the balance shows. */
@@ -52,28 +52,33 @@ function MonthLetters({ year, current, short }: { year: string; current: number;
   )
 }
 
-/** One bar for each month, above the line for more and below it for less. */
-function Bars({ year, months, currency }: { year: string; months: string[]; currency: Currency }) {
-  const highest = months.reduce(larger, '0')
-  const lowest = months.reduce((low, value) => (larger(low, value) === low ? value : low), '0')
-  const span = subtract(highest, lowest)
-  const zero = signOf(span) === 0 ? 100 : percentOf(highest, span)
+/**
+ * One bar for each month, above the line for more and below it for less. Months that are all above
+ * zero rise from a cut base instead, which is marked.
+ */
+export function Bars({ year, months, currency }: { year: string; months: string[]; currency: Currency }) {
+  const places = barPlaces(months)
+  const from = { amount: places.low, currency }
   const label = months
     .map((amount, i) => `${monthName(year, i)} ${formatMoney({ amount, currency }, { signed: true })}`)
     .join(', ')
   return (
-    <span className={styles.bars} role="img" aria-label={`Change in each month of ${year}, in ${currency}: ${label}`}>
+    <span
+      className={styles.bars}
+      role="img"
+      data-cut={places.cut || undefined}
+      aria-label={`Change in each month of ${year}, in ${currency}: ${label}${places.cut ? `; ${cutSaid(from)}` : ''}`}
+    >
       {Array.from({ length: 12 }, (_, i) => {
         const value = months[i]
-        const height = value === undefined ? 0 : percentOf(absolute(value), span)
-        const down = value !== undefined && signOf(value) < 0
+        const { top, height, below } = value === undefined ? { top: 0, height: 0, below: false } : places.bar(value)
         return (
-          <span key={i} className={i === months.length - 1 ? styles.current : undefined}>
-            <i className={down ? styles.down : undefined} style={{ top: `${down ? zero : zero - height}%`, height: `${height}%` }} />
+          <span key={i} className={i === months.length - 1 ? styles.current : undefined} data-bar>
+            <i className={below ? styles.down : undefined} style={{ top: `${top}%`, height: `${height}%` }} />
           </span>
         )
       })}
-      <span className={styles.zero} style={{ top: `${zero}%` }} />
+      {places.cut ? <ScaleCut from={from} /> : <span className={styles.zero} data-zero style={{ top: `${places.zero}%` }} />}
     </span>
   )
 }
