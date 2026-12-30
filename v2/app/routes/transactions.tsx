@@ -241,9 +241,11 @@ export default function Transactions() {
       {!text && !accountId && pairs && pairs.length > 0 && <Pairs count={pairs.length} />}
       {savesBooks && !isLoose && <Suggested />}
       {isLoose ? (
-        <LooseList query={looseQuery} filtered={filtered} onOpen={savesBooks ? openEntry : undefined} />
+        <div className={filtered ? undefined : styles.list}>
+          <LooseList query={looseQuery} filtered={filtered} onOpen={savesBooks ? openEntry : undefined} />
+        </div>
       ) : first ? (
-        <div>
+        <div className={text || filtered ? undefined : styles.list}>
           {/* The header is of the whole account, so what a search or a filter finds is summed here. */}
           {(text || filtered) && (
             <p className={listStyles.count} aria-live="polite">
