@@ -23,6 +23,10 @@
   .empty {
     margin-inline: calc(-1 * var(--space-4));
   }
+
+  .wideOnly {
+    display: none;
+  }
 }
 
 /* The buttons go below the text where there is no room beside it. */
@@ -110,10 +114,6 @@
 .empty {
   padding: var(--space-3) var(--space-4);
   color: var(--color-text-muted);
-}
-
-.problem {
-  margin-bottom: var(--space-4);
 }
 
 .hidden {

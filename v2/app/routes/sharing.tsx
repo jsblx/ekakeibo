@@ -5,6 +5,7 @@ import { DataList, toEntries, type Column, type RowDetails } from '../components
 import { Amount } from '../components/Money.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
+import { ProblemPopup } from '../components/ProblemPopup.tsx'
 import { ConfirmDialog, ShareDialog, TextDialog } from '../components/SharingDialogs.tsx'
 import type { AccountDetails, Group, GroupMember, Person } from '../data/sharing-types.ts'
 import { useAccountDetails, useChange, useGroups, useInvitations, usePerson, useSignOut } from '../data/sharing.ts'
@@ -289,13 +290,16 @@ function You({
   ]
   return (
     <Section title="You">
-      <DataList
-        label="You"
-        columns={columns}
-        entries={toEntries([person])}
-        rowOf={(one) => ({ name: one.name, about: one.email, actions: [{ label: 'Rename', onSelect: onRename }] })}
-        emptyText="Nobody is signed in."
-      />
+      {/* On a phone the name, and renaming, are on More; here only the ways to sign out are left. */}
+      <div className={styles.wideOnly}>
+        <DataList
+          label="You"
+          columns={columns}
+          entries={toEntries([person])}
+          rowOf={(one) => ({ name: one.name, about: one.email, actions: [{ label: 'Rename', onSelect: onRename }] })}
+          emptyText="Nobody is signed in."
+        />
+      </div>
       <div className={styles.commands}>
         <Command label="Sign out" disabled={signingOut} onClick={() => onSignOut('sign-out')} />
         <Command label="Sign out on all devices" disabled={signingOut} onClick={() => onSignOut('sign-out-everywhere')} />
@@ -340,11 +344,7 @@ export default function Sharing() {
         short={short}
         add={{ label: 'Add account', onClick: () => setOpen({ dialog: 'add-account' }) }}
       />
-      {problem && (
-        <p className={`${controls.error} ${styles.problem}`} role="alert">
-          {problem.message}
-        </p>
-      )}
+      <ProblemPopup error={problem} />
 
       {invitations.data.length > 0 && (
         <Section title="Invitations for you">

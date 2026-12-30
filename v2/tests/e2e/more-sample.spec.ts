@@ -95,3 +95,35 @@ test('on a phone, More and every page behind it open with sample data and withou
   expect((await download).suggestedFilename()).toMatch(/^ekakeibo-CAD-.*\.xlsx$/)
   await expectPage('Export', /One spreadsheet with your CAD budgets/)
 })
+
+test('Accounts and sharing and Export look as in the proposal: the name is on More on a phone', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/sharing')
+  const main = page.getByRole('main')
+  await expect(page.getByRole('heading', { level: 1, name: 'Accounts and sharing' })).toBeVisible()
+  // Who sees an account stands under its name, the balance with its symbol beside it.
+  const accounts = main.getByRole('region', { name: 'Accounts' })
+  await expect(accounts).toContainText('You and Robin Sample')
+  await expect(accounts).toContainText('C$')
+  await expect(accounts).not.toContainText('CAD')
+  // Under "You" a phone has only the ways to sign out; a wide screen keeps the name and its Rename.
+  const you = main.getByRole('region', { name: 'You' })
+  await expect(you.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await expect(you.getByRole('button', { name: 'Sign out on all devices' })).toBeVisible()
+  if (isMobile) {
+    await expect(you.getByText('sample.person@example.com')).toBeHidden()
+    // Share, edit and delete are behind holding: no buttons beside the accounts.
+    await expect(accounts.getByRole('button', { name: /^Share / })).toBeHidden()
+  } else {
+    await expect(you.getByText('sample.person@example.com')).toBeVisible()
+    await expect(you.getByRole('button', { name: 'Rename yourself' })).toBeVisible()
+  }
+
+  await page.goto('/export')
+  await expect(main.getByRole('group', { name: 'Currency' }).getByRole('button')).toHaveText(['CAD', 'PHP', 'USD'])
+  await expect(main.getByText(/One spreadsheet with your CAD budgets/)).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Download CAD file' })).toBeVisible()
+  await expect(main.getByRole('button', { name: 'About the file' })).toBeVisible()
+})
