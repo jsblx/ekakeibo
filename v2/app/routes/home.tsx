@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { countText } from '../components/PagedList.tsx'
 import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
-import { Dots, Figure, GraphSwitch, Hero, HeroMore, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
+import { Figure, GraphSwitch, Hero, HeroMore, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
@@ -175,7 +175,8 @@ type GraphView = 'accounts' | 'kept'
 
 /**
  * Under the large figure: what explains it, the graph, and the name with the dots that changes the graph. While
- * the line is read, what was in the accounts then stands where the explanation was.
+ * the line is read, what was in the accounts then stands where the explanation was, and with the bars, what
+ * was kept does. Beside the name stands what is in the other currencies.
  */
 function History({
   view,
@@ -185,7 +186,7 @@ function History({
   cash,
   accountCount,
   currency,
-  currencies,
+  others,
   month,
   firstMonth,
   months,
@@ -201,7 +202,8 @@ function History({
   /** Undefined until the accounts are there. */
   accountCount: number | undefined
   currency: Currency
-  currencies: Currency[]
+  /** What is in the other currencies, if there are any. */
+  others: ReactNode
   /** This one. */
   month: string
   /** Undefined, as `months`, until it is there. */
@@ -232,6 +234,15 @@ function History({
           <>
             <Money once money={{ amount: points[at]!.amount, currency }} /> {points[at]!.when}
           </>
+        ) : view === 'kept' && months && firstMonth ? (
+          <>
+            {kept(months, month)} in {formatShortMonth(month)} so far
+            {!month.endsWith('-01') && before >= firstMonth && (
+              <>
+                , {kept(months, before)} in {formatShortMonth(before)}
+              </>
+            )}
+          </>
         ) : (
           <>
             {accountCount !== undefined && `in ${accountCount === 1 ? '1 account' : `${accountCount} accounts`}, `}
@@ -243,17 +254,7 @@ function History({
         {view === 'accounts' ? (
           <BalanceLine points={points} currency={currency} year={month.slice(0, 4)} at={at} onRead={onRead} />
         ) : months && firstMonth ? (
-          <>
-            <KeptBars currency={currency} month={month} thisMonth={month} firstMonth={firstMonth} months={months} />
-            <p>
-              {kept(months, month)} in {formatShortMonth(month)} so far
-              {!month.endsWith('-01') && before >= firstMonth && (
-                <>
-                  , {kept(months, before)} in {formatShortMonth(before)}
-                </>
-              )}
-            </p>
-          </>
+          <KeptBars currency={currency} month={month} thisMonth={month} firstMonth={firstMonth} months={months} />
         ) : failed ? (
           <p className={styles.graphState} role="alert">
             The graph could not be loaded. <Retry onClick={onRetry} />
@@ -264,13 +265,11 @@ function History({
       </div>
       <div className={graphNames.names} role="group" aria-label="Graph">
         <GraphSwitch views={names} view={view} onView={onView} />
-        <span className={graphNames.end}>
-          {currencies.length > 1 ? (
-            <Dots all={currencies} current={currency} />
-          ) : (
+        {others ?? (
+          <span className={graphNames.end}>
             <span aria-hidden="true">Tap to switch</span>
-          )}
-        </span>
+          </span>
+        )}
       </div>
     </>
   )
@@ -461,7 +460,25 @@ export default function Home() {
               cash={cash}
               accountCount={accountCount}
               currency={currency}
-              currencies={currencies}
+              others={
+                currencies.length > 1 ? (
+                  <ul className={styles.also} aria-label="In other currencies">
+                    {have
+                      .filter((one) => one.currency !== currency)
+                      .sort((a, b) => currencies.indexOf(a.currency) - currencies.indexOf(b.currency))
+                      .map((one) => {
+                        const [sign, code, number] = splitMoney({ amount: one.cash.months.at(-1)!, currency: one.currency })
+                        return (
+                          <li key={one.currency}>
+                            {sign}
+                            <small>{code.trim()}</small>
+                            {number}
+                          </li>
+                        )
+                      })}
+                  </ul>
+                ) : undefined
+              }
               month={month}
               firstMonth={firstMonth}
               months={months}
@@ -484,23 +501,6 @@ export default function Home() {
                 balances={summary.data?.balances ?? []}
               />
             </HeroMore>
-            {currencies.length > 1 && (
-              <ul className={styles.also} aria-label="In other currencies">
-                {have
-                  .filter((one) => one.currency !== currency)
-                  .sort((a, b) => currencies.indexOf(a.currency) - currencies.indexOf(b.currency))
-                  .map((one) => {
-                    const [sign, code, number] = splitMoney({ amount: one.cash.months.at(-1)!, currency: one.currency })
-                    return (
-                      <li key={one.currency}>
-                        {sign}
-                        <small>{code.trim()}</small>
-                        {number}
-                      </li>
-                    )
-                  })}
-              </ul>
-            )}
           </Hero>
         )}
       </PageHeader>

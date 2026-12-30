@@ -730,8 +730,9 @@ test('a slide over the line reads an earlier month, and the arrow keys do too', 
   expect(text(hero())).toContain('in 1 account, -₱10.00 this month')
   slideTo(0)
   expect(text(hero())).toContain('₱4.50 at the end of Jan')
+  // With the bars, what was kept stands there instead.
   fireEvent.click(graphName('Monthly'))
-  expect(text(hero())).toContain('this month')
+  expect(text(hero())).toContain('in Dec so far')
   fireEvent.click(graphName('In the accounts'))
   expect(text(hero())).toContain('this month')
 })
@@ -1302,6 +1303,8 @@ test('without the accounts, their number fails on its own and comes back', async
 
   accounts.fails = false
   fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+  // The number stands with the line.
+  fireEvent.click(graphName('In the accounts'))
   await waitFor(() => expect(text(hero())).toContain('in 2 accounts'))
   expect(screen.queryByRole('alert')).toBeNull()
 })
