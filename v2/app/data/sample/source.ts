@@ -3,11 +3,12 @@ import { XLSX_TYPE } from '../export-file.ts'
 import { addMonths, monthEnd, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
 import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
 import { cursorAfterNote, firstPage } from '../note-places.ts'
-import { forecastReport, monthlyReport, ratiosReport, trendReport, yearsReport } from '../reports.ts'
-import type { ReportFrame, ReportName, Reports } from '../report-types.ts'
+import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
+import { sampleProjects } from './projects.ts'
 import { ACCOUNTS, budgetSteps, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
+import { sampleReport } from './reports.ts'
 
 export const PAGE_SIZE = 100
 
@@ -77,6 +78,7 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     ).values(),
   ].sort((a, b) => a.category.localeCompare(b.category) || a.item.localeCompare(b.item))
   const favourites = new Map<string, Favourite[]>()
+  const projects = sampleProjects(transactions, today)
 
   /** The sum for each item and currency, of the transactions in the months that start with `period`. */
   function sumsFor(period: string) {
@@ -344,25 +346,13 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
       return Promise.resolve()
     },
 
-    // What the pages behind More ask for. Nothing is made up for them yet: every answer is empty,
-    // but for the two that share their place in the cache with the lists above.
+    // What the pages behind More ask for. Where nothing is made up for them yet, the answer is empty.
     listCategoryDetails: () => Promise.resolve(categories.map((category) => ({ ...category, uses: 0 }))),
 
-    getReport<Name extends ReportName>(name: Name, { currency, year }: { currency: string; year: number }) {
-      const thisMonth = today.slice(0, 7)
-      const none = { firstMonth: null, decimals: 2, lines: [] }
-      const reports: Reports = {
-        monthly: monthlyReport({ ...none, year, thisMonth, cashBefore: '0.00' }),
-        forecast: forecastReport({ ...none, thisMonth, budgets: {}, cashNow: '0.00' }),
-        years: yearsReport({ year, until: today, untilBefore: today, lines: [] }),
-        ratios: ratiosReport({ year, until: today, lines: [] }),
-        trend: trendReport({ ...none, thisMonth }),
-      }
-      return Promise.resolve<Reports[Name] & ReportFrame>({ ...reports[name], currency, firstMonth: null })
-    },
+    getReport: (name, asked) => Promise.resolve(sampleReport(name, asked, today, transactions)),
 
-    listProjects: () => Promise.resolve([]),
-    listProjectEntries: () => Promise.resolve(noPage),
+    listProjects: () => Promise.resolve(projects.list),
+    listProjectEntries: (id, cursor) => Promise.resolve(projects.entries(id, cursor)),
 
     listAccountDetails: () =>
       Promise.resolve(

@@ -128,11 +128,9 @@ describe('the sample source', () => {
     expect(await ASKED[name](source())).not.toBeNull()
   })
 
-  test('lists and pages are empty, a change and signing out do nothing', async () => {
+  test('the lists and pages not yet made up are empty, a change and signing out do nothing', async () => {
     const data = source()
     const empty = { items: [], nextCursor: null, total: 0 }
-    expect(await data.listProjects()).toEqual([])
-    expect(await data.listProjectEntries('p1')).toEqual(empty)
     expect(await data.listGroups()).toEqual([])
     expect(await data.listInvitations()).toEqual([])
     expect(await data.reviewImport('a1', [row])).toEqual([])
@@ -151,14 +149,6 @@ describe('the sample source', () => {
     const ids = (list: { id: string }[]) => list.map(({ id }) => id)
     expect(ids(await data.listCategoryDetails())).toEqual(ids(await data.listCategories()))
     expect(ids(await data.listAccountDetails())).toEqual(ids(await data.listAccounts()))
-  })
-
-  test('each report has its frame and no lines', async () => {
-    const data = source()
-    for (const name of ['monthly', 'forecast', 'years', 'ratios', 'trend'] as const) {
-      const report = await data.getReport(name, { currency: 'PHP', year: 2030, today: '2030-06-15' })
-      expect(report).toMatchObject({ currency: 'PHP', firstMonth: null, lines: [] })
-    }
   })
 
   test('the exported file is an empty spreadsheet file', async () => {
