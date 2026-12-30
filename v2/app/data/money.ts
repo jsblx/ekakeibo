@@ -193,6 +193,10 @@ export function readAmount(typed: string, currency: Currency, { signed = false }
   return (text.split('.')[1]?.length ?? 0) <= decimalsOf(currency) ? text : null
 }
 
+/** An amount as it is being typed, with its thousands separated as `formatMoney` does: "1234567.5" is "1,234,567.5". */
+export const groupAmount = (typed: string) =>
+  typed.replace(/^([-\u2212]?)(\d+)/, (_, sign: string, whole: string) => sign + whole.replace(/\B(?=(\d{3})+$)/g, ','))
+
 /** With `signed`, money coming in gets a "+". */
 export function formatMoney({ amount, currency }: Money, { signed = false } = {}): string {
   if (!isAmount(amount)) throw new Error(`Not an exact amount: ${amount}`)

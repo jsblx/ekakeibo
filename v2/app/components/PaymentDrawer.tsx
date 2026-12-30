@@ -1,5 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { AmountInput } from './AmountInput.tsx'
 import { ApiError, isChangedElsewhere, isUnanswered } from '../data/api.ts'
 import { formatDay } from '../data/dates.ts'
 import { CURRENCIES, formatMoney, signOf, type Currency } from '../data/money.ts'
@@ -520,7 +521,7 @@ function OwnPayment({
               <option value="out">Paid in {currency}</option>
               <option value="in">Received in {currency}</option>
             </select>
-            <input
+            <AmountInput
               className={styles.amount}
               data-amount
               aria-label={`Amount in ${currency}`}
@@ -528,7 +529,7 @@ function OwnPayment({
               autoComplete="off"
               placeholder="0.00"
               value={draft.amount}
-              onChange={(event) => edit({ amount: event.target.value })}
+              onChange={(amount) => edit({ amount })}
             />
           </div>
           <label className={styles.row}>
@@ -573,7 +574,7 @@ function OwnPayment({
                     value={part.note}
                     onChange={(event) => act({ type: 'edit-part', key: part.key, fields: { note: event.target.value } })}
                   />
-                  <input
+                  <AmountInput
                     className={styles.partAmount}
                     data-part={i}
                     aria-label={`Amount of part ${i + 1} in ${currency}`}
@@ -581,9 +582,7 @@ function OwnPayment({
                     autoComplete="off"
                     placeholder="0.00"
                     value={part.amount}
-                    onChange={(event) =>
-                      act({ type: 'edit-part', key: part.key, fields: { amount: event.target.value } })
-                    }
+                    onChange={(amount) => act({ type: 'edit-part', key: part.key, fields: { amount } })}
                   />
                   {parts.length > 2 && (
                     <button

@@ -64,6 +64,7 @@ export function BudgetDialog({
         </SelectField>
         <TextField
           label={`${currency} for a ${period === 'yearly' ? 'year' : 'month'}`}
+          amount
           decimal
           value={amount}
           onChange={setAmount}
@@ -148,6 +149,7 @@ export function AccountDialog({ account, onClose }: { account?: AccountDetails; 
       <TextField
         label={`Balance before the first transaction, in ${currency}. Below zero for a debt.`}
         // Text and not only digits: some phones have no minus among the digits.
+        amount
         required={false}
         value={opening}
         onChange={setOpening}

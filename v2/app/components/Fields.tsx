@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useCategories } from '../data/queries.ts'
 import { useChange } from '../data/sharing.ts'
 import type { Category } from '../data/types.ts'
+import { AmountInput } from './AmountInput.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
 import form from './NoteDialogs.module.css'
@@ -18,21 +19,20 @@ interface TextProps {
   maxLength?: number
   /** For amounts: phones then show digits. */
   decimal?: boolean
+  /** An amount of money: its thousands are separated while it is typed. */
+  amount?: boolean
 }
 
-export function TextField({ label, value, onChange, type = 'text', required = true, maxLength, decimal }: TextProps) {
+export function TextField({ label, value, onChange, type = 'text', required = true, maxLength, decimal, amount }: TextProps) {
+  const shared = { className: controls.input, inputMode: decimal ? ('decimal' as const) : undefined, required, maxLength, value }
   return (
     <label className={controls.field}>
       {label}
-      <input
-        className={controls.input}
-        type={type}
-        inputMode={decimal ? 'decimal' : undefined}
-        required={required}
-        maxLength={maxLength}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {amount ? (
+        <AmountInput {...shared} onChange={onChange} />
+      ) : (
+        <input {...shared} type={type} onChange={(event) => onChange(event.target.value)} />
+      )}
     </label>
   )
 }

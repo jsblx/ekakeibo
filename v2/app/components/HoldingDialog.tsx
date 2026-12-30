@@ -107,7 +107,7 @@ export function HoldingDialog({ holding, onClose }: { holding?: Holding; onClose
             <fieldset className={styles.update}>
               <legend className={styles.heading}>Update value</legend>
               <Pair>
-                <TextField label={`${valueLabel} now`} decimal required={false} value={value} onChange={setValue} />
+                <TextField label={`${valueLabel} now`} amount decimal required={false} value={value} onChange={setValue} />
                 <TextField label="As of" type="date" value={asOf} onChange={setAsOf} />
               </Pair>
             </fieldset>
@@ -124,7 +124,7 @@ export function HoldingDialog({ holding, onClose }: { holding?: Holding; onClose
             </SelectField>
             <TextField label="Name" maxLength={80} value={name} onChange={setName} />
             <Pair>
-              <TextField label={valueLabel} decimal value={value} onChange={setValue} />
+              <TextField label={valueLabel} amount decimal value={value} onChange={setValue} />
               <SelectField label="Currency" value={currency} onChange={setCurrency}>
                 <CurrencyOptions />
               </SelectField>

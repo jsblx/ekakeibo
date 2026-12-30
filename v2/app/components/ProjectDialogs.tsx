@@ -54,7 +54,7 @@ export function ProjectDialog({
           </SelectField>
         </Pair>
       )}
-      <TextField label={`Budget in ${currency} (optional)`} decimal required={false} value={budget} onChange={setBudget} />
+      <TextField label={`Budget in ${currency} (optional)`} amount decimal required={false} value={budget} onChange={setBudget} />
     </RecordDialog>
   )
 }
@@ -119,7 +119,7 @@ export function EntryDialog({
         <option value="back">Money back</option>
       </SelectField>
       <Pair>
-        <TextField label="Amount" decimal value={amount} onChange={setAmount} />
+        <TextField label="Amount" amount decimal value={amount} onChange={setAmount} />
         <SelectField label="Paid in" value={paidIn} onChange={setPaidIn}>
           <option>{otherCurrency}</option>
           <option>{currency}</option>
