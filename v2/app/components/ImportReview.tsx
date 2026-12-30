@@ -92,7 +92,7 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
             ...known,
             id: String(index),
             index,
-            included: choice?.included ?? known.duplicate === null,
+            included: choice?.included ?? known.duplicate?.recommendation !== 'skip',
             // One that was deleted meanwhile could not be saved.
             categoryId: categoryId && categories.data && !mine.has(categoryId) ? null : categoryId,
             because: choice?.categoryId === undefined ? known.because : null,
@@ -173,8 +173,8 @@ function ReviewList({ account, fileName, rows, reviewed, onSaved, onClose }: Pro
       </Hero>
       {duplicates > 0 && (
         <p className={styles.text}>
-          Possible duplicates are not ticked. They have the day and amount of something that is on the account already.
-          Tick one to save it anyway.
+          Possible duplicates resemble something that is on the account already, or an earlier row of the file. Those
+          with the same day and amount are not ticked. Tick one to save it anyway.
         </p>
       )}
       <Problem error={save.error} />
@@ -248,9 +248,9 @@ function reviewColumns(
           {item.description}
           {item.duplicate && (
             <span className={list.small}>
-              {item.duplicate.kind === 'same'
-                ? 'Already on this account'
-                : `Same day and amount as “${item.duplicate.description}”`}
+              {`${item.duplicate.kind === 'duplicate' ? 'Duplicate of' : 'Possible duplicate of'} “${item.duplicate.match.description}”, ${formatDay(item.duplicate.match.date)}, ${formatMoney({ amount: item.duplicate.match.amount, currency }, { signed: true })}${
+                item.duplicate.match.where === 'file' ? `, row ${item.duplicate.match.index + 1} of this file` : ', on this account'
+              }`}
             </span>
           )}
         </>

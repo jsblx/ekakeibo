@@ -11,12 +11,28 @@ export interface BankRow {
   amount: string
 }
 
+/** How well each of the three signals matches: exactly, closely (a few days apart, most words shared) or not. */
+export interface DuplicateSignals {
+  date: 'exact' | 'close' | null
+  /** An amount matches only when it is equal. */
+  amount: 'exact' | null
+  description: 'exact' | 'close' | null
+}
+
+/** What the detection says about a staged row that repeats something. See import-detect.ts. */
+export interface DuplicateFlag {
+  /** 'duplicate' when day, amount and words are all the same; 'possible' when at least two signals match. */
+  kind: 'duplicate' | 'possible'
+  signals: DuplicateSignals
+  /** What the row resembles: a transaction on the account, or an earlier row of the same file by its index. */
+  match: BankRow & ({ where: 'account' } | { where: 'file'; index: number })
+  /** The person can decide otherwise. */
+  recommendation: 'skip' | 'import'
+}
+
 export interface ReviewedRow {
-  /**
-   * Something on the account that this row may repeat. 'same' has the same day, amount and words;
-   * 'similar' the same day and amount only, as when somebody typed it in by hand.
-   */
-  duplicate: { kind: 'same' | 'similar'; description: string } | null
+  /** Set when the row may repeat something on the account or earlier in the file. */
+  duplicate: DuplicateFlag | null
   /** What the row would be saved with. */
   categoryId: string | null
   /** Where the category comes from: a rule, or the last time with this merchant. */

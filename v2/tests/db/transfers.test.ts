@@ -453,8 +453,9 @@ describe('splits', () => {
     ])
     const review = await me.request('POST', 'imports/review', { accountId: chequing, rows: [bank, { ...bank, amount: '-4.00' }] })
     expect((await review.json()) as ReviewedRow[]).toMatchObject([
-      { duplicate: { kind: 'same' }, categoryId: null, because: null },
-      { duplicate: null },
+      { duplicate: { kind: 'duplicate' }, categoryId: null, because: null },
+      // No part answers for a row; it has only the day and words of the row before it.
+      { duplicate: { kind: 'possible', match: { where: 'file', index: 0 }, recommendation: 'import' } },
     ])
     await me.make('DELETE', `imports/${imported}`)
     expect((await list()).total).toBe(0)

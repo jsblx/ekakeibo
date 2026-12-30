@@ -36,7 +36,7 @@ export const ruleSuggestions = (count: number): RuleSuggestion[] => [
 
 const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
-/** Every row is new, with the category of the sample rule with the most words that fits. */
+/** Every row is new: no flag yet. With the category of the sample rule with the most words that fits. */
 export function reviewRows(rows: BankRow[]): ReviewedRow[] {
   const rules = categoryRules().map((rule) => ({ ...rule, list: wordsOf(rule.words) })).sort(
     (a, b) => b.list.length - a.list.length,

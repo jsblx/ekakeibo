@@ -7,6 +7,7 @@ import {
   type RuleSuggestion,
   type SavedImport,
 } from '../app/data/import-types.ts'
+import { CLOSE_DAYS } from '../app/data/import-detect.ts'
 import type { PersonRoutes } from './api.ts'
 import { PAGE_SIZE, readCursor, toPage } from './books.ts'
 import type { Query } from './database.ts'
@@ -56,15 +57,18 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
     const account = requireUuid(body.accountId)
     const reviewed = await asPerson(c, async ({ personId, query }): Promise<ReviewedRow[]> => {
       const rows = readRows(body.rows, await currencyOfOwn(query, personId, account))
+      const dates = rows.map((row) => row.date).sort()
+      // All that a row can match closely, not only what has its day and amount.
       const { rows: existing } = await query<BankRow>(
         // A split transaction is on the statement as one, with all its parts together.
         `select t.date::text, min(t.description) as description, sum(t.amount)::text as amount
          from ekakeibo.transactions t
-         where t.account_id = $2 and t.owner_id = $1 and t.date = any ($3::date[])
+         where t.account_id = $2 and t.owner_id = $1
+           and t.date between $3::date - ${CLOSE_DAYS} and $4::date + ${CLOSE_DAYS}
          group by coalesce(t.split_id, t.id), t.date
-         having (t.date, sum(t.amount)) in (select * from unnest($3::date[], $4::numeric[]))
          order by t.date, min(t.seq)`,
-        [personId, account, rows.map((row) => row.date), rows.map((row) => row.amount)],
+        // Dates as text sort by day.
+        [personId, account, dates[0], dates.at(-1)],
       )
       const { rows: rules } = await query<{ words: string; categoryId: string }>(
         `select words, category_id as "categoryId" from ekakeibo.category_rules

@@ -574,8 +574,8 @@ describe.each([
     const review = (visitor: Visitor, accountId: string) =>
       visitor.request('POST', 'imports/review', { accountId, rows }).then((response) => response.json() as Promise<ReviewedRow[]>)
     expect(await review(owner, privateAccount)).toMatchObject([
-      { duplicate: { kind: 'same' }, categoryId: category, because: 'rule' },
-      { duplicate: { kind: 'same' }, categoryId: category, because: 'merchant' },
+      { duplicate: { kind: 'duplicate' }, categoryId: category, because: 'rule' },
+      { duplicate: { kind: 'duplicate' }, categoryId: category, because: 'merchant' },
     ])
     for (const visitor of [shared, member, stranger]) {
       const own = await visitor.make('POST', 'accounts', { name: 'Own', currency: 'CAD' })

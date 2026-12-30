@@ -120,16 +120,54 @@ test('one wrong row, and nothing of the import is saved', async () => {
   expect((await imports()).total).toBe(0)
 })
 
-test('duplicates are looked for on the same account only', async () => {
+test('duplicates are looked for on the same account only, exactly and closely, and in the file itself', async () => {
   await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-01', '-4.2', 'kite cafe 77') })
   await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-02', '-30', 'Dinner') })
-  const rows = [row('2030-03-01', '-4.20'), row('2030-03-01', '-4.20'), row('2030-03-02', '-30.00', 'PAPER LANTERN')]
+  await me.make('POST', 'transactions', { accountId: cad, ...row('2030-02-27', '-12', 'Bus pass') })
+  await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-09', '-55', 'Too late') })
+  const rows = [
+    row('2030-03-01', '-4.20'),
+    row('2030-03-01', '-4.20'),
+    row('2030-03-02', '-30.00', 'PAPER LANTERN'),
+    // Three days before the first row of the file, and after its last.
+    row('2030-03-02', '-12.00', 'BUS PASS'),
+    row('2030-03-05', '-55.00', 'Something'),
+  ]
+  const exact = { date: 'exact', amount: 'exact', description: 'exact' }
   expect((await review(rows)).map(({ duplicate }) => duplicate)).toEqual([
-    { kind: 'same', description: 'kite cafe 77' },
+    {
+      kind: 'duplicate',
+      signals: exact,
+      match: { where: 'account', date: '2030-03-01', description: 'kite cafe 77', amount: '-4.20' },
+      recommendation: 'skip',
+    },
+    {
+      kind: 'duplicate',
+      signals: exact,
+      match: { where: 'file', index: 0, date: '2030-03-01', description: 'Kite Cafe #77', amount: '-4.20' },
+      recommendation: 'skip',
+    },
+    {
+      kind: 'possible',
+      signals: { date: 'exact', amount: 'exact', description: null },
+      match: { where: 'account', date: '2030-03-02', description: 'Dinner', amount: '-30.00' },
+      recommendation: 'skip',
+    },
+    {
+      kind: 'possible',
+      signals: { date: 'close', amount: 'exact', description: 'exact' },
+      match: { where: 'account', date: '2030-02-27', description: 'Bus pass', amount: '-12.00' },
+      recommendation: 'import',
+    },
     null,
-    { kind: 'similar', description: 'Dinner' },
   ])
-  expect((await review(rows, php)).map(({ duplicate }) => duplicate)).toEqual([null, null, null])
+  expect((await review(rows, php)).map(({ duplicate }) => duplicate?.match.where)).toEqual([
+    undefined,
+    'file',
+    undefined,
+    undefined,
+    undefined,
+  ])
 })
 
 test('a merchant keeps its last category, and correcting or undoing corrects that too', async () => {
@@ -187,7 +225,7 @@ test('the largest import is looked through and saved, and other requests stay sm
   await saved(rows)
   const reviewed = await review(rows)
   console.log(`${MOST_ROWS} rows saved and looked through in ${Date.now() - start} ms`)
-  expect(reviewed.every(({ duplicate, categoryId }) => duplicate?.kind === 'same' && categoryId === food)).toBe(true)
+  expect(reviewed.every(({ duplicate, categoryId }) => duplicate?.kind === 'duplicate' && duplicate.match.where === 'account' && categoryId === food)).toBe(true)
   expect((await list()).total).toBe(MOST_ROWS)
 
   const large = 'x'.repeat(70 * 1024)
