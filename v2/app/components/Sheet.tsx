@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChoiceField } from './ChoiceField.tsx'
+import { leave } from './leave.ts'
 import styles from './Sheet.module.css'
 
 interface Props {
@@ -39,7 +40,11 @@ export function Sheet({ title, label, about, onClose, children, footer, keepOpen
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
-    return () => element?.close()
+    return () => {
+      element?.close()
+      // It slides down again: see `leave`.
+      if (element) leave(element, styles.leaving)
+    }
   }, [])
 
   // The keyboard of a phone lies over the bottom of the page without moving it, so a drawer has to

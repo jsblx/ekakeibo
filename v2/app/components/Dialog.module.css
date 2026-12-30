@@ -8,10 +8,55 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text);
+  animation: rise 0.2s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .dialog::backdrop {
   background-color: var(--color-scrim);
+  animation: shade 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * Closed, and going: see leave.ts. It is no modal window any more, so it is placed as one here, and
+ * its shadow stands in for the backdrop.
+ */
+.leaving {
+  position: fixed;
+  inset-block: 0;
+  z-index: 40;
+  /* What the browser gives a modal window. */
+  max-width: calc(100% - 6px - 2em);
+  box-shadow: 0 0 0 100vmax var(--color-scrim);
+  pointer-events: none;
+  animation: sink 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@keyframes sink {
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog::backdrop,
+  .leaving {
+    animation: none;
+  }
 }
 
 .title {

@@ -30,3 +30,32 @@
   margin-bottom: 0;
   pointer-events: auto;
 }
+
+/* They fade in, and out again: see leave.ts. */
+.toasts .notice {
+  animation: appear 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.toasts .leaving {
+  pointer-events: none;
+  animation: fade 0.2s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toasts .notice,
+  .toasts .leaving {
+    animation: none;
+  }
+}

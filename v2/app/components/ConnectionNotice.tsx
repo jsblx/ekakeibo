@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { fetchHealth } from '../data/health.ts'
+import { leaves } from './leave.ts'
 import styles from './Notice.module.css'
+
+const fades = leaves(styles.leaving)
 
 const TEXT = {
   'database-unreachable': 'The database cannot be reached. Your data cannot be loaded right now.',
@@ -31,7 +34,7 @@ function Said({ text }: { text: string }) {
   }, [])
   if (gone) return null
   return (
-    <p className={styles.notice} role="status">
+    <p ref={fades} className={styles.notice} role="status">
       {text}
     </p>
   )

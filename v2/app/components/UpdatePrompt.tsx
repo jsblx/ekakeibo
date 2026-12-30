@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { watchForUpdate } from '../service-worker.ts'
 import controls from './Controls.module.css'
+import { leaves } from './leave.ts'
 import styles from './Notice.module.css'
+
+const fades = leaves(styles.leaving)
 
 // Longer than a plain notice: there is a choice to make.
 const SHOWN_MS = 10_000
@@ -27,7 +30,7 @@ export function UpdatePrompt() {
 
   if (!applyUpdate) return null
   return (
-    <div className={styles.notice} role="status">
+    <div ref={fades} className={styles.notice} role="status">
       <span>A new version is ready.</span>
       <button type="button" className={controls.button} onClick={applyUpdate}>
         Update

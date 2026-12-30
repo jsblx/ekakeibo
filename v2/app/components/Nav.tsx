@@ -141,6 +141,8 @@ export function useTabSwipe(basic = false) {
   /** The side the page before went out to, until the next one has come in from the other. */
   const left = useRef<-1 | 1 | null>(null)
   const busy = useRef(false)
+  /** The address of the page that is drawn; none before the first. */
+  const shown = useRef<string | null>(null)
   const tabs = (basic ? ITEMS : [...ITEMS, MORE]).map(({ to }) => to)
   const beside = (direction: -1 | 1) => (tabs.includes(pathname) ? tabs[tabs.indexOf(pathname) - direction] : undefined)
 
@@ -149,7 +151,15 @@ export function useTabSwipe(basic = false) {
     const element = page.current
     const side = left.current
     left.current = null
-    if (!element || !side) return
+    const first = shown.current === null
+    const same = shown.current === pathname
+    shown.current = pathname
+    if (!element || !side) {
+      // Not from the page beside it in the bar, as into a project and back: the new page fades in.
+      const main = document.querySelector('main')
+      if (!first && !same && main && canSlide(main)) main.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE)
+      return
+    }
     element.style.transform = at(-side * window.innerWidth)
     slide(element, 0, () => {
       rest(element)

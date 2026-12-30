@@ -33,6 +33,9 @@
   white-space: nowrap;
   font-weight: 500;
   border-radius: var(--radius-md);
+  transition:
+    color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 0.2s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .item:hover {
@@ -110,5 +113,11 @@
   .icon {
     width: 20px;
     height: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none;
   }
 }
