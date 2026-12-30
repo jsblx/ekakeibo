@@ -345,7 +345,7 @@ test('leads with what is in the accounts, then the month and the budgets low or 
   // The code stands small before the amount, and is in the amount itself for a screen reader.
   await waitFor(async () =>
     expect(await rowsOf('December so far')).toEqual([
-      'KeptCAD 300.00 in, CAD 275.00 outCAD +CAD 25.00 > /cash-flow?currency=CAD',
+      'KeptCAD 300.00 in, -CAD 275.00 outCAD +CAD 25.00 > /cash-flow?currency=CAD',
       // 800 budgeted for spending, the yearly one included, and 1570 spent.
       'Over the budgetsAll CAD budgets togetherCAD CAD 770.00 over > /budgets?currency=CAD',
     ]),
@@ -817,7 +817,7 @@ test.each([
   expect(text(hero())).toContain('-PHP 10.00 in Dec so far')
   await waitFor(async () =>
     expect(await rowsOf('December so far')).toEqual([
-      'KeptPHP 50.00 in, PHP 60.00 outPHP -PHP 10.00 > /cash-flow?currency=PHP',
+      'KeptPHP 50.00 in, -PHP 60.00 outPHP -PHP 10.00 > /cash-flow?currency=PHP',
       'Left in the budgetsAll PHP budgets togetherPHP PHP 10.00 > /budgets?currency=PHP',
     ]),
   )

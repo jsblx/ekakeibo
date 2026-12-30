@@ -16,7 +16,7 @@ import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader, Problem } from '..
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
-import { absolute, compareShares, formatMoney, negate, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
+import { absolute, compareShares, formatMoney, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
 import {
   useAccountSummary,
   useAccounts,
@@ -522,7 +522,7 @@ export default function Home() {
                     name="Kept"
                     about={
                       <>
-                        {amount(total.income)} in, {amount(negate(total.spending))} out
+                        {amount(total.income)} in, {amount(total.spending)} out
                       </>
                     }
                   >

@@ -47,14 +47,15 @@ function InAndOut({ total: { income, spending, currency } }: { total: CashFlowTo
     <dl className={styles.flow}>
       {(
         [
-          ['In', income, styles.in],
-          ['Out', out, styles.out],
+          ['In', income, income, styles.in],
+          // What went out is shown with its minus; the bar is as long as the amount is large.
+          ['Out', spending, out, styles.out],
         ] as const
-      ).map(([label, amount, colour]) => (
+      ).map(([label, shown, amount, colour]) => (
         <div key={label}>
           <dt>{label}</dt>
           <dd>
-            <Money once money={{ amount, currency }} />
+            <Money once money={{ amount: shown, currency }} />
             <i className={colour} style={{ width: `${share(amount, most)}%` }} aria-hidden="true" />
           </dd>
         </div>

@@ -34,11 +34,10 @@ import styles from './cash-flow.module.css'
 const UNCATEGORIZED = 'Uncategorized'
 
 /**
- * How an amount stands in a stacked row: what something cost has no sign, and money that came in has
- * a "+". So a refund that is larger than the spending has one too.
+ * How an amount stands in a stacked row: what something cost has its minus, and money that came in
+ * has a "+". So a refund that is larger than the spending has one too.
  */
-const shown = (kind: Kind, amount: string) =>
-  kind === 'spending' && signOf(amount) <= 0 ? { amount: negate(amount), signed: false } : { amount, signed: true }
+const shown = (kind: Kind, amount: string) => ({ amount, signed: kind !== 'spending' || signOf(amount) > 0 })
 
 const nameOf = (line: CashFlowLine) => (line.ownerName ? `${line.item} (${line.ownerName})` : line.item)
 

@@ -187,7 +187,7 @@ async function searchFor(text: string, rows: string[]) {
 
 test('a search on a phone opens the categories that have matches', async () => {
   await phone()
-  await searchFor('dining', ['SpendingCAD 40.50', 'FoodCAD 40.50', 'Dining out'])
+  await searchFor('dining', ['Spending-CAD 40.50', 'Food-CAD 40.50', 'Dining out'])
 })
 
 test('a search names its currency, and offers the others that have matches', async () => {
@@ -209,8 +209,8 @@ test('on a phone, the categories come first with the largest on top, and a tap s
   const asked: Parameters<typeof sourceOf>[0] = []
   expect(await phone([], { asked })).toEqual([
     'SpendingTap a category for its items',
-    'HousingCAD 1,200.00',
-    'FoodCAD 140.50',
+    'Housing-CAD 1,200.00',
+    'Food-CAD 140.50',
     'IncomeCAD 2,015.00',
     'Salary',
     'Cashback',
@@ -223,14 +223,14 @@ test('on a phone, the categories come first with the largest on top, and a tap s
   fireEvent.click(food)
   expect(food.getAttribute('aria-expanded')).toBe('true')
   // The largest item first.
-  expect(rows().slice(2, 5)).toEqual(['FoodCAD 140.50', 'Groceries', 'Dining out'])
-  // What was spent has no sign, and what came in has one. Said as the stacked row says it: the
+  expect(rows().slice(2, 5)).toEqual(['Food-CAD 140.50', 'Groceries', 'Dining out'])
+  // What was spent has its minus, and what came in has a plus. Said as the stacked row says it: the
   // cells of the table's columns are not shown on a phone.
   const valueOf = (name: string) =>
     text(document.getElementById(screen.getByRole('button', { name }).getAttribute('aria-describedby')!)!)
   expect([valueOf('Groceries'), valueOf('Dining out'), valueOf('Salary')]).toEqual([
-    'CAD 100.00',
-    'CAD 40.50',
+    '-CAD 100.00',
+    '-CAD 40.50',
     '+CAD 2,000.00',
   ])
   fireEvent.click(food)
@@ -258,8 +258,8 @@ test('on a phone, favourites stay at the top and what stands under a heading is 
     'Favourites-CAD 100.00',
     'Groceries',
     'SpendingTap a category for its items',
-    'HousingCAD 1,200.00',
-    'FoodCAD 40.50',
+    'Housing-CAD 1,200.00',
+    'Food-CAD 40.50',
   ])
 })
 
@@ -270,7 +270,7 @@ test('one figure says what was kept, and a tap on the green area changes the gra
   expect(inAndOut()).toBe('true')
   const hero = document.querySelector('[data-hero]')!
   expect(text(hero)).toContain('InCAD 2,015.00')
-  expect(text(hero)).toContain('OutCAD 1,340.50')
+  expect(text(hero)).toContain('Out-CAD 1,340.50')
 
   fireEvent.click(hero)
   expect(inAndOut()).toBe('false')
@@ -331,7 +331,7 @@ test('the filter chooses categories, and what it leaves is not behind a tap', as
   const sheet = screen.getByRole('dialog', { name: 'Filter' })
   expect(within(sheet).queryByRole('checkbox')).toBeNull()
   fireEvent.click(within(sheet).getByRole('button', { name: 'Food' }))
-  await waitFor(() => expect(rows()).toEqual(['SpendingCAD 140.50', 'FoodCAD 140.50', 'Groceries', 'Dining out', 'IncomeCAD 15.00', 'Cashback']))
+  await waitFor(() => expect(rows()).toEqual(['Spending-CAD 140.50', 'Food-CAD 140.50', 'Groceries', 'Dining out', 'IncomeCAD 15.00', 'Cashback']))
   expect(asked.at(-1)!.categoryIds).toEqual(['Cashback', 'Dining out', 'Groceries'])
   expect(screen.getByText('Showing: Food')).toBeTruthy()
 })

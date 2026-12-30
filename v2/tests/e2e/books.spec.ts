@@ -344,10 +344,10 @@ test('cash flow shows what came in and what was spent apart, also under one cate
       .evaluateAll((rows) =>
         rows.map((element) => element.querySelector('[role=cell]')!.textContent.replaceAll('\u00a0', ' ')),
       )
-  // A phone has the spending by category first, without signs; a table has the income first.
+  // A phone has the spending by category first; a table has the income first.
   await expect.poll(firstCells).toEqual(
     isMobile
-      ? ['SpendingPHP 70.00', 'MarketPHP 70.00', 'Stall rent', 'IncomePHP 120.00', 'Stall sales']
+      ? ['Spending-PHP 70.00', 'Market-PHP 70.00', 'Stall rent', 'IncomePHP 120.00', 'Stall sales']
       : ['Income · Market+PHP 120.00', 'Stall sales', 'Spending · Market-PHP 70.00', 'Stall rent'],
   )
 
