@@ -16,6 +16,7 @@ interface Props<T> {
   emptyText: string
   /** What a stacked row opens on a tap and on a hold. */
   rowOf?: (item: T) => RowDetails
+  tableFrom?: number
 }
 
 export const countText = (total: number, noun: [one: string, several: string]) =>
@@ -56,6 +57,7 @@ export function PagedList<T extends { id: string }>({
   labelOf,
   emptyText,
   rowOf,
+  tableFrom,
 }: Props<T>) {
   const { data } = query
   const loaded = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data])
@@ -75,6 +77,7 @@ export function PagedList<T extends { id: string }>({
         emptyText={emptyText}
         rowOf={rowOf}
         onEndReached={onEndReached}
+        tableFrom={tableFrom}
       />
       {failed}
     </>

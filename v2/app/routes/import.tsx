@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type ComponentProps } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { SelectField, TickField, Toolbar } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
+import { DataList, ON_WIDE_SCREENS, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { ImportReview } from '../components/ImportReview.tsx'
 import styles from '../components/ImportReview.module.css'
 import form from '../components/NoteDialogs.module.css'
@@ -335,17 +335,17 @@ function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
       !onUndo
         ? PHONE_COLUMNS
         : [
-            { header: 'File', width: 'minmax(0, 1fr)', phone: 'title', cell: (saved) => saved.fileName },
+            { header: 'File', width: 'minmax(0, 1.6fr)', phone: 'title', cell: (saved) => saved.fileName },
             {
               header: 'Saved',
-              width: '110px',
+              width: '90px',
               phone: 'detail',
               cell: (saved) => formatDay(today(new Date(saved.savedAt))),
             },
-            { header: 'Account', width: '160px', phone: 'detail', cell: (saved) => saved.accountName },
+            { header: 'Account', width: 'minmax(0, 1fr)', phone: 'detail', cell: (saved) => saved.accountName },
             {
               header: 'Transactions',
-              width: '110px',
+              width: '90px',
               phone: 'value',
               end: true,
               cell: (saved) => (
@@ -358,7 +358,7 @@ function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
             {
               header: 'Actions',
               hideHeader: true,
-              width: '90px',
+              width: '72px',
               phone: 'action',
               cell: (saved) => (
                 <button
@@ -396,7 +396,7 @@ function EarlierImports({ onUndo }: { onUndo?: (saved: SavedImport) => void }) {
       {!query.data ? (
         <LoadState failed={query.isError} onRetry={() => void query.refetch()} />
       ) : onUndo ? (
-        <PagedList {...shared} noun={['import', 'imports']} query={query} />
+        <PagedList {...shared} noun={['import', 'imports']} query={query} tableFrom={ON_WIDE_SCREENS} />
       ) : (
         // As the design shows it on a phone: no number of records over the list.
         <UncountedImports {...shared} query={query} />

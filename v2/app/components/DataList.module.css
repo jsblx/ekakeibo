@@ -345,76 +345,74 @@
 }
 
 /*
- * A table with its columns in a line, once the list itself is wide enough. The window's width does
- * not tell: the side navigation takes a part of it. 830px holds the widest fixed columns
- * (budgets: 610px, gaps 48px, padding 32px) and leaves 140px for the title.
+ * A table with its columns in a line, once the list itself is wide enough, which DataList.tsx
+ * measures. The window's width does not tell: the side navigation takes a part of it. `:where`
+ * keeps these as weak as the rules for stacked rows that they replace.
  */
-@container (min-width: 830px) {
-  .head {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
+:where(.columns) .head {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
 
-  .headRow,
-  .row {
-    display: grid;
-    grid-template-columns: var(--columns);
-    column-gap: var(--space-3);
-  }
+:where(.columns) .headRow,
+:where(.columns) .row {
+  display: grid;
+  grid-template-columns: var(--columns);
+  column-gap: var(--space-3);
+}
 
-  .headRow {
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 1px solid var(--color-border);
-    color: var(--color-text-muted);
-    font-size: var(--text-small);
-    font-weight: 600;
-  }
+:where(.columns) .headRow {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
 
-  .title,
-  .detail,
-  .wide,
-  .value,
-  .action,
-  .hidden {
-    display: block;
-    grid-column: auto;
-    grid-row: auto;
-    order: 0;
-    text-align: left;
-  }
+:where(.columns) .title,
+:where(.columns) .detail,
+:where(.columns) .wide,
+:where(.columns) .value,
+:where(.columns) .action,
+:where(.columns) .hidden {
+  display: block;
+  grid-column: auto;
+  grid-row: auto;
+  order: 0;
+  text-align: left;
+}
 
-  /* In the columns of a table, the other cells are of one size. */
-  .detail {
-    font-size: var(--text-label);
-  }
+/* In the columns of a table, the other cells are of one size. */
+:where(.columns) .detail {
+  font-size: var(--text-label);
+}
 
-  .end {
-    text-align: right;
-  }
+:where(.columns) .end {
+  text-align: right;
+}
 
-  .stackedOnly {
-    display: none;
-  }
+:where(.columns) .stackedOnly {
+  display: none;
+}
 
-  /* The link is just a link again, and there is no arrow. */
-  .rowLink {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--color-accent);
-    font-weight: 600;
-    text-decoration: underline;
-  }
+/* The link is just a link again, and there is no arrow. */
+:where(.columns) .rowLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
 
-  .rowLink::after {
-    display: none;
-  }
+:where(.columns) .rowLink::after {
+  display: none;
+}
 
-  .arrow {
-    display: none;
-  }
+:where(.columns) .arrow {
+  display: none;
 }

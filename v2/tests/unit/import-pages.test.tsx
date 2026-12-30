@@ -106,6 +106,30 @@ test('on a wide screen, Import takes a file and undoes an earlier import', async
   expect(screen.getByText('1 import')).toBeTruthy()
 })
 
+test('beside the navigation at 769px, the earlier imports and the rules are tables, and never on a phone', async () => {
+  // As wide as a list is there. A phone held sideways is wider than that, and still a phone.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 505, top: 0 } as DOMRect)
+  answers['rule-suggestions'] = [{ words: 'kite shop', categoryId: '1', item: 'Hobbies', category: 'Leisure', count: 2, ruleId: null }]
+  const stackedRows = () => document.querySelectorAll('[data-row-button]').length
+
+  const imports = show(<Import />)
+  await screen.findByRole('button', { name: 'Undo import of made-up.csv' })
+  expect(stackedRows()).toBe(0)
+  resize(true)
+  expect(stackedRows()).toBe(1)
+  cleanup()
+  imports.dispose()
+
+  phone = false
+  show(<CategoryRules />)
+  await screen.findByRole('button', { name: 'Add the suggested rule: kite shop' })
+  expect(screen.getByRole('button', { name: 'Edit rule: corner grocery' })).toBeTruthy()
+  expect(stackedRows()).toBe(0)
+  resize(true)
+  // The suggestion, to hold. A rule is only for reading there.
+  expect(stackedRows()).toBe(1)
+})
+
 test('on a phone, Import says where to do it and only shows the earlier imports', async () => {
   phone = true
   const router = show(<Import />)
