@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
+import { HoldingDialog } from '../components/HoldingDialog.tsx'
 import { EmptyPage } from '../components/EmptyPage.tsx'
 import { Money } from '../components/Money.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { formatDay } from '../data/dates.ts'
 import { negate, totalsByCurrency } from '../data/money.ts'
-import { useNetWorth } from '../data/queries.ts'
+import { useNetWorth, useSavesHoldings } from '../data/queries.ts'
 import type { Holding, HoldingKind } from '../data/types.ts'
 import styles from './net-worth.module.css'
 
@@ -24,15 +26,19 @@ const shownMoney = ({ kind, value, currency }: Holding) => ({ amount: isOwed(kin
 export default function NetWorthPage() {
   const netWorth = useNetWorth()
   const data = netWorth.data
-  // Nothing opens yet.
-  const onOpen: (holding: Holding) => void = () => {}
+  const saves = useSavesHoldings()
+  /** The holding whose dialog is open, or 'new' for the one that adds. */
+  const [open, setOpen] = useState<Holding | 'new' | null>(null)
+  const onOpen = (holding: Holding) => setOpen(holding)
 
   if (data && !data.holdings.length && !data.currencies.length)
     return <EmptyPage title="Net worth" text="Net worth is only in the sample preview for now." />
 
   return (
     <>
-      <PageHeader title="Net worth" back={{ to: '/more', label: 'Back to More' }} short="Owned and owed" />
+      <PageHeader title="Net worth" back={{ to: '/more', label: 'Back to More' }} short="Owned and owed"
+        add={saves ? { label: 'Add holding', onClick: () => setOpen('new') } : undefined}
+      />
       {!data ? (
         <LoadState failed={netWorth.isError} onRetry={() => void netWorth.refetch()} />
       ) : (
@@ -111,6 +117,7 @@ export default function NetWorthPage() {
           </p>
         </>
       )}
+      {open && <HoldingDialog holding={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
     </>
   )
 }
