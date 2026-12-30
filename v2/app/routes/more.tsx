@@ -38,6 +38,7 @@ export default function More() {
     '/sharing':
       accounts && groups && `${count(accounts.length, 'account', 'accounts')}, ${count(groups.length, 'group', 'groups')}`,
     '/export': 'A copy as a spreadsheet',
+    '/ask': 'A question about your books, answered by Claude',
     // The day by the clock of the device, as in Import itself.
     '/import':
       imports && (lastImport ? `Last file: ${formatDay(today(new Date(lastImport.savedAt)))}` : 'Nothing imported yet'),
@@ -52,6 +53,7 @@ export default function More() {
     ...MORE_ITEMS.filter(({ to }) => to !== '/import' && to !== '/export'),
     { to: '/sharing', label: 'Accounts and sharing' },
     page('/export'),
+    { to: '/ask', label: 'Ask' },
   ]
   const bigger = [page('/import'), { to: '/category-rules', label: 'Category rules' }]
 

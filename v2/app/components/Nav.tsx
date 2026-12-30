@@ -53,7 +53,7 @@ export const MORE_ITEMS: NavItem[] = [
 const MORE: NavItem = { to: '/more', label: 'More', icon: <path d="M5 12h.01M12 12h.01M19 12h.01" /> }
 
 /** What a phone reaches through "More", which stays marked there. */
-const BEHIND_MORE = [...MORE_ITEMS.map(({ to }) => to), '/sharing', '/category-rules']
+const BEHIND_MORE = [...MORE_ITEMS.map(({ to }) => to), '/sharing', '/category-rules', '/ask']
 
 export function NavIcon({ children }: { children: ReactNode }) {
   return (
