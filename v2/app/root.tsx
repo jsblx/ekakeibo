@@ -5,7 +5,7 @@ import type { Route } from './+types/root'
 import { ConnectionNotice } from './components/ConnectionNotice.tsx'
 import { EmptyPage } from './components/EmptyPage.tsx'
 import notice from './components/Notice.module.css'
-import { Nav } from './components/Nav.tsx'
+import { Nav, useTabSwipe } from './components/Nav.tsx'
 import { SignIn } from './components/SignIn.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt.tsx'
 import { createPersonClient } from './data/person-client.ts'
@@ -45,8 +45,9 @@ export function Layout({ children }: { children: ReactNode }) {
 const isSample = import.meta.env.MODE === 'sample'
 
 function Shell({ children }: { children?: ReactNode }) {
+  const swipe = useTabSwipe(isSample)
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} {...swipe}>
       <Nav basic={isSample} />
       <main className={styles.content}>{children}</main>
     </div>

@@ -136,7 +136,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
   return (
     <>
       <title>{`${title} · eKakeibo`}</title>
-      <div ref={bar} className={`${styles.bar} ${small ? styles.scrolled : ''}`}>
+      <div ref={bar} className={`${styles.bar} ${small ? styles.scrolled : ''}`} data-header>
         {searching ? (
           <>
             {/* The page still has its heading while the field stands in its place. */}

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { useRef, type ReactNode, type TouchEvent } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import styles from './Nav.module.css'
 
 interface NavItem {
@@ -97,4 +97,43 @@ export function Nav({ basic = false }: { basic?: boolean }) {
       </ul>
     </nav>
   )
+}
+
+/** How far a finger moves sideways before it means the next page. */
+const SWIPE = 50
+
+/**
+ * On a phone, a swipe across a page of the bar goes to the page beside it there. Not one across the
+ * header of the page or its figure, which is swiped for what it shows, and not one in a sheet or a dialog.
+ */
+export function useTabSwipe(basic = false) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const start = useRef<{ x: number; y: number } | null>(null)
+  return {
+    onTouchStart(event: TouchEvent) {
+      const target = event.target as Element
+      const touch = event.touches[0]
+      start.current =
+        touch &&
+        event.touches.length === 1 &&
+        // A sheet stands elsewhere in the document.
+        event.currentTarget.contains(target) &&
+        !target.closest('[data-header], [data-hero], dialog, nav, input, textarea, select')
+          ? { x: touch.clientX, y: touch.clientY }
+          : null
+    },
+    onTouchEnd(event: TouchEvent) {
+      const from = start.current
+      const to = event.changedTouches[0]
+      start.current = null
+      if (!from || !to || !window.matchMedia?.('(max-width: 768px)').matches) return
+      const x = to.clientX - from.x
+      // A finger that moves mostly up or down scrolls the page.
+      if (Math.abs(x) <= SWIPE || Math.abs(x) <= Math.abs(to.clientY - from.y)) return
+      const tabs = (basic ? ITEMS : [...ITEMS, MORE]).map(({ to }) => to)
+      const next = tabs[tabs.indexOf(pathname) + (x > 0 ? -1 : 1)]
+      if (tabs.includes(pathname) && next) void navigate(next)
+    },
+  }
 }

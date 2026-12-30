@@ -6,6 +6,11 @@
   padding: env(safe-area-inset-top) var(--space-4) calc(88px + env(safe-area-inset-bottom));
 }
 
+/* As high as the screen, so a swipe under a short page still goes to the next one. */
+.shell {
+  min-height: 100dvh;
+}
+
 /* On a phone it is behind "More", and the header starts at the top. */
 .person {
   display: none;
@@ -31,7 +36,6 @@
 
   .shell {
     display: flex;
-    min-height: 100dvh;
   }
 
   .content {

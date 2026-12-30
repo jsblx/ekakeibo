@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ConnectionNotice } from '../../app/components/ConnectionNotice.tsx'
-import { Nav } from '../../app/components/Nav.tsx'
+import { Nav, useTabSwipe } from '../../app/components/Nav.tsx'
 import { fetchHealth } from '../../app/data/health.ts'
 
 afterEach(() => {
@@ -28,6 +28,33 @@ test('the navigation marks the current page', () => {
     'More',
   ])
   expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Cash Flow')
+})
+
+test('on a phone a swipe under the header goes to the page beside this one in the bar', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  function Page() {
+    return (
+      <div data-testid="page" {...useTabSwipe()}>
+        <div data-hero>figure</div>
+        <p>list</p>
+      </div>
+    )
+  }
+  const router = createMemoryRouter([{ path: '*', element: <Page /> }], { initialEntries: ['/budgets'] })
+  render(<RouterProvider router={router} />)
+  const swipe = async (on: Element, x: number, y = 0) => {
+    fireEvent.touchStart(on, { touches: [{ clientX: 200, clientY: 300 }] })
+    await act(() => fireEvent.touchEnd(on, { changedTouches: [{ clientX: 200 + x, clientY: 300 + y }] }))
+    return router.state.location.pathname
+  }
+  // The figure is swiped for what it shows, and a finger that goes down scrolls.
+  expect(await swipe(screen.getByText('figure'), -120)).toBe('/budgets')
+  expect(await swipe(screen.getByText('list'), -120, 200)).toBe('/budgets')
+  expect(await swipe(screen.getByText('list'), -120)).toBe('/cash-flow')
+  expect(await swipe(screen.getByText('list'), 120)).toBe('/budgets')
+  expect(await swipe(screen.getByText('list'), 120)).toBe('/')
+  // There is none before the first.
+  expect(await swipe(screen.getByText('list'), 120)).toBe('/')
 })
 
 describe('connection notice', () => {
