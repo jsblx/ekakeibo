@@ -214,7 +214,7 @@ test('the bank line of a split lists each part with its own sign', () => {
 test('all accounts have a line for each currency, and one account its balance, in and out', async () => {
   show()
   const header = await screen.findByRole('table', { name: '' })
-  await waitFor(() => expect(texts(header)).toEqual(['Without transfersIn JunOut Jun', 'C$C$30.00C$112.50', '₱950.00₱0.00₱415.00']))
+  await waitFor(() => expect(texts(header)).toEqual(['Without transfersIn JunOut Jun', 'C$C$30.00-C$112.50', '₱950.00₱0.00-₱415.00']))
   // The large figure, and nothing added up across currencies.
   expect(figure()).toBe('nowC$2,443.00')
 
@@ -229,7 +229,7 @@ test('all accounts have a line for each currency, and one account its balance, i
   fireEvent.click(choices[2]!)
 
   await waitFor(() => expect(figure()).toBe('now₱950.00'))
-  expect(plain(screen.getByText('Out Jun').parentElement!.textContent)).toBe('Out Jun ₱415.00')
+  expect(plain(screen.getByText('Out Jun').parentElement!.textContent)).toBe('Out Jun -₱415.00')
   expect(screen.getByRole('img', { name: 'Island, 3 of 4' })).toBeTruthy()
   // With one account, the rows have the balance after them.
   await waitFor(() => expect(texts(screen.getByRole('table', { name: 'Transactions' }))[2]).toContain('Balance ₱987.50'))

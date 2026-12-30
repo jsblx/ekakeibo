@@ -100,7 +100,7 @@ test('a transfer between two currencies is paired by hand, and can be ended', as
   // In all accounts, what only moved between them is in neither in nor out, in both currencies.
   const header = page.getByRole('table').filter({ hasText: 'Without transfers' })
   // Out of Daily: the market run and the two books. In the jar and on the island nothing that counts.
-  await expect(header.getByRole('row', { name: /^C\$/ })).toContainText(/C\$0\.00.*C\$110\.00/)
+  await expect(header.getByRole('row', { name: /^C\$/ })).toContainText(/C\$0\.00.*-C\$110\.00/)
   await expect(header.getByRole('row', { name: /^₱/ })).toContainText(/₱0\.00.*₱0\.00/)
 
   await edit(page, 'Money received')

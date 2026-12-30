@@ -5,6 +5,7 @@ import {
   CURRENCIES,
   formatMoney,
   larger,
+  negate,
   percentOf,
   signOf,
   subtract,
@@ -136,7 +137,8 @@ function AllAccounts({
             ) : (
               <>
                 <td>{amountOf(line.in, line.currency)}</td>
-                <td>{amountOf(line.out, line.currency)}</td>
+                {/* What went out carries a minus. */}
+                <td>{amountOf(negate(line.out), line.currency)}</td>
               </>
             )}
           </tr>
@@ -179,7 +181,8 @@ function OneAccount({ line, view, month }: { line: CurrencySummary; view: Accoun
           <span>
             {word} {name}
           </span>{' '}
-          <span>{amountOf(amount!, currency)}</span>
+          {/* What went out carries a minus. The bar keeps the amount as it is. */}
+          <span>{amountOf(word === 'Out' ? negate(amount!) : amount!, currency)}</span>
           <i className={colour} style={{ width: `${signOf(most) === 0 ? 0 : percentOf(amount!, most)}%` }} />
         </p>
       ))}
