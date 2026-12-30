@@ -105,7 +105,7 @@ const isPhone = () => matches('(max-width: 768px)')
 
 /**
  * On a phone, a swipe across a page of the bar goes to the page beside it there, and the page follows
- * the finger. Not one across the header of the page or its figure, which is swiped for what it shows,
+ * the finger. From the last it goes round to the first, and from the first to the last. Not one across the header of the page or its figure, which is swiped for what it shows,
  * and not one in a sheet or a dialog. A tap in the bar slides the same way.
  *
  * Only one page is drawn at a time: this one slides out, and the next slides in from the other side.
@@ -121,7 +121,9 @@ export function useTabSwipe(basic = false) {
   /** The address of the page that is drawn; none before the first. */
   const shown = useRef<string | null>(null)
   const tabs = (basic ? ITEMS : [...ITEMS, MORE]).map(({ to }) => to)
-  const beside = (direction: -1 | 1) => (tabs.includes(pathname) ? tabs[tabs.indexOf(pathname) - direction] : undefined)
+  /** Round the bar: after the last comes the first, and before the first the last. */
+  const beside = (direction: -1 | 1) =>
+    tabs.includes(pathname) ? tabs[(tabs.indexOf(pathname) - direction + tabs.length) % tabs.length] : undefined
 
   // Before the new page is painted, so it is never seen in its place before it slides there.
   useLayoutEffect(() => {
@@ -171,7 +173,7 @@ export function useTabSwipe(basic = false) {
       const element = page.current
       if (!element) return
       element.style.willChange = 'transform'
-      // With no page on that side it gives a little, and no more.
+      // With no page on that side, as on a page that is not in the bar, it gives a little, and no more.
       element.style.transform = at(beside(offset < 0 ? -1 : 1) ? offset : offset * 0.3)
     },
     onEnd({ completed, direction }) {

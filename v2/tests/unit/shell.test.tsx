@@ -53,8 +53,9 @@ test('on a phone a swipe under the header goes to the page beside this one in th
   expect(await swipe(screen.getByText('list'), -120)).toBe('/cash-flow')
   expect(await swipe(screen.getByText('list'), 120)).toBe('/budgets')
   expect(await swipe(screen.getByText('list'), 120)).toBe('/')
-  // There is none before the first.
-  expect(await swipe(screen.getByText('list'), 120)).toBe('/')
+  // Before the first is the last, and after the last the first.
+  expect(await swipe(screen.getByText('list'), 120)).toBe('/more')
+  expect(await swipe(screen.getByText('list'), -120)).toBe('/')
 })
 
 test('a finger that goes sideways takes the page with it, and one that goes down does not', async () => {
