@@ -865,7 +865,7 @@ test('a tap on a budget shows its details there, as on Budgets', async () => {
   expect(tapOn(row).getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(tapOn(row))
   expect(tapOn(row).getAttribute('aria-expanded')).toBe('true')
-  for (const fact of ['SpentCAD 95.00 of CAD 100.00', 'Left5.0% (low is under 25%)', 'Counts forDecember']) {
+  for (const fact of ['Spent-CAD 95.00 of CAD 100.00', 'Left5.0% (low is under 25%)', 'Counts forDecember']) {
     expect(text(row)).toContain(fact)
   }
   expect(screen.getByTestId('where').textContent).toBe('/')

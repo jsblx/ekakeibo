@@ -194,13 +194,13 @@ test('the slider of the graph reads out each month with both amounts', async () 
   show([budget({})], MONTHS)
   const input = await slider()
   const said = () => input.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')
-  expect(said()).toMatch(/so far: CAD 100\.01 spent, CAD 100\.00 budget, CAD 0\.01 over$/)
+  expect(said()).toMatch(/so far: -CAD 100\.01 spent, CAD 100\.00 budget, CAD 0\.01 over$/)
   fireEvent.change(input, { target: { value: '5' } })
-  expect(said()).toMatch(/: CAD 130\.00 spent, CAD 120\.00 budget, CAD 10\.00 over$/)
+  expect(said()).toMatch(/: -CAD 130\.00 spent, CAD 120\.00 budget, CAD 10\.00 over$/)
   fireEvent.change(input, { target: { value: '4' } })
-  expect(said()).toMatch(/: CAD 40\.00 spent, CAD 100\.00 budget, CAD 60\.00 under$/)
+  expect(said()).toMatch(/: -CAD 40\.00 spent, CAD 100\.00 budget, CAD 60\.00 under$/)
   fireEvent.change(input, { target: { value: '0' } })
-  expect(said()).toMatch(/: CAD 500\.00 spent, the budget of then is not known, today’s budget is CAD 100\.00$/)
+  expect(said()).toMatch(/: -CAD 500\.00 spent, the budget of then is not known, today’s budget is CAD 100\.00$/)
 })
 
 test('a tap on the figure switches the graph, and so do the two names; a drag does not', async () => {
@@ -268,7 +268,7 @@ test('a tap on a row says the exact share, the month, a sum per day and the even
       budget({ item: 'Coffee', budgetToDate: '70.00', used: '78.65', remaining: '-8.65', accrued: '38.39' }),
     ])
     expect(await factsOf('Groceries')).toEqual({
-      Spent: '451.80 of 600.00',
+      Spent: '-451.80 of 600.00',
       Left: '24.7% (low is under 25%)',
       'Counts for': 'December',
       // 148.20 over the 14 days after the 17th, cut to the cent.
@@ -276,7 +276,7 @@ test('a tap on a row says the exact share, the month, a sum per day and the even
       'On an even pace': '329.03 by today',
     })
     expect(await factsOf('Coffee')).toEqual({
-      Spent: '78.65 of 70.00',
+      Spent: '-78.65 of 70.00',
       'Over by': '12.3%',
       'Counts for': 'December',
       'On an even pace': '38.39 by today',

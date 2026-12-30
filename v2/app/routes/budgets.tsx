@@ -23,6 +23,8 @@ import { addMonths, formatMonthName, monthsFrom, today } from '../data/dates.ts'
 import {
   absolute,
   CURRENCIES,
+  negate,
+  signOf,
   splitMoney,
   subtract,
 } from '../data/money.ts'
@@ -35,9 +37,11 @@ import styles from './budgets.module.css'
 const COLUMNS = [BUDGET_COLUMN, USED_COLUMN, USAGE_COLUMN, STATE_COLUMN, LEFT_COLUMN]
 
 /** In a heading of the table. The currency is in the header, so the code is not repeated. */
-const totalText = ({ currency, used, budgetToDate }: BudgetTotal) => (
+const totalText = ({ kind, currency, used, budgetToDate }: BudgetTotal) => (
   <span key={`${currency} ${used} ${budgetToDate}`}>
-    <Money once money={{ amount: used, currency }} /> of <Money once money={{ amount: budgetToDate, currency }} />
+    {/* Money out carries a minus. */}
+    <Money once money={{ amount: kind === 'spending' && signOf(used) > 0 ? negate(used) : used, currency }} /> of{' '}
+    <Money once money={{ amount: budgetToDate, currency }} />
   </span>
 )
 

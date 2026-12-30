@@ -40,7 +40,14 @@ export const USED_COLUMN: Column<BudgetLine> = {
   cell: (line) => (
     <>
       <span className={styles.amount}>
-        <Money once money={{ amount: line.used, currency: line.currency }} />
+        {/* Money out carries a minus. */}
+        <Money
+          once
+          money={{
+            amount: line.kind === 'spending' && signOf(line.used) > 0 ? negate(line.used) : line.used,
+            currency: line.currency,
+          }}
+        />
       </span>
       <span className={styles.of}>
         of <Money once money={{ amount: line.budgetToDate, currency: line.currency }} />
@@ -102,7 +109,7 @@ function factsOf(line: BudgetLine, day: string): [string, ReactNode][] {
   const countsFor: [string, ReactNode] = ['Counts for', period === 'yearly' ? `the year, to ${month}` : month]
   const usedOf = (
     <>
-      {show(used)} of {show(budgetToDate)}
+      {show(kind === 'spending' && signOf(used) > 0 ? negate(used) : used)} of {show(budgetToDate)}
     </>
   )
   if (kind === 'income') return [['Received', usedOf], ...(period === 'yearly' ? [countsFor] : [])]
