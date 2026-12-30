@@ -5,6 +5,7 @@ import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrenc
 import { cursorAfterNote, firstPage } from '../note-places.ts'
 import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
+import type { NewImport, SavedImport } from '../import-types.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { categoryDetails } from './books-extra.ts'
 import { sampleHoldings } from './holdings.ts'
@@ -86,6 +87,30 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const sharing = sampleSharing(transactions)
   const transfers = sampleTransfers(transactions, looseEntries)
   const holdings = sampleHoldings(today)
+  /** The imports saved in this session, newest first. */
+  const savedImports: SavedImport[] = []
+
+  /** Puts the rows of an import among the transactions, in place: other parts hold the same list. */
+  function saveImport({ id, accountId, fileName, rows }: NewImport) {
+    const account = ACCOUNTS.find((one) => one.id === accountId)
+    // The same import is never saved twice.
+    if (!account || savedImports.some((saved) => saved.id === id)) return
+    const added = rows.map((row, index): Omit<Transaction, 'balance'> => ({
+      id: `t${String(transactions.length + index).padStart(6, '0')}`,
+      date: row.date,
+      description: row.description,
+      categoryId: row.categoryId,
+      item: row.categoryId,
+      isMine: true,
+      accountId,
+      accountName: account.name,
+      money: { amount: row.amount, currency: account.currency },
+    }))
+    const all = withBalances([...transactions, ...added].sort(newestFirst))
+    transactions.length = 0
+    for (const transaction of all) transactions.push(transaction)
+    savedImports.unshift({ id, fileName, accountName: account.name, savedAt: new Date().toISOString(), transactions: rows.length })
+  }
 
   /** The sum for each item and currency, of the transactions in the months that start with `period`. */
   function sumsFor(period: string) {
@@ -364,8 +389,16 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     listAccountDetails: () => Promise.resolve(sharing.accounts),
     listGroups: () => Promise.resolve(sharing.groups),
     listInvitations: () => Promise.resolve(sharing.invitations),
-    reviewImport: (_accountId, rows) => Promise.resolve(reviewRows(rows)),
-    listImports: () => Promise.resolve(earlierImports(today, transactions)),
+    reviewImport: (accountId, rows) =>
+      Promise.resolve(
+        reviewRows(
+          rows,
+          transactions
+            .filter((t) => t.accountId === accountId)
+            .map((t) => ({ date: t.date, description: t.description, amount: t.money.amount })),
+        ),
+      ),
+    listImports: () => Promise.resolve(earlierImports(today, transactions, savedImports)),
     listCategoryRules: () => Promise.resolve(categoryRules()),
     listRuleSuggestions: () =>
       Promise.resolve(ruleSuggestions(transactions.filter((t) => t.description === 'Pizza night').length)),
@@ -375,8 +408,11 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     getLooseEntry: (id) => Promise.resolve(transfers.looseEntry(id)),
     getSharedPayment: (id) => Promise.resolve(transfers.sharedPayment(id)),
 
-    // Nothing lasts: the page goes on as if it were saved.
-    change: () => Promise.resolve(),
+    // An import is added for the session. Nothing else is kept: the page goes on as if it were saved.
+    change({ method, path, body }) {
+      if (method === 'POST' && path === 'imports') saveImport(body as NewImport)
+      return Promise.resolve()
+    },
     signOut: () => Promise.resolve(),
     exportFile: () => Promise.resolve(new Blob([], { type: XLSX_TYPE })),
 

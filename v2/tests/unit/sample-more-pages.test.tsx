@@ -144,12 +144,13 @@ test('on a phone, Import shows the earlier sample imports', async () => {
   noError()
 })
 
-test('Import reviews a chosen file with categories from the sample rules; saving and undoing change nothing', async () => {
+test('Import reviews a chosen file with categories from the sample rules; saving adds the import, undoing changes nothing', async () => {
   show(<Import />)
   await screen.findByRole('button', { name: 'Undo import of chequing-2030-05.csv' })
   expect(screen.getByText('4 imports')).toBeTruthy()
 
-  const text = 'Date,Description,Amount\n2030-06-04,Corner grocery,-20\n2030-06-05,Made-up kiosk,-3\n'
+  // Amounts that no sample transaction has, so that nothing is flagged.
+  const text = 'Date,Description,Amount\n2030-06-04,Corner grocery,-200\n2030-06-05,Made-up kiosk,-3\n'
   const file = new File([text], 'card.csv', { type: 'text/csv' })
   // jsdom's files cannot be read this way.
   file.arrayBuffer = () => Promise.resolve(new TextEncoder().encode(text).buffer)
@@ -164,14 +165,15 @@ test('Import reviews a chosen file with categories from the sample rules; saving
   fireEvent.click(screen.getByRole('button', { name: 'Save 2 transactions' }))
   await screen.findByText('2 transactions saved to Everyday Chequing.')
   noError()
-  await screen.findByRole('button', { name: 'Undo import of chequing-2030-05.csv' })
-  expect(screen.getByText('4 imports')).toBeTruthy()
+  // The saved file is the first of the earlier imports.
+  await screen.findByRole('button', { name: 'Undo import of card.csv' })
+  expect(screen.getByText('5 imports')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Undo import of chequing-2030-05.csv' }))
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Undo import?' })).getByRole('button', { name: 'Undo import' }))
   await noDialog()
   await screen.findByRole('button', { name: 'Undo import of chequing-2030-05.csv' })
-  expect(screen.getByText('4 imports')).toBeTruthy()
+  expect(screen.getByText('5 imports')).toBeTruthy()
   noError()
 })
 

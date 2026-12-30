@@ -68,11 +68,12 @@ test('the earlier imports are on sample accounts, in the past, newest first', as
   expect(saved).toEqual(saved.toSorted().reverse())
 })
 
-test('the rows of a file are all new, with the category of the rule that fits', async () => {
+test('rows of a file that resemble nothing are new, with the category of the rule that fits', async () => {
   const rows = [
-    { date: '2030-06-01', description: 'CORNER GROCERY #12', amount: '-42.10' },
-    { date: '2030-06-02', description: 'Pay deposit', amount: '2100.00' },
-    { date: '2030-06-03', description: 'Made-up kiosk', amount: '-4.50' },
+    // Amounts that no sample transaction has, on days long after the last one.
+    { date: '2031-06-01', description: 'CORNER GROCERY #12', amount: '-420.10' },
+    { date: '2031-06-02', description: 'Pay deposit', amount: '21.00' },
+    { date: '2031-06-03', description: 'Made-up kiosk', amount: '-0.45' },
   ]
   expect(await source().reviewImport('chequing', rows)).toEqual([
     { duplicate: null, categoryId: 'Groceries', because: 'rule', merchant: 'corner grocery' },
@@ -81,10 +82,9 @@ test('the rows of a file are all new, with the category of the rule that fits', 
   ])
 })
 
-test('saving, deleting and undoing an import do nothing lasting', async () => {
+test('undoing an import and other changes do nothing lasting', async () => {
   const data = source()
   const before = [await data.listCategoryDetails(), await data.listCategoryRules(), await data.listImports()]
-  await data.change({ method: 'POST', path: 'imports', body: { id: 'i', accountId: 'chequing', fileName: 'a.csv', rows: [] } }, {})
   await data.change({ method: 'DELETE', path: 'imports/import1' }, {})
   await data.change({ method: 'DELETE', path: 'category-rules/rule1' }, {})
   await data.change({ method: 'PATCH', path: 'categories/Rent', body: { item: 'Lease' } }, {})
