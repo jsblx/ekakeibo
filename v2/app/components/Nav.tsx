@@ -62,8 +62,7 @@ export function NavIcon({ children }: { children: ReactNode }) {
   )
 }
 
-/** With `basic`, only the pages that also work with sample data. */
-export function Nav({ basic = false }: { basic?: boolean }) {
+export function Nav() {
   const { pathname } = useLocation()
   const behindMore = BEHIND_MORE.some((page) => pathname === page || pathname.startsWith(`${page}/`))
   const classOf = (isActive: boolean) => `${styles.item} ${isActive ? styles.active : ''}`
@@ -94,8 +93,8 @@ export function Nav({ basic = false }: { basic?: boolean }) {
       <img className={styles.logo} src="/icons/icon-192.png" alt="eKakeibo" width="96" height="96" />
       <ul className={styles.items}>
         {ITEMS.map((item) => link(item))}
-        {!basic && MORE_ITEMS.map((item) => link(item, styles.wideOnly))}
-        {!basic && link(MORE, styles.narrowOnly)}
+        {MORE_ITEMS.map((item) => link(item, styles.wideOnly))}
+        {link(MORE, styles.narrowOnly)}
       </ul>
     </nav>
   )
@@ -110,7 +109,7 @@ const isPhone = () => matches('(max-width: 768px)')
  *
  * Only one page is drawn at a time: this one slides out, and the next slides in from the other side.
  */
-export function useTabSwipe(basic = false) {
+export function useTabSwipe() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   /** What moves: the page, not the bar. */
@@ -120,7 +119,7 @@ export function useTabSwipe(basic = false) {
   const busy = useRef(false)
   /** The address of the page that is drawn; none before the first. */
   const shown = useRef<string | null>(null)
-  const tabs = (basic ? ITEMS : [...ITEMS, MORE]).map(({ to }) => to)
+  const tabs = [...ITEMS, MORE].map(({ to }) => to)
   /** Round the bar: after the last comes the first, and before the first the last. */
   const beside = (direction: -1 | 1) =>
     tabs.includes(pathname) ? tabs[(tabs.indexOf(pathname) - direction + tabs.length) % tabs.length] : undefined

@@ -106,10 +106,10 @@ function Page() {
 }
 
 function Shell({ children }: { children?: ReactNode }) {
-  const swipe = useTabSwipe(isSample)
+  const swipe = useTabSwipe()
   return (
     <div className={styles.shell} {...swipe}>
-      <Nav basic={isSample} />
+      <Nav />
       <main className={styles.content}>{children}</main>
     </div>
   )
