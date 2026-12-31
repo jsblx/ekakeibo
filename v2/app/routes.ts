@@ -22,5 +22,7 @@ export default [
   route('more', 'routes/more.tsx'),
   route('ask', 'routes/ask.tsx'),
   ...(isSample ? [route('net-worth', 'routes/net-worth.tsx')] : []),
+  // The sign-in screen of the built server, to look at: the sample data has no sign-in. Not in the normal build.
+  ...(isSample ? [route('sign-in-preview', 'routes/sign-in-preview.tsx')] : []),
   route('sharing', 'routes/sharing.tsx'),
 ] satisfies RouteConfig

@@ -14,6 +14,9 @@ import type { Group, Person } from '../data/sharing-types.ts'
 import { useAccountDetails, useGroups, usePerson, useSignOut } from '../data/sharing.ts'
 import styles from './more.module.css'
 
+// Fixed while building ("--mode sample"): the normal build has no preview of the sign-in page.
+const isSample = import.meta.env.MODE === 'sample'
+
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-CA')} ${n === 1 ? one : many}`
 
 /** What the bar at the bottom of a phone has no room for, each with a word on what is behind it. */
@@ -39,6 +42,7 @@ export default function More() {
     '/sharing':
       accounts && groups && `${count(accounts.length, 'account', 'accounts')}, ${count(groups.length, 'group', 'groups')}`,
     '/export': 'A copy as a spreadsheet',
+    ...(isSample && { '/sign-in-preview': 'As the built server shows it' }),
     '/ask': 'A question about your books, answered by Claude',
     // The day by the clock of the device, as in Import itself.
     '/import':
@@ -84,6 +88,12 @@ export default function More() {
       {list(pages)}
       <h2 className={styles.band}>On a bigger screen</h2>
       {list(bigger)}
+      {isSample && (
+        <>
+          <h2 className={styles.band}>Preview</h2>
+          {list([{ to: '/sign-in-preview', label: 'Sign-in page (preview)' }])}
+        </>
+      )}
       {person && <You person={person} groups={groups} />}
     </>
   )
