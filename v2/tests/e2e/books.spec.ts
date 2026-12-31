@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import type { Pool } from 'pg'
 import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, MEMBER, OWNER } from '../../scripts/made-up-books.ts'
 import {
@@ -20,15 +21,23 @@ let app: RunningApp
 /** The session of the owner: signing in again for each test would reach the limit for that. */
 let session: Awaited<ReturnType<BrowserContext['cookies']>> = []
 const problems: string[] = []
+let database: Pool
 
 test.beforeAll(async () => {
   session = []
-  app = await startApp((owner) => addMadeUpBooks(owner, { today: today() }))
+  app = await startApp((owner) => {
+    database = owner
+    return addMadeUpBooks(owner, { today: today() })
+  })
 })
 test.afterAll(() => app?.stop())
 
 test.beforeEach(async ({ page }) => {
   problems.length = 0
+  // The tests follow each other faster than a person opens pages, and a phone asks for all the pages of
+  // its bar at once. Together that is more in a minute than the server allows one address, so each
+  // test starts its own count.
+  await database.query("delete from ekakeibo.rate_limits where key like 'api %'")
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
   page.on('pageerror', (error) => problems.push(error.message))
   if (session.length === 0) {
@@ -93,7 +102,7 @@ test('home shows what there is in each currency, and leads to the pages behind i
   await open(page, 'Home')
   const figure = page.locator('[data-hero] dd')
   await expect(figure).toContainText(/C\$[\d,]+\.\d\d/)
-  await expect(page.locator('[data-hero]')).toContainText('in 2 accounts')
+  await expect(page.locator('[data-hero]')).toContainText('in 3 accounts')
   await expect(page.getByRole('img', { name: /^Money in CAD accounts at the end of each month/ })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Where this is going' })).toContainText(/CAD at the end of \d{4}/)
   await page.getByRole('button', { name: 'In the accounts', exact: true }).click()
@@ -163,7 +172,7 @@ test('each report shows its figures', async ({ page, isMobile }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'PHP' }).click()
   await openReport(page, 'By month')
   await page.getByRole('button', { name: 'Filter' }).click()
-  await page.getByLabel('Year').selectOption(String(thisYear - 1))
+  await page.getByRole('combobox', { name: 'Year', exact: true }).selectOption(String(thisYear - 1))
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText(isMobile ? `Cash after ${thisYear - 1}` : 'Whole year')).toBeVisible()
   await expect(page.getByRole('table')).toContainText(/₱[\d,]+\.\d\d/)
@@ -477,9 +486,9 @@ test('Transactions has what Ledgers had: one account, with its balance after eac
   await open(page, 'Transactions')
   await chooseAccount(page, /^Peso Savings/)
   const table = page.getByRole('table', { name: 'Transactions' })
-  await expect(table).not.toContainText('CAD')
+  await expect(table).not.toContainText('C$')
   // The balance of the account is that of its newest transaction.
-  const balance = /(-?₱[\d,.]+)/.exec(await page.locator('main dl').innerText())![1]
+  const balance = /-?₱[\d,.]+/.exec((await page.locator('main dl').textContent())!)![0]
   await expect(table.locator('[data-index="1"]')).toContainText(`Balance ${balance}`)
 })
 
@@ -771,17 +780,23 @@ test('a member sees the shared account only, and may set a category and add a no
   }
 })
 
-/** How many days have a transaction, asked page by page. */
-async function daysOnServer(page: Page, origin: string) {
+/** How many days have a transaction, and how many rows are parts of a split, asked page by page. */
+async function countOnServer(page: Page, origin: string) {
   const days = new Set<string>()
+  let parts = 0
   let cursor: string | null = null
   do {
     const answer = await page.request.get(`${origin}/api/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
-    const found = (await answer.json()) as { days: { date: string }[]; nextCursor: string | null }
+    const found = (await answer.json()) as {
+      days: { date: string }[]
+      items: { splitId?: string }[]
+      nextCursor: string | null
+    }
     for (const { date } of found.days) days.add(date)
+    parts += found.items.filter((item) => item.splitId).length
     cursor = found.nextCursor
   } while (cursor)
-  return days.size
+  return { days: days.size, parts }
 }
 
 test('five years of transactions scroll to the end, and stay quick to scroll and type in', async ({ page }) => {
@@ -793,7 +808,7 @@ test('five years of transactions scroll to the end, and stay quick to scroll and
     await open(page, 'Transactions')
     const total = Number((await page.getByText(/^[\d,]+ transactions$/).innerText()).replace(/\D/g, ''))
     expect(total).toBeGreaterThan(5000)
-    const days = await daysOnServer(page, own.origin)
+    const { days, parts } = await countOnServer(page, own.origin)
 
     // The time between two frames while the page moves on by most of a screen again and again.
     const frames = await page.evaluate(async () => {
@@ -834,8 +849,9 @@ test('five years of transactions scroll to the end, and stay quick to scroll and
         },
         { timeout: 60_000, intervals: [50] },
       )
-      // All of them, and a heading for each day that has one, counted from 0.
-      .toBe(total + days - 1)
+      // All of them, a heading for each day that has one, and under each split payment a line for
+      // each of its parts, counted from 0.
+      .toBe(total + parts + days - 1)
     expect(await page.getByRole('row').count()).toBeLessThan(60)
   } finally {
     await own.stop()

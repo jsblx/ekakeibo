@@ -129,7 +129,8 @@ for (const [report, table, words] of [
     await page.setViewportSize({ width: page.viewportSize()!.width, height: 420 })
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     const small = page.getByRole('button', { name: /^Reports, / })
-    await expect(small.locator('b')).toContainText(/C\$/)
+    // A share of income is not an amount, and has no currency.
+    if (report !== 'ratios') await expect(small.locator('b')).toContainText(/C\$/)
     await expect(small.locator('b')).toContainText(words)
     await expectGoodLayout(page)
     await screenshot(page, `frame-${report}-scrolled`, { fullPage: false })
