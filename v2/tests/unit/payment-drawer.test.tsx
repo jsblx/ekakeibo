@@ -204,8 +204,8 @@ test('a note placeholder is added with its amount and parts, beside the comment 
         isNote: true,
         note: 'receipt in the car',
         parts: [
-          { amount: '-72.18', categoryId: 'Hobbies' },
-          { amount: '-46.25', categoryId: 'Gifts' },
+          { amount: '-72.18', categoryId: 'Hobbies', note: 'Hardware and garden haul 1' },
+          { amount: '-46.25', categoryId: 'Gifts', note: 'Hardware and garden haul 2' },
         ],
       }) as unknown,
     },
@@ -358,7 +358,7 @@ test('splits while adding, and says above Save what is still unassigned', async 
         categoryId: null,
         parts: [
           { amount: '-61.90', categoryId: 'Groceries', note: 'Fruit and bread' },
-          { amount: '-34.50', categoryId: 'Gifts' },
+          { amount: '-34.50', categoryId: 'Gifts', note: 'Market hall 2' },
         ],
       }) as unknown,
     },
@@ -569,8 +569,8 @@ test('splitting a saved payment keeps it as the first part', async () => {
   tap('Put it in part 2')
   await submit()
   expect(states().wanted.rows).toEqual([
-    { id: 'one', amount: '-180', categoryId: 'Groceries', note: null },
-    { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, amount: '-0.35', categoryId: null, note: null },
+    { id: 'one', amount: '-180', categoryId: 'Groceries', note: 'Bulk store 1' },
+    { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, amount: '-0.35', categoryId: null, note: 'Bulk store 2' },
   ])
   // Left alone, a note stays as it was seen.
   expect([states().seen.note, states().wanted.note]).toEqual([null, null])
