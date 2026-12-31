@@ -150,6 +150,19 @@
   opacity: 0.5;
 }
 
+/* Held for its menu: the phone must not answer with its own callout, nor mark text. */
+.held {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The small button beside the one that adds, on a wide screen. */
+.moreAdd {
+  width: 28px;
+  margin-left: calc(-1 * var(--space-2));
+}
+
 .back {
   margin-left: calc(-1 * var(--space-3));
 }

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Bars } from '../../app/components/AccountHeader.tsx'
 import { balanceFigures } from '../../app/components/AccountMore.tsx'
+import { ADD_MENU_SEEN } from '../../app/components/Page.tsx'
+import { HOLD_MS } from '../../app/components/useHold.ts'
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { totalsByCurrency } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
@@ -508,4 +510,97 @@ test('the bars of an account that grew in every month rise from a cut base, whic
   expect(graph.querySelector('[data-scale-cut]')!.textContent).toBe('from C$1,140.00')
   expect(graph.querySelector('[data-zero]')).toBeNull()
   expect([...graph.querySelectorAll<HTMLElement>('[data-bar] i')].slice(0, 3).map((one) => one.style.height)).toEqual(['12%', '32%', '92%'])
+})
+
+// The plus: a tap adds, holding it opens the menu with the import.
+const plus = () => screen.getByRole('button', { name: 'Add transaction' })
+const addMenu = () => screen.queryByRole('dialog', { name: 'More ways to add' })
+
+test('a tap on the plus opens the drawer and no menu', async () => {
+  show('/', { savesBooks: true })
+  await list()
+  vi.useFakeTimers()
+  fireEvent.pointerDown(plus(), { button: 0, clientX: 300, clientY: 20 })
+  fireEvent.pointerUp(plus())
+  fireEvent.click(plus(), { detail: 1 })
+  act(() => void vi.advanceTimersByTime(HOLD_MS * 2))
+  expect(addMenu()).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Add transaction' })).toBeTruthy()
+})
+
+test('holding the plus opens the menu, and letting go adds nothing', async () => {
+  show('/', { savesBooks: true })
+  await list()
+  vi.useFakeTimers()
+  const button = plus()
+  fireEvent.pointerDown(button, { button: 0, clientX: 300, clientY: 20 })
+  act(() => void vi.advanceTimersByTime(HOLD_MS))
+  fireEvent.pointerUp(button)
+  fireEvent.click(button, { detail: 1 })
+  const menu = addMenu()!
+  expect(within(menu).getAllByRole('button').map((button) => button.textContent)).toEqual(
+    expect.arrayContaining(['Add transaction', 'Import transactions']),
+  )
+  expect(screen.queryByRole('dialog', { name: 'Add transaction' })).toBeNull()
+  expect(localStorage.getItem(ADD_MENU_SEEN)).not.toBeNull()
+})
+
+test('a finger that moves on the plus does not open the menu', async () => {
+  show('/', { savesBooks: true })
+  await list()
+  vi.useFakeTimers()
+  fireEvent.pointerDown(plus(), { button: 0, clientX: 300, clientY: 20 })
+  fireEvent.pointerMove(plus(), { clientX: 270, clientY: 20 })
+  act(() => void vi.advanceTimersByTime(HOLD_MS * 2))
+  expect(addMenu()).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Add transaction' })).toBeNull()
+})
+
+test('a right click on the plus and the small button beside it open the same menu', async () => {
+  show('/', { savesBooks: true })
+  await list()
+  fireEvent.contextMenu(plus())
+  expect(addMenu()).toBeTruthy()
+  fireEvent.click(within(addMenu()!).getByRole('button', { name: 'Add transaction' }))
+  expect(addMenu()).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Add transaction' })).toBeTruthy()
+  cleanup()
+
+  show('/', { savesBooks: true })
+  await list()
+  fireEvent.click(screen.getByRole('button', { name: 'More ways to add' }))
+  expect(within(addMenu()!).getByRole('button', { name: 'Import transactions' })).toBeTruthy()
+})
+
+test('on a phone the hint is shown until the menu has been opened once, and there is no small button', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
+  localStorage.removeItem(ADD_MENU_SEEN)
+  show('/', { savesBooks: true })
+  await list()
+  expect(screen.getByText('Hold + to import a file')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'More ways to add' })).toBeNull()
+  fireEvent.contextMenu(plus())
+  expect(screen.queryByText('Hold + to import a file')).toBeNull()
+  cleanup()
+
+  show('/', { savesBooks: true })
+  await list()
+  expect(screen.queryByText('Hold + to import a file')).toBeNull()
+})
+
+test('on a phone the hint is said once: after it has faded it does not come back', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
+  localStorage.removeItem(ADD_MENU_SEEN)
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  show('/', { savesBooks: true })
+  await list()
+  expect(screen.getByText('Hold + to import a file')).toBeTruthy()
+  act(() => void vi.advanceTimersByTime(6_000))
+  vi.useRealTimers()
+  expect(localStorage.getItem(ADD_MENU_SEEN)).not.toBeNull()
+  cleanup()
+
+  show('/', { savesBooks: true })
+  await list()
+  expect(screen.queryByText('Hold + to import a file')).toBeNull()
 })

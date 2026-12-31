@@ -6,18 +6,20 @@ export const HOLD_MS = 450
 const STILL = 10
 
 /** A control that stands in a row for itself, so holding or right clicking it is about it, not the row. */
-const ownControl = (target: EventTarget) =>
+const inOwnControl = (target: EventTarget) =>
   target instanceof Element && target.closest('a, button:not([data-row-button]), input, select, label') !== null
 
 /**
  * Opens the actions of a row: by holding it, by a right click or the menu key, and by Shift + Enter.
  * The handlers go on the row. `open` gets the row, so that the focus can be put on it first.
+ * With `control`, they go on a button itself, such as the one that adds: a tap stays its click.
  */
-export function useHold() {
+export function useHold(control = false) {
   const timer = useRef<number | undefined>(undefined)
   const start = useRef({ x: 0, y: 0 })
   // The click that ends a hold must do nothing more.
   const held = useRef(false)
+  const ownControl = useCallback((target: EventTarget) => !control && inOwnControl(target), [control])
   const cancel = useCallback(() => window.clearTimeout(timer.current), [])
   useEffect(() => cancel, [cancel])
 
@@ -64,6 +66,6 @@ export function useHold() {
         open(event.currentTarget)
       },
     }),
-    [cancel],
+    [cancel, ownControl],
   )
 }

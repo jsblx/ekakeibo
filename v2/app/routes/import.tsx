@@ -152,7 +152,7 @@ export default function Import() {
     <>
       <PageHeader
         title="Import"
-        back={phone ? { to: '/more', label: 'Back to More' } : undefined}
+        back={phone ? { to: '/transactions', label: 'Back to Transactions' } : undefined}
         actions={
           phone ? undefined : (
             <Link to="/category-rules" className={headerLink}>

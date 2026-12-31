@@ -140,7 +140,7 @@ test('on a phone, Import takes a file too, and the menu of an earlier import doe
   const router = show(<Import />)
   const row = await screen.findByRole('button', { name: 'made-up.csv' })
   expect(document.body.textContent).not.toMatch(/computer|bigger screen/i)
-  expect(screen.getByRole('link', { name: 'Back to More' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Back to Transactions' })).toBeTruthy()
   expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Import', 'Earlier imports'])
   expect(screen.queryByRole('link', { name: 'Category rules' })).toBeNull()
   expect(fileInput()).toBeTruthy()

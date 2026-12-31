@@ -350,8 +350,8 @@ test.describe('in a wide window', () => {
     const before = page.viewportSize()!
     for (const width of [360, 768, 769, 1005, 1094, 1160]) {
       await page.setViewportSize({ width, height: 900 })
-      // Up to 768 px wide it is a phone's page, which leads back to "More".
-      await expect(page.getByRole('link', { name: 'Back to More' })).toHaveCount(width <= 768 ? 1 : 0)
+      // Up to 768 px wide it is a phone's page, which leads back to Transactions.
+      await expect(page.getByRole('link', { name: 'Back to Transactions' })).toHaveCount(width <= 768 ? 1 : 0)
       await expect
         .poll(() =>
           page.locator('[data-index]').evaluateAll((rows) => {
@@ -492,7 +492,7 @@ test.describe('at the size of a phone', () => {
     await dialog.getByRole('button', { name: 'Set category' }).click()
 
     await page.setViewportSize(viewport)
-    await expect(page.getByRole('link', { name: 'Back to More' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to Transactions' })).toBeVisible()
     await expect(page.getByRole('checkbox', { name: /Save Marble Baths/ })).not.toBeChecked()
     await expect(page.getByRole('checkbox', { name: /Save Quill Depot/ })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: /Save Tin Whistle/ })).toBeChecked()
@@ -532,7 +532,7 @@ test.describe('at the size of a phone', () => {
     await openImport(page)
     await page.getByRole('button', { name: 'Undo import of narrowed.csv' }).click()
     await page.setViewportSize(viewport)
-    await expect(page.getByRole('link', { name: 'Back to More' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to Transactions' })).toBeVisible()
     await expect(dialog).toContainText('2 transactions are deleted')
     await settled(page)
     await expectGoodLayout(page)
@@ -545,7 +545,7 @@ test.describe('at the size of a phone', () => {
   test('the rarer states of Import are laid out well too', async ({ page }) => {
     const narrowed = async (name: string) => {
       await page.setViewportSize(viewport)
-      await expect(page.getByRole('link', { name: 'Back to More' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Back to Transactions' })).toBeVisible()
       await settled(page)
       await expectGoodLayout(page)
       await screenshot(page, name, { fullPage: false })
