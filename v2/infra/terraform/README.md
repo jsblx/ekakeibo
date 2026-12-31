@@ -39,7 +39,7 @@ One small ARM machine (Caddy for TLS, the app as a container) and RDS PostgreSQL
 
 | Name | For |
 | --- | --- |
-| `region`, `deploy_role_arn`, `registry_url`, `instance_id`, `helper_document` | The deploy workflow |
+| `region`, `deploy_role_arn`, `registry_url`, `instance_id`, `helper_document`, `public_origin` | The deploy workflow (`.github/workflows/v2-deploy.yml`): each is a variable, not a secret, of the GitHub environment `production`, under the same name in capitals (`REGION`, `DEPLOY_ROLE_ARN`, ...) |
 | `dump_bucket`, `parameter_path`, `database_host`, `public_origin`, `log_groups`, `alarm_topic_arn` | The runbook |
 | `address`, `dns` | The A record of the domain |
 
@@ -89,5 +89,5 @@ The setup runs at the machine's first boot only. After changing the helper or th
 - PostgreSQL 18 at `db.t4g.micro`.
 - The helper on a real machine. Only its syntax was checked, and its reading of the parameters with a made-up answer.
 - That the driver and `pg_dump` verify the RDS certificate with the mounted bundle and `sslmode=verify-full`.
-- That the deploy role's rights are enough for the workflow, which did not exist when this was written.
+- The deploy workflow was never run, so also not: that the deploy role's rights are enough for it. It uses only the helper's `backup`, `run` and `start`; the helper needed no new command.
 - If the account already has an OIDC provider for GitHub, `apply` stops at that resource: import it (`terraform import aws_iam_openid_connect_provider.github ARN`).
