@@ -8,8 +8,7 @@ It does what V1 and its Google sheet do, on its own database. The sheet is no lo
 | --- | --- |
 | Budgets | Each monthly or yearly budget with what has accrued, the budget to date, what is used and what remains. Favourites come first, in your own order |
 | Cash Flow | The income of a month and then its spending, each by category with its own sums, with or without the lines that are zero |
-| Transactions | All transactions, searched and filtered by account and category, with the running balance of each account |
-| Notes | Notes of your own, or on an account, where everybody sees them who sees the account |
+| Transactions | All transactions, searched and filtered by account and category, with the running balance of each account. "Open notes" in the filter lists the note placeholders that the bank's record has not replaced yet; there is no Notes page any more |
 | Reports | Actual by month with quarters, year to date, average and running cash; forecast to the end of the year; year on year; cost ratios; three-month trend |
 | Ledgers | The accounts in one currency with in, out and balance. Opens with the Philippine ones, in PHP |
 | Projects | What a project costs that is paid in two currencies, each entry at its own rate and day |
@@ -68,6 +67,10 @@ Money that only moved from one of your accounts to another is neither spending n
 
 Open a transaction, choose "Split into parts", and give each part an amount and a category. The parts must add up to the transaction. Each part is then a line of its own in the lists and in the exported file; on the Transactions page it is marked "Part of a split". Open any of them to change the parts or to join them into one again. To change the date, the description or the account, join them first. Deleting one part deletes the whole transaction. An import still knows a split transaction as a possible duplicate, and undoing it takes all parts.
 
+## Note placeholders
+
+A note is a transaction that you enter before the bank knows it, so that the split is not forgotten: add a transaction as usual, split it if you want, and tick "Placeholder until the bank's record arrives". It counts everywhere like any other transaction and has the small word "note" in the lists. When the bank's row is imported, it is merged into the note if you confirm that. The "Note" field of a payment is something else: a comment, as before. [`docs/notes-as-transactions.md`](docs/notes-as-transactions.md) has the rest, and the assumptions that are still open.
+
 ## Import a bank file
 
 Open "Import", choose the account and the CSV file. Then look through the rows, change what is not right, and save.
@@ -77,7 +80,8 @@ Open "Import", choose the account and the CSV file. Then look through the rows, 
 - **Possible duplicates** have the day and amount of a transaction that is on the account already. They are not ticked, so they are saved only if you tick them.
 - **Categories:** first come your rules, "contains these words": all the words of the rule, whole, in any order. The rule with the most words wins. Without a rule, a row gets the category that you last gave the same merchant, on any account. Numbers in the description do not count for that.
 - **Suggested rules:** when you have given two transactions of one merchant the same category by hand, the category rules page offers a rule, with the words that their descriptions share. It is also named on the Transactions page. "Add rule" saves it, "Dismiss" stops it. Setting a category on a saved transaction counts, and so does choosing another one than offered while looking through a file. Parts of a split and transfers do not count, and they also teach no merchant its category.
-- **Undo** deletes all transactions of an import, also those that you changed or moved since.
+- **Notes:** a row that matches one of your note placeholders is flagged "Matches your note", and merging is recommended: the transaction takes the bank's date, description and amount, keeps its parts and categories, and is no note any more. You can import the row separately or skip it instead. See [`docs/notes-as-transactions.md`](docs/notes-as-transactions.md).
+- **Undo** deletes all transactions of an import, also those that you changed or moved since. A row merged into a note is not of the import: undo leaves it, and does not bring the note back.
 
 The file is read in the browser and is not kept. The rows go to your own server and nowhere else. One import can have 10,000 rows.
 
@@ -90,7 +94,7 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | `BudgetItemized` | Code, Category, Budget, Type, Budget To Date, Used, Remaining, Usage % |
 | `Itemization` | Date, Year-Month, Amount, Code, Description, Account |
 | `Categories` | Code, Item, Category, Type (`Inflow` or `Outflow`) |
-| `Notes` | Date, Description, Amount, Category (a code) |
+| `Notes` | Date, Description, Amount, Category (a code): the open note placeholders, one line for each part, and the entries in no account |
 
 - **One currency in a file.** Formulas made for the sheet know nothing about currencies, so they never add up different ones.
 - **Your own books only:** your accounts, with the notes that others wrote on them, and your budgets and categories. What others share with you is not in it. Projects, opening balances, favourites and category rules are not in it either, because the sheet has no columns for them.
@@ -104,7 +108,7 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the database, applies new migrations, starts the server and the app |
-| `pnpm dev:no-db` | Budgets, Cash Flow, Transactions and Notes with made-up sample data, without a database or sign-in. Only notes can be added; the other pages need the database |
+| `pnpm dev:no-db` | The app with made-up sample data, without a database or sign-in. Among it are a few note placeholders with splits, and Import offers a made-up bank file that matches two of them |
 | `pnpm phone` | Serves the built app to phones in your Tailscale network |
 | `pnpm db:migrate` | Applies new migrations to the running local database, or to `DATABASE_URL` |
 | `pnpm db:seed` | Fills the running local database with made-up data, never `DATABASE_URL`. Stops if `alex@example.com` or `sam@example.com` already has records; `pnpm db:seed --replace` deletes everything of these two first |

@@ -66,6 +66,8 @@ Every read and save goes through `app/data/`. Pages use the hooks there (`querie
 - **(O)** People belong to households or groups. Each account has an owner.
 - **(O)** Members see only what is shared with them. On that, they may set categories, add notes and add transactions, and nothing else. An account shared with them counts in their Budgets as it does in their Cash Flow.
 
+"Notes" there are the comments on a payment or on a part of a split (`note`, `part_note`). A note placeholder is something else: a transaction tagged `is_note`, entered before the bank's record arrives, which an import merges the bank's row into. A member may add a plain one, as any plain transaction; splitting and merging are the owner's. The old table `notes` is kept and not read. See [`docs/notes-as-transactions.md`](docs/notes-as-transactions.md).
+
 A transaction added by a member belongs to the account's owner and takes one of the owner's categories or none. Its author is kept in `transactions.author_id` (null = the owner) and shown as "Added by <name>". The member cannot change or delete it afterwards.
 
 ## Security

@@ -112,11 +112,18 @@ test('an unknown address says so', async ({ page }) => {
 })
 
 test('Notes and Ledgers are gone from the navigation, and their addresses lead to Transactions', async ({ page }) => {
-  for (const address of ['/notes', '/ledgers']) {
+  // That of Notes leads to the note placeholders that are still open.
+  for (const [address, to] of [
+    ['/notes', '/transactions?notes=open'],
+    ['/ledgers', '/transactions'],
+  ] as const) {
     await page.goto(address)
-    await expect(page).toHaveURL('/transactions')
+    await expect(page).toHaveURL(to)
     await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
   }
+  await expect(page.getByText(/^Showing: .*Open notes/)).toHaveCount(0)
+  await page.goto('/notes')
+  await expect(page.getByText(/^Showing: .*Open notes/)).toBeVisible()
   await expect(page.getByRole('link', { name: /^(Notes|Ledgers)$/ })).toHaveCount(0)
 })
 

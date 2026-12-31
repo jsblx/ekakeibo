@@ -11,7 +11,8 @@ try {
   await prepareDatabase(pool)
   const made = await addMadeUpBooks(pool, { today: today(), replace: process.argv.includes('--replace') })
   console.log(
-    `Added ${made.transactions} transactions, ${made.notes} notes and ${made.entries} project entries. ` +
+    `Added ${made.transactions} transactions (${made.notes} of them note placeholders with splits), ` +
+      `${made.looseEntries} entries in no account and ${made.entries} project entries. ` +
       `Sign in as ${OWNER}, or as ${MEMBER} to see what is shared.`,
   )
 } catch (error) {

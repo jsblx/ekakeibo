@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { addMonths } from '../app/data/dates.ts'
 import { fromMinorUnits } from '../app/data/money.ts'
@@ -178,17 +179,22 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
   const { transactions, looseEntries } = makeRecords(today, MONTHS)
   // In the order of the days, so that the order within a day looks like it was typed in.
   transactions.sort((a, b) => a.date.localeCompare(b.date))
+  // The parts of a split placeholder share one id, as the parts of any split do.
+  const splits = new Map<string, string>()
+  const splitOf = (id?: string) => (id ? (splits.get(id) ?? splits.set(id, randomUUID()).get(id)!) : null)
   await client.query(
-    `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount)
-     select $1, r.* from unnest($2::uuid[], $3::uuid[], $4::date[], $5::text[], $6::numeric[]) as r`,
+    `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount, is_note, split_id)
+     select $1, r.* from unnest($2::uuid[], $3::uuid[], $4::date[], $5::text[], $6::numeric[], $7::boolean[], $8::uuid[]) as r`,
     [
       owner,
       transactions.map((t) => accounts.get(t.accountId)),
-      // A few have no category yet, as after a real month.
-      transactions.map((t, i) => (i % 97 === 0 ? null : categories.get(t.categoryId!))),
+      // A few have no category yet, as after a real month. A placeholder keeps what was entered.
+      transactions.map((t, i) => (i % 97 === 0 && !t.isNote ? null : categories.get(t.categoryId!))),
       transactions.map((t) => t.date),
       transactions.map((t) => t.description),
       transactions.map((t) => t.money.amount),
+      transactions.map((t) => t.isNote),
+      transactions.map((t) => splitOf(t.splitId)),
     ],
   )
   looseEntries.sort((a, b) => a.date.localeCompare(b.date))
@@ -240,5 +246,11 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
       entries.map((entry) => entry.rate),
     ],
   )
-  return { transactions: transactions.length, notes: looseEntries.length, entries: entries.length }
+  return {
+    transactions: transactions.length,
+    // Payments that are placeholders, each counted once, whatever the number of its parts.
+    notes: new Set(transactions.filter((t) => t.isNote).map((t) => t.splitId ?? t.id)).size,
+    looseEntries: looseEntries.length,
+    entries: entries.length,
+  }
 }

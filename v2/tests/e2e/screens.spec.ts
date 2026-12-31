@@ -8,17 +8,27 @@ test.beforeEach(({ page }) =>
 
 const rows = (page: Page) => page.getByRole('row')
 
-/** On how many days the sample data has something. It depends on today, as in the app. */
-async function daysWithSome() {
+/**
+ * How many lines the list of all sample transactions has: a heading for each day that has something,
+ * and under it each payment, where a split one (the note placeholders) is a line for the bank and one
+ * for each part. It depends on today, as in the app.
+ */
+async function linesOfAll() {
   const data = createSampleSource()
   const days = new Set<string>()
+  const splits = new Set<string>()
+  let rows = 0
   let cursor: string | undefined
   do {
     const page = await data.listTransactions({ cursor })
-    for (const { date } of page.items) days.add(date)
+    for (const { date, splitId } of page.items) {
+      days.add(date)
+      if (splitId) splits.add(splitId)
+      rows++
+    }
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return days.size
+  return days.size + rows + splits.size
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -309,8 +319,8 @@ test('a long list keeps only the rows near the screen and loads further pages', 
       },
       { timeout: 30_000, intervals: [100] },
     )
-    // All transactions and a heading for each day that has one, counted from 0.
-    .toBe(total + (await daysWithSome()) - 1)
+    // Every line, counted from 0.
+    .toBe((await linesOfAll()) - 1)
   expect(await rows(page).count()).toBeLessThan(60)
   await expectNoSidewaysScroll(page)
   expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([])
