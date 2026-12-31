@@ -13,6 +13,7 @@ const code = process.env.LOCAL_SIGN_IN_CODE
 if (isPreview && !code?.trim()) throw new Error('A preview needs a sign-in code.')
 
 await listen({
+  databaseUrl: process.env.DATABASE_URL,
   signInMethod: isPreview
     ? localSignIn({ code, email: 'alex@example.com', codeLabel: 'Preview code' })
     : localSignIn({ code }),
