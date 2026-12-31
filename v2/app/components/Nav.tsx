@@ -60,7 +60,7 @@ const MORE: NavItem = { to: '/more', label: 'More', icon: <path d="M5 12h.01M12 
 /** What a phone reaches through "More", which stays marked there. */
 const BEHIND_MORE = [...MORE_ITEMS.map(({ to }) => to), '/sharing', '/category-rules', '/ask']
 
-export function NavIcon({ children }: { children: ReactNode }) {
+function NavIcon({ children }: { children: ReactNode }) {
   return (
     <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
       {children}

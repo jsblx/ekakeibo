@@ -19,7 +19,7 @@ export const ACCOUNTS: Account[] = [
 ]
 
 /** The one account that belongs to somebody else. */
-export const JOINT = 'joint'
+const JOINT = 'joint'
 
 export interface Rule extends Item {
   accountId: string

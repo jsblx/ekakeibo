@@ -22,7 +22,7 @@ import { cutSaid, ScaleCut } from './ScaleCut.tsx'
  * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
  * the spending by category as a waffle.
  */
-export const GRAPH_VIEWS = ['flow', 'month', 'waffle'] as const
+const GRAPH_VIEWS = ['flow', 'month', 'waffle'] as const
 export type GraphView = (typeof GRAPH_VIEWS)[number]
 
 const NAMES: Record<GraphView, string> = { flow: 'In and Out', month: 'Monthly', waffle: 'Breakdown' }

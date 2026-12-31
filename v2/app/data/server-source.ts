@@ -24,7 +24,7 @@ import type {
 } from './types.ts'
 
 /** Makes "path?a=1&b=2&b=3". Leaves out what is empty. */
-export function withQuery(path: string, values: Record<string, string | string[] | boolean | undefined>) {
+function withQuery(path: string, values: Record<string, string | string[] | boolean | undefined>) {
   const query = new URLSearchParams()
   for (const [name, value] of Object.entries(values)) {
     for (const one of Array.isArray(value) ? value : [value]) if (one) query.append(name, String(one))

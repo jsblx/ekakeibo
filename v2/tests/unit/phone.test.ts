@@ -56,7 +56,6 @@ beforeEach(() => {
   vi.doMock('../../scripts/local-database.ts', () => ({ startDatabase, stopDatabase: () => undefined }))
   vi.doMock('../../scripts/made-up-books.ts', () => ({ fillEmptyDatabase, OWNER: 'alex@example.com' }))
   vi.doMock('../../scripts/prepare-database.ts', () => ({
-    LOCAL_PEOPLE: [],
     prepareDatabase: () => Promise.resolve([]),
     allowLocalPeople: () => Promise.resolve(),
     asServerRole: (url: string) => url,

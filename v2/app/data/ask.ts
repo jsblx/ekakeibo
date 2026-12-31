@@ -31,7 +31,7 @@ const watch = (tell: () => void) => {
 export const useHasKey = () => useSyncExternalStore(watch, () => readKey() !== '', () => false)
 
 /** What the model gets to answer from, as compact JSON. The same for the sample data and a server. */
-export async function buildContext(source: DataSource, day = today()): Promise<string> {
+async function buildContext(source: DataSource, day = today()): Promise<string> {
   const month = day.slice(0, 7)
   const range = { from: addMonths(month, -MONTHS_BACK), until: month }
   const months = Array.from({ length: MONTHS_BACK + 1 }, (_, back) => addMonths(month, -back))

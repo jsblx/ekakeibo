@@ -67,7 +67,7 @@ export async function readRows(query: Query, me: string, transaction: string) {
  * Names the state of a payment: any change to one of its rows, or a row more or less, makes another
  * one. It is made from the data, so nothing that changes a payment can forget to change it.
  */
-export const versionOf = (rows: PartRow[]) =>
+const versionOf = (rows: PartRow[]) =>
   createHash('sha256')
     .update(
       JSON.stringify(

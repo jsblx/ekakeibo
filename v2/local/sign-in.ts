@@ -21,7 +21,7 @@ h1, strong { font-weight: 600; }
 `
 
 /** The made-up person who owns the made-up books. */
-export const OPEN_AS = 'alex@example.com'
+const OPEN_AS = 'alex@example.com'
 
 /**
  * While this is a proof of concept, nobody is asked who they are: a visitor without a session gets

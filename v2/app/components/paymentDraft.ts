@@ -509,7 +509,7 @@ export function toRequest(saved: Saved, draft: FilledDraft): PaymentRequest | Wr
 }
 
 /** A saved payment as the drawer showed it, as the server compares it. */
-export function seenOf(saved: Saved): Seen {
+function seenOf(saved: Saved): Seen {
   const amount = (typed: string) => withSign(typed, saved.direction)
   const rows = saved.parts
     ? saved.parts.map((part) => ({

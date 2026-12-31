@@ -292,7 +292,7 @@ const FADE = { duration: 150, easing: 'ease-out' }
  * chosen with a button. So can what a tap on it changes, with `onTap`.
  */
 /** Whether the figure a child stands in fills the page, so that it can show more there. */
-export const HeroExpanded = createContext(false)
+const HeroExpanded = createContext(false)
 
 /** The room under the graph while it fills the page, which scrolls by itself. */
 const HeroMoreRoom = createContext<HTMLElement | null>(null)
