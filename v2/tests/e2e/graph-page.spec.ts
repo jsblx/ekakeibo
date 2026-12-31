@@ -1,4 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectPolicy, watchPolicy } from './policy.ts'
+
+// The graphs must draw under the Content-Security-Policy of the built server.
+let refused: string[]
+test.beforeEach(async ({ page }) => {
+  refused = await watchPolicy(page)
+})
+test.afterEach(async ({ page }) => {
+  await expectPolicy(page, '/cash-flow')
+  expect(refused).toEqual([])
+})
 
 /** A finger that moves from one point to another, as a touch screen reports it. */
 async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {

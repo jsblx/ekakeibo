@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
@@ -25,6 +28,40 @@ export interface AppOptions {
 /** PostgreSQL error codes for a change that somebody else's change at the same moment made impossible. */
 const CONFLICTS = new Set(['23503', '23505', '40001', '40P01'])
 
+/** The inline scripts of a page, as the build wrote them: those without `src`. */
+function inlineScripts(html: string) {
+  return [...html.matchAll(/<script\b(?<attributes>[^>]*)>(?<body>[\s\S]*?)<\/script>/g)]
+    .map((match) => match.groups as { attributes: string; body: string })
+    .filter(({ attributes }) => !/\bsrc\s*=/.test(attributes))
+    .map(({ body }) => body)
+}
+
+/**
+ * Only our own origin, and of inline script only what the build itself wrote into index.html, by
+ * its hash. Sign-in with Google is a redirect by the server and Ask goes through the server, so no
+ * other origin is needed.
+ */
+function contentSecurityPolicy(clientDir: string) {
+  const self = ["'self'"]
+  const hashes = inlineScripts(readFileSync(path.join(clientDir, 'index.html'), 'utf8')).map(
+    (body) => `'sha256-${createHash('sha256').update(body).digest('base64')}'`,
+  )
+  return {
+    defaultSrc: self,
+    scriptSrc: [...self, ...hashes],
+    styleSrc: self,
+    imgSrc: self,
+    fontSrc: self,
+    connectSrc: self,
+    workerSrc: self,
+    manifestSrc: self,
+    objectSrc: ["'none'"],
+    baseUri: self,
+    formAction: self,
+    frameAncestors: ["'none'"],
+  }
+}
+
 export function createApp({ checkDatabase, clientDir, database, signInMethod, trustedProxies = 0, guard }: AppOptions) {
   const app = new Hono()
 
@@ -36,7 +73,8 @@ export function createApp({ checkDatabase, clientDir, database, signInMethod, tr
     return c.json({ error: 'internal' }, 500)
   })
 
-  app.use(secureHeaders())
+  // Not in development: there Vite serves the client, with inline scripts of its own.
+  app.use(secureHeaders(clientDir ? { contentSecurityPolicy: contentSecurityPolicy(clientDir) } : {}))
 
   // API answers can hold financial data, so no browser or proxy may keep a copy.
   app.use('/api/*', async (c, next) => {
