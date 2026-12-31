@@ -80,9 +80,13 @@ jobs:
     defaults:
       run:
         working-directory: v2
+    # One job, not a matrix: "V2 Database Tests" is a required check on main, and a matrix would
+    # rename it and leave pull requests waiting forever. So both versions run here, one after the
+    # other: 18 as in local development (scripts/local-settings.ts), and 17, which the production
+    # host may run.
     services:
-      # Thrown away with the job. The same version as in scripts/local-settings.ts.
-      postgres:
+      # Both are thrown away with the job.
+      postgres18:
         image: postgres:18-alpine
         env:
           POSTGRES_PASSWORD: throwaway
@@ -92,8 +96,16 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
-    env:
-      TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
+      postgres17:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ['5417:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
 
@@ -108,5 +120,30 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Database tests
+      # The backup, restore and rehearsal tests call pg_dump and psql from PATH. The runner's own
+      # client is older than the servers, and pg_dump refuses a server newer than itself. The
+      # client of 18 also dumps a server of 17.
+      - name: Install the PostgreSQL 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+
+      - name: Check that pg_dump is version 18
+        run: |
+          pg_dump --version
+          psql --version
+          pg_dump --version | grep -q ' 18\.'
+
+      - name: Database tests on PostgreSQL 18
         run: pnpm test:db
+        env:
+          TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
+
+      - name: Database tests on PostgreSQL 17
+        run: pnpm test:db
+        env:
+          TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5417/postgres

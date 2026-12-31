@@ -1,6 +1,6 @@
 # Database roles in production
 
-Production runs on a managed PostgreSQL, version 16 or later. `pnpm db:roles` makes the roles that V2 needs there. It uses plain PostgreSQL only, so it does not depend on the host, and it needs no superuser: the admin user that the host hands out is enough, if it may create roles (`CREATEROLE`) and owns the database.
+Production runs on a managed PostgreSQL, version 17 or 18: the database tests, which apply every migration, run on both in CI (`docs/postgresql-17.md`). `pnpm db:roles` makes the roles that V2 needs there. It uses plain PostgreSQL only, so it does not depend on the host, and it needs no superuser: the admin user that the host hands out is enough, if it may create roles (`CREATEROLE`) and owns the database.
 
 Every value below is a placeholder. The real ones stay in the secret store of the host, never in git: this repository is public.
 
