@@ -28,6 +28,9 @@
   flex: 1;
   min-width: 0;
   height: 48px;
+  /* Room between the text and the frame of the focused field. The margin takes it back, so the text stays in line with the rows around it. */
+  margin-right: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
   background: transparent;
   border: 0;
   color: var(--color-text);
@@ -76,6 +79,12 @@
 /* At the end of a row, its text stands in line with what is above. */
 .row .link {
   margin-right: calc(-1 * var(--space-3));
+}
+
+/* After a choice, it takes back the room the choice's padding reaches into the gap. */
+.row select + .link,
+.row .pick ~ .link {
+  margin-left: var(--space-2);
 }
 
 .between {
