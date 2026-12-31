@@ -24,7 +24,7 @@ The current app is in `v2/`: an installable web app with its own small server an
    yarn
    ```
 
-2. Copy `v1/.env.example` to `v1/.env` and fill in:
+2. Create a `v1/.env` file (the repository has no example file for it) with:
    ```
    VITE_GOOGLE_CLIENT_ID=   # Google OAuth 2.0 Client ID (Web application type)
    VITE_SHEET_ID=           # Google Sheet ID used as the database

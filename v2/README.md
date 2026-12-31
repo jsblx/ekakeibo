@@ -18,11 +18,11 @@ It does what V1 and its Google sheet do, on its own database. The sheet is no lo
 | Category rules | The rules that give imported rows their category, and the suggested ones |
 | Export | Downloads your books in one currency as a spreadsheet file with the tabs and column names of the Google Sheet |
 | Ask | One question about your books, answered by Claude. See [Ask](#ask) |
-| Net worth | Investments, loans and other assets beside the accounts. Only in the sample preview (`pnpm dev:no-db`) for now: with a database the page has nothing to show |
+| Net worth | Investments, loans and other assets beside the accounts. Only in the sample preview (`pnpm dev:no-db`) for now: with a database there is no such page |
 
 There are no Ledgers and Notes pages any more: both are part of Transactions, and the old addresses `/ledgers` and `/notes` lead there.
 
-On a phone, the bar has Home, Budgets, Cash Flow, Transactions and "More"; the other pages are behind "More", which also says who is signed in and has "Sign out". On a wide screen, Reports, Projects, Categories, Net worth, Import and Export are in the bar too; Net worth will be there in the sample preview only once the change that hides it in the real app is merged.
+On a phone, the bar has Home, Budgets, Cash Flow, Transactions and "More"; the other pages are behind "More", which also says who is signed in and has "Sign out". On a wide screen, Reports, Projects, Categories, Import and Export are in the bar too, and in the sample preview also Net worth.
 
 The rules for working here are in [AGENTS.md](AGENTS.md), and what a change is reviewed against is in [REVIEW.md](REVIEW.md).
 
@@ -96,7 +96,7 @@ Money that only moved from one of your accounts to another is neither spending n
 
 ## Split a transaction
 
-Open a transaction, choose "Split into parts", and give each part an amount and a category. The parts must add up to the transaction. Each part is then a line of its own in the lists and in the exported file; on the Transactions page it is marked "Part of a split". Open any of them to change the parts or to join them into one again. To change the date, the description or the account, join them first. Deleting one part deletes the whole transaction. An import still knows a split transaction as a possible duplicate, and undoing it takes all parts.
+One drawer adds, edits and splits a payment. Choose "Split into parts", while adding or later, and give each part an amount, a category and a short note. "Save" stays off until the parts add up to the cent. A split payment opens with all its parts, and everything about it can be changed there; "Join into one" makes it one payment again. On the Transactions page the payment stays one line, as on the bank statement, with its parts under it. In the exported file each part is a line of its own. Deleting one part deletes the whole payment. A transfer cannot be split: end the transfer first. An import still knows a split payment as a possible duplicate, and undoing it takes all parts.
 
 ## Note placeholders
 

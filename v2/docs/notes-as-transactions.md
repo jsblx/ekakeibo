@@ -28,7 +28,7 @@ The matching is in `app/data/import-detect.ts` and the merge in `server/note-mer
 
 ## Assumptions the owner may still correct
 
-These are the first mate's, not the owner's words.
+These were assumed while building, not decided by the owner.
 
 1. **A placeholder counts from entry** in balances, Budgets, Cash Flow and Reports, like any transaction. It has the small "note" marker and is not struck through.
 2. **A merge is only ever a recommendation.** The person confirms it in the review, and can override it.
