@@ -73,3 +73,7 @@
 .usage .progress {
   flex: 1 1 170px;
 }
+
+.usage .left {
+  margin-left: auto;
+}

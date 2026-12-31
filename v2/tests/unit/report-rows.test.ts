@@ -71,7 +71,7 @@ describe('forecast', () => {
       ['Without a budget', 'Gifts | No budget | [-60.00] for the year', 'Fuel | No budget | [-40.00] for the year'],
       [
         'Income',
-        'Salary | [900.00] for the year | [100.00] above plan',
+        'Salary | [900.00] for the year | [100.00] extra',
         'Sales | No budget | [7.00] for the year',
         'Interest | [5.00] for the year | [15.00] below plan',
       ],

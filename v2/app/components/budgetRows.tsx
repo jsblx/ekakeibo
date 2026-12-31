@@ -8,8 +8,8 @@ import { BudgetDialog } from './BookDialogs.tsx'
 import styles from './budgetRows.module.css'
 import { amountTone, progress, remainingWords } from './budgetState.ts'
 import type { Column, RowAction, RowDetails } from './DataList.tsx'
-import { LeftAmount } from './LeftAmount.tsx'
-import { Money } from './Money.tsx'
+import { LEFT_WORDS, LeftAmount } from './LeftAmount.tsx'
+import { Amount, Money } from './Money.tsx'
 
 /* A budget as a row of a list, for every page that lists them: its columns, details and actions. */
 
@@ -71,9 +71,13 @@ export const USAGE_COLUMN: Column<BudgetLine> = {
             {percent}%{state && ` · ${state}`}
           </span>
         </span>
-        <span className={styles.percent}>
-          <Money money={{ amount: absolute(line.remaining), currency: line.currency }} />{' '}
-          {remainingWords(line.kind, line.remaining)}
+        {/* At the right edge, with the room of every word: numbers and words stand under each other. */}
+        <span className={`${styles.percent} ${styles.left}`}>
+          <Amount
+            money={{ amount: absolute(line.remaining), currency: line.currency }}
+            unit={remainingWords(line.kind, line.remaining)}
+            units={LEFT_WORDS}
+          />
         </span>
       </div>
     )
@@ -85,7 +89,7 @@ export const STATE_COLUMN: Column<BudgetLine> = {
   width: '0',
   phone: 'detail',
   stackedOnly: true,
-  // Over, used up and above plan are already said by the amount.
+  // Over, used up and extra income are already said by the amount.
   cell: (line) => (amountTone(line) === 'low' ? 'Running low' : ''),
 }
 

@@ -81,7 +81,7 @@ function forecastRow(line: ForecastLine): ReportRow {
     note: [sum(shownOf(line, forecast)), ' for the year'],
     value: sum(absolute(overBudget)),
     // More income than planned is no reason for a warning.
-    unit: income ? (difference > 0 ? 'above plan' : 'below plan') : difference > 0 ? 'over budget' : 'below',
+    unit: income ? (difference > 0 ? 'extra' : 'below plan') : difference > 0 ? 'over budget' : 'below',
     tone: difference === 0 ? 'done' : !income && difference > 0 ? 'over' : undefined,
   }
 }

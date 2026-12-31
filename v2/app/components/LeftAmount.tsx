@@ -4,7 +4,7 @@ import { amountTone, remainingWords } from './budgetState.ts'
 import { Amount } from './Money.tsx'
 
 /** Every word of `remainingWords`: what a column with such amounts keeps room for. */
-export const LEFT_WORDS = ['over', 'left', 'to come', 'above plan']
+export const LEFT_WORDS = ['over', 'left', 'to come', 'extra']
 
 interface Props {
   line: Pick<BudgetLine, 'kind' | 'currency' | 'used' | 'budgetToDate' | 'remaining'>
