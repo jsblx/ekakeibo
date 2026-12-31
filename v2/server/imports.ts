@@ -9,6 +9,7 @@ import {
   type SavedImport,
 } from '../app/data/import-types.ts'
 import { CLOSE_DAYS } from '../app/data/import-detect.ts'
+import { decimalsOf, scaleAmount } from '../app/data/money.ts'
 import type { PersonRoutes } from './api.ts'
 import { PAGE_SIZE, readCursor, toPage } from './books.ts'
 import type { Query } from './database.ts'
@@ -60,7 +61,8 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
     const body = await readBody(c)
     const account = requireUuid(body.accountId)
     const reviewed = await asPerson(c, async ({ personId, query }): Promise<ReviewedRow[]> => {
-      const rows = readRows(body.rows, await currencyOfOwn(query, personId, account))
+      const currency = await currencyOfOwn(query, personId, account)
+      const rows = readRows(body.rows, currency)
       const dates = rows.map((row) => row.date).sort()
       // All that a row can match closely, not only what has its day and amount.
       const { rows: existing } = await query<BankRow & { noteId: string | null }>(
@@ -100,7 +102,10 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
       )
       const duplicates = findDuplicates(
         rows,
-        existing.map(({ noteId, ...row }): ExistingRow => (noteId ? { ...row, note: { id: noteId } } : row)),
+        existing
+          // An amount is kept as it was typed, "-4.2"; the answer has the decimals of the currency, as the bank's rows do.
+          .map((row) => ({ ...row, amount: scaleAmount(row.amount, 1, 1, decimalsOf(currency)) }))
+          .map(({ noteId, ...row }): ExistingRow => (noteId ? { ...row, note: { id: noteId } } : row)),
       )
       const byRule = createRuleFinder(rules)
       return rows.map(({ description }, i) => {

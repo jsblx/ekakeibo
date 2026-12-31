@@ -404,12 +404,16 @@ describe.each([
   }
 
   test('an export holds nothing of the books of another, also not what is shared', async () => {
+    // A note placeholder, which the export lists once more by itself. The old note is read for nobody.
+    const placeholder = await owner.make('POST', 'transactions', transaction(privateAccount, { description: 'Check with the bank', amount: '-3.00', isNote: true }))
     // It is there to be found.
     const ofOwner = await exportedBy(owner)
-    for (const text of ['Groceries', 'Corner grocery', 'Ask about this', '-12.50', '-3.00', 'Private savings']) {
+    for (const text of ['Groceries', 'Corner grocery', 'Check with the bank', '-12.50', '-3.00', 'Private savings']) {
       expect(ofOwner).toContain(text)
     }
+    expect(ofOwner).not.toContain('Ask about this')
     for (const visitor of [shared, member, stranger]) expect(await exportedBy(visitor)).toBe('[]')
+    await owner.make('DELETE', `transactions/${placeholder}`, { version: await owner.version(placeholder) })
   })
 
   test('nobody but the owner can change the books', async () => {

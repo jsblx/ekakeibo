@@ -48,6 +48,9 @@ describe('budget figures', () => {
       remaining: '200.00',
     })
     expect(budgetFigures(monthly, '0', '2030-06-30').accrued).toBe('600.00')
+    // Nothing used, or an amount as it was typed: with the decimals of the currency, like the other figures.
+    expect(budgetFigures(monthly, '0', '2030-06-30')).toMatchObject({ used: '0.00', remaining: '600.00' })
+    expect(budgetFigures(monthly, '4.2', '2030-06-30')).toMatchObject({ used: '4.20', remaining: '595.80' })
   })
 
   test('a yearly budget counts for the months so far, this one included', () => {

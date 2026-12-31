@@ -66,7 +66,7 @@ describe('transfers', () => {
 
     expect(await balances()).toEqual(before)
     expect(await spent()).toEqual([])
-    expect((await me.get<BudgetList>(`budgets?today=${TODAY}`)).lines[0]).toMatchObject({ used: '0', remaining: '500.00' })
+    expect((await me.get<BudgetList>(`budgets?today=${TODAY}`)).lines[0]).toMatchObject({ used: '0.00', remaining: '500.00' })
     expect((await find(out)).transfer).toEqual({
       other: { date: '2030-06-11', accountName: 'Savings', money: { amount: '200.00', currency: 'CAD' } },
     })

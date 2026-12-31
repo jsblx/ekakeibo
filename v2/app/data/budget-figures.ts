@@ -24,7 +24,9 @@ export function budgetFigures(
     period === 'monthly'
       ? scaleAmount(budget, 1, 1, decimals)
       : scaleAmount(budget, Number(today.slice(5, 7)), 12, decimals)
-  return { accrued, budgetToDate, used, remaining: subtract(budgetToDate, used) }
+  // With the decimals of the currency like the others: a sum of nothing is "0", an amount is as it was typed.
+  const exact = scaleAmount(used, 1, 1, decimals)
+  return { accrued, budgetToDate, used: exact, remaining: subtract(budgetToDate, exact) }
 }
 
 /** What budgets are for one month together: the sum of the monthly ones and a twelfth of the yearly ones. */

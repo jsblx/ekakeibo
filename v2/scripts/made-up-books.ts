@@ -116,7 +116,10 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
 
   // OPENING is enough for 24 months of spending.
   const accounts = new Map<string, string>()
-  for (const { id, name, currency } of ACCOUNTS) {
+  // Only the owner's own. The joint account of the sample belongs to somebody else there, whose
+  // categories its payments have; here it would become one more account of the owner, without categories.
+  const own = ACCOUNTS.filter(({ isMine }) => isMine)
+  for (const { id, name, currency } of own) {
     const { rows } = await client.query<{ id: string }>(
       `insert into ekakeibo.accounts (owner_id, name, currency, opening_balance, created_at)
        values ($1, $2, $3, $4, clock_timestamp()) returning id`,
@@ -176,7 +179,8 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     )
   }
 
-  const { transactions, looseEntries } = makeRecords(today, MONTHS)
+  const { transactions: all, looseEntries } = makeRecords(today, MONTHS)
+  const transactions = all.filter((t) => accounts.has(t.accountId))
   // In the order of the days, so that the order within a day looks like it was typed in.
   transactions.sort((a, b) => a.date.localeCompare(b.date))
   // The parts of a split placeholder share one id, as the parts of any split do.
