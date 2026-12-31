@@ -22,7 +22,7 @@ export async function listen({ databaseUrl: connectionString, hostname, port, ..
     console.error('The database does not answer yet:', error instanceof Error ? error.message : error)
   }
 
-  const app = createApp({ checkDatabase: database.check, database, ...options })
+  const app = createApp({ checkDatabase: database.highestMigration, database, ...options })
   const server = serve({ fetch: app.fetch, hostname, port }, (info) => {
     console.log(`Server listening on http://${hostname}:${info.port}`)
   })

@@ -11,8 +11,11 @@ import { Refusal } from './request.ts'
 import type { SignInContext, SignInMethod } from './sign-in.ts'
 
 export interface AppOptions {
-  /** Resolves when the database answers, rejects when it does not. */
-  checkDatabase: () => Promise<void>
+  /**
+   * Resolves when the database answers, with the file name of its highest applied migration if it
+   * knows one. Rejects when the database does not answer.
+   */
+  checkDatabase: () => Promise<string | null | void>
   /** Folder with the built client. Left out in development, where Vite serves it. */
   clientDir?: string
   /** Everything behind sign-in. Without it there are only the health check and the client. */
@@ -24,6 +27,10 @@ export interface AppOptions {
   /** Asked before every request, also those for the client and the health check. It needs `database`. */
   guard?: (context: SignInContext) => MiddlewareHandler
 }
+
+/** The git commit of the build, put in by scripts/build-server.ts. Not there in development and tests. */
+declare const __APP_COMMIT__: string | undefined
+const commit = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'dev'
 
 /** PostgreSQL error codes for a change that somebody else's change at the same moment made impossible. */
 const CONFLICTS = new Set(['23503', '23505', '40001', '40P01'])
@@ -87,13 +94,16 @@ export function createApp({ checkDatabase, clientDir, database, signInMethod, tr
     app.use(guard({ database, trustedProxies }))
   }
 
+  // Open to signed-out visitors, so only what a public repository shows anyway: no host, address,
+  // role, error text or setting.
   app.get('/api/health', async (c) => {
     try {
-      await checkDatabase()
-      return c.json({ server: 'ok', database: 'ok' })
+      // Of '0494_drop_notes.sql' only the number.
+      const migration = (await checkDatabase())?.slice(0, 4) ?? null
+      return c.json({ server: 'ok', database: 'ok', commit, migration })
     } catch (error) {
       console.error('Database check failed:', error instanceof Error ? error.message : error)
-      return c.json({ server: 'ok', database: 'unreachable' }, 503)
+      return c.json({ server: 'ok', database: 'unreachable', commit, migration: null }, 503)
     }
   })
 
