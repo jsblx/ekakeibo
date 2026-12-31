@@ -1490,3 +1490,57 @@ test('a deletion that is sent again, also after Cancel, has the same key', async
   expect(keys).toHaveLength(2)
   expect(keys[1]).toBe(keys[0])
 })
+
+const RULE = /^Also make a rule/
+
+test('a category that is chosen offers a rule from the payment, which is saved before the payment', async () => {
+  await open({ ...saved, description: 'Bulk Store #204' })
+  // Nothing is offered for the category that it had.
+  expect(screen.queryByLabelText(RULE)).toBeNull()
+  await choose('Category', 'Gifts')
+  expect(screen.getByLabelText<HTMLInputElement>(RULE).checked).toBe(false)
+  expect(screen.getByLabelText(RULE).parentElement!.textContent).toContain('become Gifts')
+  expect(screen.queryByLabelText('Rule words')).toBeNull()
+  fireEvent.click(screen.getByLabelText(RULE))
+  // The words of the description, without the number of the branch.
+  expect(field('Rule words').value).toBe('bulk store')
+  type('Rule words', 'bulk')
+  await submit()
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual(['POST category-rules', 'PATCH transactions/one'])
+  expect(sent[0]!.body).toEqual({ words: 'bulk', categoryId: 'Gifts' })
+})
+
+test('a rule that is not ticked is not made, and none is offered for a split', async () => {
+  await open(saved)
+  await choose('Category', 'Gifts')
+  tap('Split into parts')
+  expect(screen.queryByLabelText(RULE)).toBeNull()
+  cleanup()
+  await open(saved)
+  await choose('Category', 'Gifts')
+  await submit()
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(sent.map(({ path }) => path)).toEqual(['transactions/one'])
+})
+
+test('a rule that is refused says why, saves nothing of the payment, and can be changed or left out', async () => {
+  await open(saved)
+  await choose('Category', 'Gifts')
+  fireEvent.click(screen.getByLabelText(RULE))
+  type('Rule words', '')
+  await submit()
+  expect(screen.getByRole('alert').textContent).toBe('Type the words that the rule looks for, or untick it.')
+  expect(sent).toEqual([])
+  type('Rule words', 'bulk store')
+  expect(screen.queryByRole('alert')).toBeNull()
+  answer = () => Promise.resolve(Response.json({ error: 'rule_exists' }, { status: 409 }))
+  await submit()
+  expect((await screen.findByRole('alert')).textContent).toBe('There is a rule for these words already. Change that one.')
+  expect(sent.map(({ path }) => path)).toEqual(['category-rules'])
+  answer = null
+  fireEvent.click(screen.getByLabelText(RULE))
+  await submit()
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(sent.map(({ path }) => path)).toEqual(['category-rules', 'transactions/one'])
+})

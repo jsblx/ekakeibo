@@ -284,3 +284,22 @@ test('a payment opens without a connection, and is saved once there is one again
   // The browser names what could not be sent.
   problems.splice(0, problems.length, ...problems.filter((text) => !text.includes('ERR_INTERNET_DISCONNECTED')))
 })
+
+test('a category that is chosen for a payment can become a category rule at once', async ({ page }) => {
+  const dialog = page.getByRole('dialog')
+  await open(page, 'To the jar')
+  await expect(dialog.getByLabel(/^Also make a rule/)).toHaveCount(0)
+  await chooseCategory(dialog.getByLabel('Category'), 'Food')
+  await dialog.getByLabel(/^Also make a rule: later imports like this become Food/).check()
+  await expect(dialog.getByLabel('Rule words')).toHaveValue('to the jar')
+  await dialog.getByLabel('Rule words').fill('the jar')
+  await expectGoodLayout(page)
+  await screenshot(page, 'rule-from-category', { fullPage: false })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row(page, 'To the jar')).toContainText('Food')
+
+  await page.goto(`${app.origin}/category-rules`)
+  const rule = page.getByRole('table', { name: 'Category rules' }).getByRole('row').filter({ hasText: 'the jar' })
+  await expect(rule).toContainText('Food')
+})
