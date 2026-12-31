@@ -1,0 +1,222 @@
+name: v2-deploy-gcp
+
+# Deploys v2 to the GCP production of v2/infra/terraform-gcp: Cloud Run, with the database at
+# Supabase. Started by hand only, and every run waits for the owner's approval: the job uses the
+# environment "production", which has the owner as required reviewer. Nothing here runs on a push,
+# a schedule or a pull request. The steps are those of v2-deploy.yml (AWS), which stays as it is.
+#
+# The environment "production" holds these variables (not secrets), each the Terraform output of
+# the same name in lower case: PROJECT_ID, REGION, WORKLOAD_IDENTITY_PROVIDER,
+# DEPLOY_SERVICE_ACCOUNT, REGISTRY_URL, REGISTRY_HOST, SERVICE_NAME, PUBLIC_ORIGIN, and JOB_NAMES,
+# which is JSON: the one line that "terraform output -json job_names" prints.
+#
+# The commit that is deployed is the head of the branch or tag the run is started from. To deploy
+# another commit, start the run from a tag on it.
+#
+# Before the first deploy: "image only", which also puts the image into the jobs; then the owner
+# runs the roles and the first migration by hand as Cloud Run jobs (the runbook). A deploy needs a
+# database that the backup can read.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        required: true
+        default: deploy
+        options:
+          - deploy
+          - rollback
+          - image only
+      image_tag:
+        description: 'For rollback: the tag of an earlier image (the full hash of its commit)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  checks: read
+  id-token: write
+
+# One at a time, and a waiting run is not cancelled by a newer one.
+concurrency:
+  group: v2-deploy-gcp
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: V2 GCP ${{ inputs.action }}
+    # x86-64, as Cloud Run: the image is built without emulation. The runner brings gcloud.
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 120
+    env:
+      ACTION: ${{ inputs.action }}
+      PROJECT_ID: ${{ vars.PROJECT_ID }}
+      REGION: ${{ vars.REGION }}
+      REGISTRY_URL: ${{ vars.REGISTRY_URL }}
+      REGISTRY_HOST: ${{ vars.REGISTRY_HOST }}
+      SERVICE_NAME: ${{ vars.SERVICE_NAME }}
+      JOB_NAMES: ${{ vars.JOB_NAMES }}
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+      WORKLOAD_IDENTITY_PROVIDER: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+      DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      # gcloud asks nothing and takes the project and region from here.
+      CLOUDSDK_CORE_DISABLE_PROMPTS: '1'
+      CLOUDSDK_CORE_PROJECT: ${{ vars.PROJECT_ID }}
+      CLOUDSDK_RUN_REGION: ${{ vars.REGION }}
+    steps:
+      - name: Settle the image tag
+        env:
+          GIVEN_TAG: ${{ inputs.image_tag }}
+        run: |
+          for name in PROJECT_ID REGION REGISTRY_URL REGISTRY_HOST SERVICE_NAME JOB_NAMES PUBLIC_ORIGIN WORKLOAD_IDENTITY_PROVIDER DEPLOY_SERVICE_ACCOUNT; do
+            [ -n "${!name}" ] || { echo "::error::The environment production has no value for $name."; exit 1; }
+          done
+          for key in migrate backup rehearse owner; do
+            job=$(jq -er --arg key "$key" '.[$key]' <<< "$JOB_NAMES") \
+              || { echo "::error::JOB_NAMES is not the JSON of \"terraform output -json job_names\": it names no job for $key."; exit 1; }
+            echo "JOB_${key^^}=$job" >> "$GITHUB_ENV"
+          done
+          if [ "$ACTION" = rollback ]; then
+            tag=$GIVEN_TAG
+            [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A rollback needs image_tag: the full commit hash of an earlier image."; exit 1; }
+          else
+            [ -z "$GIVEN_TAG" ] || { echo "::error::image_tag is for rollback only. A deploy takes the commit the run was started from."; exit 1; }
+            tag=$GITHUB_SHA
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "$ACTION of $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      # (1) All three suites, as v2-checks.yml and v2-e2e.yml name them, on this exact commit.
+      - name: Check that the three suites are green on this commit
+        if: ${{ inputs.action == 'deploy' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | [.name, .started_at, .status, (.conclusion // "none")] | @tsv' > "$RUNNER_TEMP/check-runs.tsv"
+          failed=0
+          for suite in 'V2 Lint, Types & Unit Tests' 'V2 Database Tests' 'V2 Playwright Tests'; do
+            # The newest run of that name counts. A skipped run is not a green one.
+            newest=$(awk -F '\t' -v name="$suite" '$1 == name' "$RUNNER_TEMP/check-runs.tsv" | sort -t "$(printf '\t')" -k2 | tail -n 1)
+            state=$(printf '%s' "$newest" | cut -f 3,4 | tr '\t' ' ')
+            if [ "$state" = 'completed success' ]; then
+              echo "Green: $suite"
+            else
+              echo "::error::Not green on $GITHUB_SHA: $suite (${state:-never ran})"
+              failed=1
+            fi
+          done
+          [ "$failed" = 0 ] || { echo "Refused: the three suites must be green on the exact commit. They run on a push to main that changes v2."; exit 1; }
+
+      # Before the sign-in: a checkout empties the folder the sign-in writes its file to.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: ${{ inputs.action != 'rollback' }}
+
+      # The only GCP access: the short-lived sign-in of v2/infra/terraform-gcp/github.tf, which
+      # trusts this repository's environment "production" alone. No key is stored at GitHub.
+      - name: Sign in to GCP as the deploy account
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.PROJECT_ID }}
+
+      # (2) The image of this commit, for amd64, tagged with the commit.
+      - name: Build and push the image
+        if: ${{ inputs.action != 'rollback' }}
+        run: |
+          gcloud auth print-access-token | docker login --username oauth2accesstoken --password-stdin "https://$REGISTRY_HOST" > /dev/null
+          docker build --platform linux/amd64 --build-arg "APP_COMMIT=$TAG" --tag "$REGISTRY_URL:$TAG" v2
+          docker push --quiet "$REGISTRY_URL:$TAG" > /dev/null
+          echo "Pushed the image $TAG."
+
+      - name: Check that the earlier image is in the registry
+        if: ${{ inputs.action == 'rollback' }}
+        run: |
+          gcloud artifacts docker images describe "$REGISTRY_URL:$TAG" > /dev/null 2>&1 \
+            || { echo "::error::The registry has no image with the tag $TAG."; exit 1; }
+
+      # The jobs run the same image as the service. Nothing runs yet: for "image only" this is
+      # what lets the owner run the roles and the first migration by hand.
+      - name: Put the image into the jobs
+        run: |
+          for job in "$JOB_BACKUP" "$JOB_REHEARSE" "$JOB_MIGRATE" "$JOB_OWNER"; do
+            gcloud run jobs update "$job" --image "$REGISTRY_URL:$TAG" > /dev/null
+            echo "The job $job has the image $TAG."
+          done
+
+      # Runs a Cloud Run job and waits for it. What the job's container printed is never fetched:
+      # each step shows only how the run ended, and the rest is read in Cloud Logging.
+      - name: Prepare the call to a job
+        if: ${{ inputs.action != 'image only' }}
+        run: |
+          cat > "$RUNNER_TEMP/run-job.sh" <<'EOF'
+          run_job() {
+            local execution
+            if execution=$(gcloud run jobs execute "$1" --wait --format='value(metadata.name)'); then
+              echo "The job $1 succeeded${execution:+ (execution $execution)}."
+            else
+              echo "::error::The job $1 failed. Its output is not printed here: read it in Cloud Logging, from https://console.cloud.google.com/run/jobs/details/$REGION/$1/executions?project=$PROJECT_ID (the newest execution, Logs)."
+              return 1
+            fi
+          }
+          EOF
+
+      # (3) A plain dump into the bucket, under dumps/. Before a rollback too.
+      - name: Take a backup
+        if: ${{ inputs.action != 'image only' }}
+        run: |
+          . "$RUNNER_TEMP/run-job.sh"
+          run_job "$JOB_BACKUP"
+
+      # (4) The pending migrations of this image, on that dump restored into a PostgreSQL inside
+      # the job's own container. The dump never leaves GCP and nothing touches Supabase.
+      - name: Rehearse the pending migrations on a restored copy
+        if: ${{ inputs.action == 'deploy' }}
+        run: |
+          . "$RUNNER_TEMP/run-job.sh"
+          run_job "$JOB_REHEARSE" || { echo "::error::The rehearsal did not succeed. Nothing was migrated."; exit 1; }
+
+      # (5) As the owner role: the job gets OWNER_DATABASE_URL.
+      - name: Migrate
+        if: ${{ inputs.action == 'deploy' }}
+        run: |
+          . "$RUNNER_TEMP/run-job.sh"
+          run_job "$JOB_MIGRATE"
+
+      # (6) For a rollback this is the whole change: the earlier image again, no migration.
+      - name: Start the image
+        if: ${{ inputs.action != 'image only' }}
+        run: |
+          gcloud run services update "$SERVICE_NAME" --image "$REGISTRY_URL:$TAG" > /dev/null
+          echo "Started the image $TAG."
+
+      # (7) The health answer is public and holds no data: server, database, commit, migration.
+      - name: Check the health answer
+        if: ${{ inputs.action != 'image only' }}
+        run: |
+          expected=''
+          if [ "$ACTION" = deploy ]; then
+            expected=$(ls v2/migrations | grep '\.sql$' | sort | tail -n 1 | cut -c 1-4)
+          fi
+          answer=''
+          for _ in $(seq 30); do
+            if answer=$(curl -fsS --max-time 10 "$PUBLIC_ORIGIN/api/health" 2> /dev/null) &&
+              jq -e --arg commit "$TAG" --arg migration "$expected" \
+                '.server == "ok" and .database == "ok" and .commit == $commit and ($migration == "" or .migration == $migration)' \
+                <<< "$answer" > /dev/null; then
+              echo "$answer"
+              echo "Healthy: commit $TAG${expected:+, migration $expected}." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Last answer: ${answer:-none}"
+          echo "::error::The health URL did not name commit $TAG${expected:+ and migration $expected} within 150 seconds. To go back: run this workflow with rollback and the tag of the image before."
+          exit 1
