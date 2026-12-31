@@ -16,6 +16,7 @@
     "db:seed": "node scripts/seed.ts",
     "db:stop": "node scripts/db-stop.ts",
     "people": "node scripts/people.ts",
+    "load:sheet": "node scripts/load-sheet.ts",
     "build": "react-router build && node scripts/build-service-worker.ts && node scripts/build-server.ts",
     "build:sample": "react-router build --mode sample && node scripts/build-service-worker.ts && node scripts/build-server.ts",
     "start": "node build/server/main.js",
