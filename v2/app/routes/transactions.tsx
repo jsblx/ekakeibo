@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AccountHeader, inOrder, mainCurrency, type AccountView } from '../components/AccountHeader.tsx'
 import { PaymentDrawer, type TransactionStart } from '../components/PaymentDrawer.tsx'
 import { useSearch } from '../components/Controls.tsx'
@@ -60,6 +60,7 @@ export default function Transactions() {
   const [open, setOpen] = useState<{ transaction?: Transaction; entry?: LooseEntry; start: TransactionStart } | null>(null)
   const savesBooks = useSavesBooks()
   const addsPayments = useAddsPayments()
+  const navigate = useNavigate()
   const { data: accounts = [] } = useAccounts()
   const categories = useCategoryChoices({ withNone: true })
   const isLoose = accountId === NOT_IN_ACCOUNT
@@ -228,7 +229,22 @@ export default function Transactions() {
             </>
           ),
         }}
-        add={addsPayments ? { label: 'Add transaction', onClick: () => setOpen({ start: 'edit' }) } : undefined}
+        add={
+          addsPayments
+            ? {
+                label: 'Add transaction',
+                onClick: () => setOpen({ start: 'edit' }),
+                menu: {
+                  label: 'More ways to add',
+                  hint: 'Hold + to import a file',
+                  entries: [
+                    { label: 'Add transaction', onSelect: () => setOpen({ start: 'edit' }) },
+                    { label: 'Import transactions', onSelect: () => void navigate('/import') },
+                  ],
+                },
+              }
+            : undefined
+        }
       >
         {!text && (accounts.length > 0 || isLoose) && !headerFailed && (
           <AccountHeader

@@ -13,11 +13,14 @@ import { splitMoney, symbolOf, type Currency, type Money } from '../data/money.t
 import controls from './Controls.module.css'
 import type { CurrencyChoice } from './currency.ts'
 import { Icon } from './Icon.tsx'
+import { leaves } from './leave.ts'
+import notice from './Notice.module.css'
 import styles from './Page.module.css'
 import { PreviewContext } from './preview.ts'
 import { useIsPhone } from './useIsPhone.ts'
-import { ChoiceList, Sheet } from './Sheet.tsx'
+import { ChoiceList, Sheet, SheetButton } from './Sheet.tsx'
 import { at, canSlide, rest, slide, SLIDE } from './slide.ts'
+import { useHold } from './useHold.ts'
 import { useSwipeDrag } from './useSwipeDrag.ts'
 
 interface Props {
@@ -50,7 +53,16 @@ interface Props {
     /** The page puts the line of the filters that are on under its figure itself, with `UnderFigure`. */
     lineUnderFigure?: boolean
   }
-  add?: { label: string; onClick: () => void; disabled?: boolean }
+  add?: {
+    label: string
+    onClick: () => void
+    disabled?: boolean
+    /**
+     * More ways to add. Holding the button, a right click or the menu key opens them, and on a wide
+     * screen a small button beside it does.
+     */
+    menu?: AddMenu
+  }
   /** Further things that the whole page offers, between the filter and the button that adds. */
   actions?: ReactNode
   /** The main figure in a few words, shown beside the title once the figure itself has scrolled away. */
@@ -76,6 +88,119 @@ export function FilterLine({ active, onClear }: Filtering) {
         Clear
       </button>
     </div>
+  )
+}
+
+export interface AddMenu {
+  /** The name of the small button, and of the sheet. */
+  label: string
+  entries: { label: string; onSelect: () => void }[]
+  /** Said once on a phone: until it has faded or the menu has been opened on this device. */
+  hint: string
+}
+
+/** Kept on the device once the menu of the button that adds has been opened. */
+export const ADD_MENU_SEEN = 'ekakeibo.add-menu-seen'
+const HINT_MS = 6_000
+const hintFades = leaves(notice.leaving)
+
+const menuSeen = () => {
+  try {
+    return localStorage.getItem(ADD_MENU_SEEN) !== null
+  } catch {
+    return true
+  }
+}
+
+const remember = () => {
+  try {
+    localStorage.setItem(ADD_MENU_SEEN, '1')
+  } catch {
+    // Then the hint comes again.
+  }
+}
+
+/** The button that adds. With a menu, holding it opens that, and the tap stays what it was. */
+function AddButton({ label, onClick, disabled, menu }: NonNullable<Props['add']>) {
+  const [open, setOpen] = useState(false)
+  const [hintGone, setHintGone] = useState(false)
+  const phone = useIsPhone()
+  const preview = useContext(PreviewContext)
+  const hold = useHold(true)
+  const hinted = menu !== undefined && phone && !preview && !disabled && !hintGone && !menuSeen()
+  useEffect(() => {
+    if (!hinted) return
+    // Said once: when its time is up it does not come back on the next visit.
+    const timer = setTimeout(() => {
+      setHintGone(true)
+      remember()
+    }, HINT_MS)
+    return () => clearTimeout(timer)
+  }, [hinted])
+  if (!menu) {
+    return (
+      <button type="button" className={styles.iconButton} aria-label={label} disabled={disabled} onClick={onClick}>
+        <Icon name="add" />
+      </button>
+    )
+  }
+  const show = () => {
+    setOpen(true)
+    setHintGone(true)
+    remember()
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${styles.held}`}
+        aria-label={label}
+        aria-haspopup="menu"
+        title={`${label}. Hold or right click for more ways to add.`}
+        disabled={disabled}
+        onClick={onClick}
+        {...hold(show)}
+      >
+        <Icon name="add" />
+      </button>
+      {!phone && (
+        <button
+          type="button"
+          className={`${styles.iconButton} ${styles.moreAdd}`}
+          aria-label={menu.label}
+          aria-haspopup="dialog"
+          disabled={disabled}
+          onClick={show}
+        >
+          <Icon name="down" />
+        </button>
+      )}
+      {open && (
+        <Sheet title={menu.label} onClose={() => setOpen(false)}>
+          {menu.entries.map((entry) => (
+            <SheetButton
+              key={entry.label}
+              onClick={() => {
+                setOpen(false)
+                entry.onSelect()
+              }}
+            >
+              {entry.label}
+            </SheetButton>
+          ))}
+        </Sheet>
+      )}
+      {hinted &&
+        createPortal(
+          <div className={notice.toasts} data-popup>
+            {/* Not a status: the same is said in the description of the button. */}
+            <p ref={hintFades} className={notice.notice}>
+              {menu.hint}
+            </p>
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }
 
@@ -225,17 +350,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
               </button>
             )}
             {actions}
-            {add && (
-              <button
-                type="button"
-                className={styles.iconButton}
-                aria-label={add.label}
-                disabled={add.disabled}
-                onClick={add.onClick}
-              >
-                <Icon name="add" />
-              </button>
-            )}
+            {add && <AddButton {...add} />}
           </>
         )}
       </div>
