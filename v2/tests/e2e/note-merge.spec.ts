@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
 import { expectGoodLayout, hold, screenshot, searchField, signIn, startApp, type RunningApp } from './running-app.ts'
+import { chooseCategory } from './choose-category.ts'
 
 // A note placeholder from the payment drawer to the import that replaces it: entered with an amount and
 // two parts, matched by a row of the bank, and merged or, if the person says so, left beside a new
@@ -70,8 +71,8 @@ async function enterNote(page: Page, { words, amount, first }: Case) {
   await dialog.getByLabel('What for').fill(words)
   await dialog.getByRole('button', { name: 'Split into parts' }).click()
   await part(1).getByLabel(/^Amount of/).fill(first)
-  await part(1).getByLabel(/^Category of/).selectOption('Hobbies')
-  await part(2).getByLabel(/^Category of/).selectOption('Gifts')
+  await chooseCategory(part(1).getByLabel(/^Category of/), 'Hobbies')
+  await chooseCategory(part(2).getByLabel(/^Category of/), 'Gifts')
   await dialog.getByRole('button', { name: 'Put it in part 2' }).click()
   await expect(dialog.getByRole('status')).toHaveText(/adds up/)
   await dialog.getByLabel(PLACEHOLDER).check()

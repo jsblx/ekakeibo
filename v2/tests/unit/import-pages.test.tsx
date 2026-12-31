@@ -60,6 +60,8 @@ beforeEach(() => {
     return Promise.resolve(Response.json(answers[path] ?? []))
   })
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(50)
+  // For the list of the category picker, which draws only the rows that fit.
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(2000)
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   // jsdom does not open dialogs.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -318,14 +320,14 @@ test('the chosen account, the date order and a category set by hand stay when th
 
   fireEvent.click(await screen.findByRole('button', { name: /^Category of Kite Cafe/ }))
   const dialog = screen.getByRole('dialog', { name: 'Set category' })
-  const category = () => within(dialog).getByRole<HTMLSelectElement>('combobox', { name: 'Category' })
-  const option = await within(dialog).findByRole<HTMLOptionElement>('option', { name: 'Dining out' })
-  fireEvent.change(category(), { target: { value: option.value } })
+  const category = () => within(dialog).getByRole<HTMLButtonElement>('button', { name: /^Category: / })
+  fireEvent.click(category())
+  fireEvent.click(await within(screen.getByRole('dialog', { name: 'Category' })).findByRole('button', { name: 'Dining out' }))
   // Not confirmed yet.
   for (const narrow of [true, false]) {
     resize(narrow)
     expect(screen.getByRole('dialog', { name: 'Set category' })).toBe(dialog)
-    expect(category().value).toBe(option.value)
+    expect(category().textContent).toBe('Dining out')
   }
   fireEvent.click(within(dialog).getByRole('button', { name: 'Set category' }))
 

@@ -12,6 +12,7 @@ import {
   startApp,
   type RunningApp,
 } from './running-app.ts'
+import { chooseCategory } from './choose-category.ts'
 
 // Importing bank files in the built app. All files are made up.
 
@@ -122,7 +123,7 @@ test.describe('in a wide window', () => {
     await page.getByRole('button', { name: 'Add rule' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel(/^Contains these words/).fill('grocer made up')
-    await dialog.getByLabel('Category').selectOption('Groceries')
+    await chooseCategory(dialog.getByLabel('Category'), 'Groceries')
     await expectGoodLayout(page)
     await screenshot(page, 'add-rule', { fullPage: false })
     await dialog.getByRole('button', { name: 'Save' }).click()
@@ -157,7 +158,7 @@ test.describe('in a wide window', () => {
     await expect(row(page, 'KITE CAFE 77')).toHaveCount(2)
     // One category for both rows of a merchant.
     await row(page, 'KITE CAFE 77').first().getByRole('button', { name: /Category of/ }).click()
-    await dialog.getByLabel('Category').selectOption('Dining out')
+    await chooseCategory(dialog.getByLabel('Category'), 'Dining out')
     await expect(dialog.getByRole('checkbox', { name: 'Also for the other row of this merchant' })).toBeChecked()
     await expectGoodLayout(page)
     await screenshot(page, 'import-category', { fullPage: false })
@@ -418,7 +419,7 @@ test.describe('at the size of a phone', () => {
     await decide(page, 'Paper Boat', 'Import')
     await expect(flaggedRow(page, 'Paper Boat')).toContainText('Overridden')
     await page.getByRole('button', { name: /^Category of Glass Pier/ }).click()
-    await page.getByRole('dialog').getByLabel('Category').selectOption('Dining out')
+    await chooseCategory(page.getByRole('dialog').getByLabel('Category'), 'Dining out')
     await page.getByRole('dialog').getByRole('button', { name: 'Set category' }).click()
     await settled(page)
     await expectGoodLayout(page)
@@ -448,7 +449,7 @@ test.describe('at the size of a phone', () => {
     })
     await detect(page)
     await row(page, 'Lantern Bakery').first().getByRole('button', { name: /Category of/ }).click()
-    await page.getByRole('dialog').getByLabel('Category').selectOption('Dining out')
+    await chooseCategory(page.getByRole('dialog').getByLabel('Category'), 'Dining out')
     await page.getByRole('dialog').getByRole('button', { name: 'Set category' }).click()
     await confirmAndSave(page, 2)
     await page.setViewportSize(viewport)
@@ -471,7 +472,7 @@ test.describe('at the size of a phone', () => {
     const dialog = page.getByRole('dialog')
     await page.getByRole('button', { name: 'Add rule', exact: true }).click()
     await dialog.getByLabel(/Contains these words/).fill('kite stall')
-    await dialog.getByLabel('Category').selectOption('Dining out')
+    await chooseCategory(dialog.getByLabel('Category'), 'Dining out')
     await dialog.getByRole('button', { name: 'Save' }).click()
     const own = rules.getByRole('row').filter({ hasText: /kite/i })
     await expect(own).toContainText('Becomes Dining out')
@@ -498,7 +499,7 @@ test.describe('at the size of a phone', () => {
     const category = page.getByRole('button', { name: /^Category of Quill Depot/ })
     await category.click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Category').selectOption('Dining out')
+    await chooseCategory(dialog.getByLabel('Category'), 'Dining out')
     await dialog.getByRole('button', { name: 'Set category' }).click()
 
     await page.setViewportSize(viewport)
@@ -511,7 +512,7 @@ test.describe('at the size of a phone', () => {
     await expectGoodLayout(page)
     await screenshot(page, 'import-review-phone', { fullPage: false })
     await category.click()
-    await expect(dialog.getByLabel('Category').locator('option:checked')).toHaveText('Dining out')
+    await expect(dialog.getByLabel('Category')).toHaveText('Dining out')
     await expectGoodLayout(page)
     await screenshot(page, 'import-category-phone', { fullPage: false })
     await dialog.getByRole('button', { name: 'Cancel' }).click()

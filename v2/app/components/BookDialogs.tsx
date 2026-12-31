@@ -35,6 +35,7 @@ export function BudgetDialog({
       read={() => {
         const typed = readAmount(amount, currency)
         if (typed === null) return WRONG_AMOUNT
+        if (!budget && !categoryId) return 'Choose a category.'
         return budget
           ? { method: 'PATCH', path: `budgets/${budget.id}`, body: { amount: typed, period } }
           : { method: 'POST', path: 'budgets', body: { categoryId, currency, amount: typed, period } }
