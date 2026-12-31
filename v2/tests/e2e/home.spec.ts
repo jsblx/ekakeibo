@@ -73,7 +73,7 @@ async function addPayment(page: Page, payment: Payment) {
   await dialog.getByLabel('What for').fill(description)
   await dialog.getByLabel('Account').selectOption({ label: account })
   if (category) await dialog.getByLabel('Category').selectOption(category)
-  if (received) await dialog.getByLabel('Paid or received').selectOption('in')
+  if (received) await dialog.getByRole('radio', { name: /^Received in/ }).check()
   await dialog.getByLabel(`Amount in ${account.slice(-4, -1)}`).fill(out)
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toHaveCount(0)

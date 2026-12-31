@@ -5,7 +5,8 @@
 }
 
 /* In a column, a field must not grow or shrink to fill the height. */
-.form > label {
+.form > label,
+.form > [role='radiogroup'] {
   flex: none;
 }
 
