@@ -1,0 +1,24 @@
+# What a build does not need, and what must never get into an image.
+node_modules/
+build/
+.react-router/
+test-results/
+playwright-report/
+tests/
+docs/
+
+# Settings and secrets come from the environment of the container.
+.env
+.env.*
+
+# Real bank files, snapshots of the owner's sheet and dumps of the database, as in .gitignore.
+*.[cC][sS][vV]
+*.[xX][lL][sS][xX]
+sheet-settings*.json
+*.[sS][qQ][lL]
+!migrations/*.sql
+*.sql.*
+*.dump
+*.backup
+backups/
+dumps/
