@@ -65,6 +65,8 @@ test('the build has the app and the server, and no test-only sign-in', () => {
   expect(client).toContain('Accounts and sharing')
   expect(server).toContain('__Host-session')
   for (const mark of [...MARKS, ...SAMPLE_MARKS]) expect(client + server, mark).not.toContain(mark)
+  // Net worth is only in the build with sample data: neither its entry nor its page is here.
+  expect(client).not.toContain('Net worth')
 })
 
 test('this search would find the test-only sign-in', async () => {

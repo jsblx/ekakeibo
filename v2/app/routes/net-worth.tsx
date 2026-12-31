@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { HoldingDialog } from '../components/HoldingDialog.tsx'
-import { EmptyPage } from '../components/EmptyPage.tsx'
 import { Money } from '../components/Money.tsx'
 import { LoadState, PageHeader } from '../components/Page.tsx'
 import { formatDay } from '../data/dates.ts'
@@ -30,9 +29,6 @@ export default function NetWorthPage() {
   /** The holding whose dialog is open, or 'new' for the one that adds. */
   const [open, setOpen] = useState<Holding | 'new' | null>(null)
   const onOpen = (holding: Holding) => setOpen(holding)
-
-  if (data && !data.holdings.length && !data.currencies.length)
-    return <EmptyPage title="Net worth" text="Net worth is only in the sample preview for now." />
 
   return (
     <>

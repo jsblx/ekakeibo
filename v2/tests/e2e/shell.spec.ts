@@ -111,6 +111,15 @@ test('an unknown address says so', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible()
 })
 
+test('with sample data, Net worth is in the navigation and behind More', async ({ page, isMobile }) => {
+  await page.goto('/more')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Net worth', exact: true })).toBeVisible()
+  if (!isMobile)
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Net worth' })).toBeVisible()
+  await page.goto('/net-worth')
+  await expect(page.getByRole('heading', { level: 1, name: 'Net worth' })).toBeVisible()
+})
+
 test('Notes and Ledgers are gone from the navigation, and their addresses lead to Transactions', async ({ page }) => {
   // That of Notes leads to the note placeholders that are still open.
   for (const [address, to] of [

@@ -40,15 +40,20 @@ const ITEMS: NavItem[] = [
   },
 ]
 
-/** The pages that need the server. A phone has no room for them in the bar: there they are behind "More". */
-export const MORE_ITEMS: NavItem[] = [
+/**
+ * The pages that need the server. A phone has no room for them in the bar: there they are behind "More".
+ * Net worth is only in the sample data, so only the build with it lists the page.
+ */
+export const moreItems = (isSample: boolean): NavItem[] => [
   { to: '/reports', label: 'Reports', icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /> },
   { to: '/projects', label: 'Projects', icon: <path d="M3 21V10l9-7 9 7v11zM9 21v-7h6v7" /> },
   { to: '/categories', label: 'Categories', icon: <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01" /> },
-  { to: '/net-worth', label: 'Net worth', icon: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" /> },
+  ...(isSample ? [{ to: '/net-worth', label: 'Net worth', icon: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" /> }] : []),
   { to: '/import', label: 'Import', icon: <path d="M12 3v12M7 10l5 5 5-5M4 21h16" /> },
   { to: '/export', label: 'Export', icon: <path d="M12 15V3M7 8l5-5 5 5M4 21h16" /> },
 ]
+
+export const MORE_ITEMS = moreItems(import.meta.env.MODE === 'sample')
 
 const MORE: NavItem = { to: '/more', label: 'More', icon: <path d="M5 12h.01M12 12h.01M19 12h.01" /> }
 
