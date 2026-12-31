@@ -46,6 +46,8 @@ export const sameState = (a: State, b: State) =>
   a.description === b.description &&
   a.accountId === b.accountId &&
   a.note === b.note &&
+  // One that does not say it is like the other.
+  (a.isNote ?? b.isNote) === (b.isNote ?? a.isNote) &&
   sameRows(a, b, (one, other) => sameChoice(one, other) && one.transfer === other.transfer)
 
 /** The payment with both changes in it. `currencyOf` gives that of an account, if it is still there. */
@@ -109,11 +111,16 @@ export function combine(
     if (!isRedone && !(seen && sameChoice(row, seen))) throw changed()
   }
 
+  // Whoever does not say whether it is a placeholder leaves that as it is saved.
+  const isNote =
+    mine.isNote === undefined ? theirs.isNote : pick(base.isNote ?? theirs.isNote, mine.isNote, theirs.isNote)
+
   return {
     date: pick(base.date, mine.date, theirs.date),
     description: pick(base.description, mine.description, theirs.description),
     accountId: pick(base.accountId, mine.accountId, theirs.accountId),
     note,
+    ...(isNote === undefined ? {} : { isNote }),
     rows: rows.map((row) => ({ ...row, transfer: transferOf(row.id) })),
   }
 }

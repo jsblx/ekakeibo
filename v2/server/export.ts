@@ -70,13 +70,16 @@ async function readSheets({ personId, query }: PersonScope, currency: string, to
     amount: string
     categoryId: string | null
   }>(
-    // On an account, or in none.
+    // The placeholders that the bank's record has not replaced yet, which are in Itemization too, and
+    // what is in no account.
     `select n.date::text, n.description, n.amount::text, n.category_id as "categoryId" from (
-       select date, seq, description, amount, category_id from ekakeibo.notes where owner_id = $1 and currency = $2
+       select t.date, false as loose, t.seq, t.description, t.amount, t.category_id
+       from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
+       where t.owner_id = $1 and a.owner_id = $1 and a.currency = $2 and t.is_note
        union all
-       select date, seq, description, amount, category_id from ekakeibo.loose_entries
+       select date, true, seq, description, amount, category_id from ekakeibo.loose_entries
        where owner_id = $1 and currency = $2
-     ) n order by n.date, n.seq`,
+     ) n order by n.date, n.loose, n.seq`,
     [personId, currency],
   )
 

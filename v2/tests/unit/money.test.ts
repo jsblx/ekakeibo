@@ -40,11 +40,11 @@ describe('money', () => {
   })
 
   test('shows every amount with its currency code, digit for digit', () => {
-    expect(plain(formatMoney({ amount: '1234.5', currency: 'CAD' }))).toBe('CAD 1,234.50')
-    expect(plain(formatMoney({ amount: '-5.00', currency: 'PHP' }))).toBe('-PHP 5.00')
-    expect(plain(formatMoney({ amount: '5.00', currency: 'USD' }, { signed: true }))).toBe('+USD 5.00')
+    expect(plain(formatMoney({ amount: '1234.5', currency: 'CAD' }))).toBe('C$1,234.50')
+    expect(plain(formatMoney({ amount: '-5.00', currency: 'PHP' }))).toBe('-₱5.00')
+    expect(plain(formatMoney({ amount: '5.00', currency: 'USD' }, { signed: true }))).toBe('+$5.00')
     expect(plain(formatMoney({ amount: '9007199254740993.01', currency: 'CAD' }))).toBe(
-      'CAD 9,007,199,254,740,993.01',
+      'C$9,007,199,254,740,993.01',
     )
   })
 

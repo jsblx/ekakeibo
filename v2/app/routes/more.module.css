@@ -40,7 +40,7 @@
   padding: var(--space-3) var(--space-4) var(--space-2);
   background-color: var(--color-band);
   font-size: var(--text-group);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 @media (max-width: 768px) {

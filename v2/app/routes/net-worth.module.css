@@ -1,0 +1,150 @@
+.summaries {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+
+/* One for each currency: sums in different currencies never stand as one. */
+.summary {
+  padding: var(--space-4);
+  background-color: var(--color-fill);
+  border-radius: var(--radius-md);
+}
+
+.netLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+
+.net {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-figure);
+  font-size: 32px;
+  font-weight: var(--weight-figure);
+  font-stretch: var(--stretch-figure);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.lines div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.lines dt {
+  color: var(--color-text-muted);
+}
+
+/* Amounts end on one line, so that their decimal points stand under each other. */
+.lines dd,
+.amount,
+.sums {
+  text-align: right;
+  font-family: var(--font-figure);
+  font-stretch: var(--stretch-figure);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The band over a group, as in the lists. */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin-top: 14px;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  background-color: var(--color-band);
+}
+
+.band h2 {
+  font-size: var(--text-group);
+  font-weight: 600;
+}
+
+.sums {
+  display: flex;
+  flex-direction: column;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.list {
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 54px;
+  padding: var(--space-2) var(--space-4);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  display: block;
+  font-size: var(--text-name);
+  font-weight: 500;
+}
+
+.detail {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.amount {
+  font-size: var(--text-name);
+}
+
+.none,
+.pointer {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.pointer {
+  margin-top: var(--space-4);
+}
+
+.pointer a {
+  display: inline-block;
+  padding-block: var(--space-3);
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .band,
+  .list,
+  .none,
+  .pointer {
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}
+
+@media (min-width: 769px) {
+  .summaries {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+}

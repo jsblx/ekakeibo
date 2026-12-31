@@ -5,13 +5,17 @@ import path from 'node:path'
 import { serve } from '@hono/node-server'
 import { expect, test, type Page } from '@playwright/test'
 import { createApp } from '../../server/app.ts'
+import { expectPolicy, watchPolicy } from './policy.ts'
 
 // Each test gets its own copy of the build and its own server, so it can publish a new version.
 let clientDir: string
 let origin: string
 let server: ReturnType<typeof serve>
+/** What the Content-Security-Policy refused, in the page or in the service worker. */
+let refused: string[]
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
+  refused = await watchPolicy(page)
   clientDir = await mkdtemp(path.join(tmpdir(), 'ekakeibo-pwa-'))
   await cp(path.resolve(import.meta.dirname, '../../build/client'), clientDir, { recursive: true })
   const app = createApp({ checkDatabase: () => Promise.resolve(), clientDir })
@@ -21,7 +25,11 @@ test.beforeEach(async () => {
     )
   })
 })
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+  // The header is there for the page and the worker, and installing, keeping and updating need no more.
+  await expectPolicy(page, `${origin}/budgets`)
+  await expectPolicy(page, `${origin}/sw.js`)
+  expect(refused).toEqual([])
   server.close()
   await rm(clientDir, { recursive: true })
 })

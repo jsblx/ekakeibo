@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { EditIcon } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
-import { DataList, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
+import { DataList, ON_WIDE_SCREENS, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { CategoryField, RecordDialog, TextField } from '../components/Fields.tsx'
 import { SuggestedRules } from '../components/SuggestedRules.tsx'
 import styles from '../components/ImportReview.module.css'
@@ -13,7 +13,7 @@ import { useCategoryRules, useRuleSuggestions } from '../data/imports.ts'
 /** What a rule says, to read. A wide screen adds what can be done with it. */
 const READING: Column<CategoryRule>[] = [
   { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
-  { header: 'Category', width: '320px', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
+  { header: 'Category', width: 'minmax(0, 1fr)', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
   {
     header: 'What it does',
     width: '0',
@@ -91,6 +91,7 @@ export default function CategoryRules() {
           entries={entries}
           rowOf={rowOf}
           emptyText="No rules yet."
+          tableFrom={phone ? undefined : ON_WIDE_SCREENS}
         />
       ) : (
         <LoadState failed={isError} onRetry={() => void refetch()} />

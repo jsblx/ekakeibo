@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { symbolOf } from '../../app/data/money.ts'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
 import { rowAction, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
 
@@ -16,27 +17,38 @@ test.beforeEach(async ({ page }) => {
 })
 test.afterEach(() => app.stop())
 
-const amount = /-?[A-Z]{3}\s[\d,]+\.\d\d/
+// An amount as the app writes it: the symbol of its currency right before the number. Where the two
+// are set apart, the text as it is laid out has a space between them.
+const amount = /-?(?:C\$|₱|\$)\s?[\d,]+\.\d\d/
+/** An amount in this currency: "$" alone is the US dollar, not the end of "C$". */
+const amountIn = (currency: string) =>
+  new RegExp(`(?<!C)${symbolOf(currency).replace('$', '\\$')}\\s?[\\d,]+\\.\\d\\d`)
 const hero = (page: Page) => page.locator('[data-hero]')
 
 /** The large figure of the page that is open, once it is there. */
 async function figure(page: Page) {
   const large = hero(page).locator('dd').first()
   await expect(large).toContainText(amount)
-  return (await large.innerText()).replaceAll(/\s+/g, ' ').trim()
+  return (await large.innerText()).replaceAll(/\s+/g, '')
 }
+
+// Until its heading is there, the page before is still on the screen, and a figure read now would be its figure.
+const arrived = (page: Page, name: string) =>
+  expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
 
 async function openPage(page: Page, name: string) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
-  // Until then, the page before is still there, and a figure read now would be its figure.
-  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+  await arrived(page, name)
 }
 
 /** What Home says was kept: the row, and the bars, which this changes to. */
-async function thisMonth(page: Page) {
-  await page.getByRole('button', { name: 'Month by month' }).click()
+async function thisMonth(page: Page, year = '2026') {
+  // The name of the graph that shows: a tap goes to the other one.
+  const line = page.getByRole('button', { name: 'In the accounts', exact: true })
+  await expect(page.getByRole('group', { name: 'Graph' })).toBeVisible()
+  if (await line.isVisible()) await line.click()
   const kept = page.getByRole('link', { name: /^Kept/ })
-  const bars = page.getByRole('img', { name: /^Kept in each month of 2026, in CAD/ })
+  const bars = page.getByRole('img', { name: new RegExp(`^Kept in each month of ${year}, in CAD`) })
   await expect(bars).toBeVisible()
   return { kept: await kept.innerText(), bars: (await bars.getAttribute('aria-label'))! }
 }
@@ -67,7 +79,7 @@ async function addPayment(page: Page, payment: Payment) {
   await expect(dialog).toHaveCount(0)
 }
 
-const number = (text: string) => Number(/-?[A-Z]{3}\s[\d,]+\.\d\d/.exec(text)![0].replaceAll(/[A-Z,\s]/g, ''))
+const number = (text: string) => Number(amount.exec(text)![0].replaceAll(/[^\d.-]/g, ''))
 
 test('the rent of 1 January is in the balance on Transactions, but not yet in any figure of Home', async ({ page }) => {
   const balance = await figure(page)
@@ -87,9 +99,9 @@ test('the rent of 1 January is in the balance on Transactions, but not yet in an
   await page.clock.setFixedTime(new Date('2027-01-03T12:00:00'))
   await page.goto(app.origin)
   expect(await figure(page)).toBe(after)
-  await expect(hero(page)).toContainText(/-CAD\s1,800\.00 this month/)
-  await thisMonth(page)
-  await expect(hero(page)).toContainText(/-CAD\s1,800\.00 in Jan so far/)
+  await expect(hero(page)).toContainText(/-C\$1,800\.00 this month/)
+  await thisMonth(page, '2027')
+  await expect(hero(page)).toContainText(/-C\$1,800\.00 in Jan so far/)
   await expect(hero(page)).not.toContainText('in Dec')
   await expect(page.getByRole('link', { name: /^Kept/ })).toContainText('1,800.00')
   await screenshot(page, 'home-january')
@@ -140,12 +152,14 @@ test('after payments are added on Transactions, going back to Home shows the new
   const home = { balance: await figure(page), budgets: await budgets.innerText() }
   await page.getByRole('link', { name: /^Kept/ }).click()
   await expect(page).toHaveURL(`${app.origin}/cash-flow?currency=CAD`)
+  await arrived(page, 'Cash Flow')
   const flow = await figure(page)
   await openPage(page, 'Home')
   const kept = (await thisMonth(page)).kept
   expect(kept).toContain(/[\d,]+\.\d\d/.exec(flow)![0])
   await budgets.click()
   await expect(page).toHaveURL(`${app.origin}/budgets?currency=CAD`)
+  await arrived(page, 'Budgets')
   expect(home.budgets).toContain(/[\d,]+\.\d\d/.exec(await figure(page))![0])
   await openPage(page, 'Transactions')
   expect(await figure(page)).toBe(home.balance)
@@ -155,13 +169,13 @@ test('after payments are added on Transactions, going back to Home shows the new
 async function homeIn(page: Page, currency: string) {
   await page.getByRole('button', { name: 'Currency: CAD. Change' }).click()
   await page.getByRole('dialog').getByRole('button', { name: currency }).click()
-  await expect(hero(page).locator('dd').first()).toContainText(new RegExp(`${currency}\\s[\\d,]+\\.\\d\\d`))
+  await expect(hero(page).locator('dd').first()).toContainText(amountIn(currency))
 }
 
 test('with PHP chosen, each link opens its page on the PHP figure', async ({ page }) => {
-  for (const [name, address] of [
-    [/^Kept/, '/cash-flow'],
-    [/in the budgets|Over the budgets/, '/budgets'],
+  for (const [name, address, heading] of [
+    [/^Kept/, '/cash-flow', 'Cash Flow'],
+    [/in the budgets|Over the budgets/, '/budgets', 'Budgets'],
   ] as const) {
     await openPage(page, 'Home')
     await homeIn(page, 'PHP')
@@ -171,7 +185,8 @@ test('with PHP chosen, each link opens its page on the PHP figure', async ({ pag
     const shown = (await row.innerText()).match(/[\d,]+\.\d\d/g)!.at(-1)!
     await row.click()
     await expect(page).toHaveURL(`${app.origin}${address}?currency=PHP`)
-    await expect(hero(page).locator('dd').first()).toContainText(`PHP`)
+    await arrived(page, heading)
+    await expect(hero(page).locator('dd').first()).toContainText('₱')
     expect(await figure(page), address).toContain(shown)
     await screenshot(page, `home-leads-to${address.replaceAll('/', '-')}`, { fullPage: false })
   }
@@ -183,8 +198,8 @@ test('the line about the end of the year opens the Forecast page, which has the 
     if (currency !== 'CAD') await homeIn(page, currency)
     const row = page.getByRole('link', { name: new RegExp(`^${currency} at the end of 2026`) })
     await expect(row).toContainText(amount)
-    // The text of the row has the amount with its code, which is shown small before the number.
-    const shown = amount.exec((await row.textContent())!)![0].replaceAll(/\s+/g, ' ')
+    // The text of the row has the amount with the symbol of its currency.
+    const shown = amount.exec((await row.textContent())!)![0].replaceAll(/\s+/g, '')
     await screenshot(page, `home-year-end-${currency}`)
     await row.click()
     await expect(page).toHaveURL(`${app.origin}/reports/forecast?currency=${currency}`)
@@ -248,13 +263,15 @@ test('the lines about pairs and category rules open their pages, which have the 
   }
 })
 
-test('Home asks only for what it shows and changes nothing', async ({ page }) => {
+test('Home asks only for what it shows and changes nothing', async ({ page, isMobile }) => {
   // All is asked for, so that nothing of this first opening is counted below.
   await expect(page.getByRole('link', { name: /^CAD at the end of 2026/ })).toBeVisible()
   const requests: string[] = []
+  const lists: string[] = []
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
     if (pathname.startsWith('/api/')) requests.push(`${request.method()} ${pathname}`)
+    if (pathname === '/api/transactions') lists.push(new URL(request.url()).search)
   })
   const forecasts = () => requests.filter((one) => one === 'GET /api/reports/forecast').length
   // Opened again, so that what it asks for on opening is seen.
@@ -269,7 +286,7 @@ test('Home asks only for what it shows and changes nothing', async ({ page }) =>
   for (const name of ['CAD', 'PHP', 'USD']) {
     await page.getByRole('button', { name: /^Currency: / }).click()
     await page.getByRole('dialog').getByRole('button', { name }).click()
-    await expect(hero(page).locator('dd').first()).toContainText(name)
+    await expect(hero(page).locator('dd').first()).toContainText(amountIn(name))
     await expect(page.getByRole('region', { name: 'Budgets low or over' })).not.toContainText('Loading…')
     await expect(page.getByRole('link', { name: new RegExp(`^${name} at the end of 2026`) })).toBeVisible()
     // Once for each currency that has been shown.
@@ -286,9 +303,9 @@ test('Home asks only for what it shows and changes nothing', async ({ page }) =>
     expect(requests.filter((one) => one === `GET /api/${list}`)).toHaveLength(1)
   }
   // Of the reports only the year ahead, and of the transactions only the count of those without a category, once.
-  expect(requests.filter((one) => /reports(?!\/forecast)|\/api\/transactions/.test(one))).toEqual([
-    'GET /api/transactions',
-  ])
+  // A phone also has the pages of the bar drawn ahead for the swipe: Transactions asks for its list, once.
+  expect(requests.filter((one) => /reports(?!\/forecast)/.test(one))).toEqual([])
+  expect(lists.sort()).toEqual(isMobile ? ['', '?category=none'] : ['?category=none'])
   expect(requests.filter((one) => !one.startsWith('GET '))).toEqual([])
 })
 
@@ -306,7 +323,7 @@ test('a transaction added on Home is in the currency that Home shows', async ({ 
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toHaveCount(0)
   await expect.poll(async () => number(await figure(page))).toBeCloseTo(balance - 100, 2)
-  await expect(hero(page).locator('dd').first()).toContainText('PHP')
+  await expect(hero(page).locator('dd').first()).toContainText('₱')
 })
 
 for (const { currency, account, out } of [
@@ -367,7 +384,7 @@ for (const { currency, account, out } of [
     await expect(there).toContainText(shown)
     if (was) await expect(there).not.toContainText('favourite')
     else await expect(there).toContainText('favourite')
-    if (isMobile) await expect(hero(page)).toContainText(currency)
+    if (isMobile) await expect(hero(page)).toContainText(amountIn(currency))
     else await expect(page.getByRole('button', { name: `Currency: ${currency}. Change` })).toBeVisible()
   })
 }

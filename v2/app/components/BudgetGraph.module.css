@@ -42,15 +42,16 @@
   outline-offset: 3px;
 }
 
-/* A bar for what was spent in a month, a line for its budget. */
+/* A bar for what was spent in a month, a line for the budgets. */
 .bars {
+  position: relative;
   display: flex;
   height: 68px;
   margin-top: 10px;
   border-bottom: 1px solid var(--color-on-field-muted);
 }
 
-.bars span {
+.bars [data-month] {
   position: relative;
   flex: 1;
 }
@@ -73,25 +74,57 @@
   background-color: var(--color-graph);
 }
 
-.bars em {
-  position: absolute;
-  right: 0;
-  left: 0;
-  height: 2px;
-  margin-bottom: -1px;
-  background-color: var(--color-on-field);
-  box-shadow:
-    0 1.5px var(--color-field),
-    0 -1.5px var(--color-field);
+/*
+ * A scale that does not start at zero: the mark lies along the base, in the same height. The bars and
+ * the line end above it, and the bars are torn off at the bottom: they do not stand on the base.
+ */
+.bars[data-cut] {
+  padding-bottom: 14px;
+  border-bottom: 0;
 }
 
-/* Today's budget, where that of the month is not known. Three dashes a month, also over a bar. */
-.bars em.guess {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--color-on-field) 0 20%,
-    var(--color-field) 20% calc(100% / 3)
-  );
+.bars[data-cut] i {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 75% calc(100% - 3px), 50% 100%, 25% calc(100% - 3px), 0 100%);
+}
+
+.bars[data-cut] > svg {
+  height: calc(100% - 14px);
+}
+
+.bars [data-scale-cut] {
+  padding-inline: 0;
+  color: var(--color-on-field-muted);
+}
+
+/* The budgets, as one line over the bars. Of the same width however far the drawing is stretched. */
+.bars > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bars polyline {
+  fill: none;
+  stroke: var(--color-on-field);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Keeps the line apart from the bars it crosses. */
+.bars polyline.halo {
+  stroke: var(--color-field);
+  stroke-width: 5;
+}
+
+/* Today's budget, where that of the month is not known. */
+.bars polyline.guess {
+  stroke-dasharray: 5 4;
+  stroke-linecap: butt;
 }
 
 /* Over the budget: an arrow on top of the bar. */
@@ -117,7 +150,7 @@
 
 .letters .on {
   color: var(--color-on-field);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .under {
@@ -197,20 +230,15 @@
   text-align: center;
 }
 
-.state button,
-.names button {
+.state button {
   min-width: 44px;
   min-height: 44px;
   padding: 0 var(--space-2);
   background: none;
   border: 0;
-  color: var(--color-on-field-muted);
+  color: var(--color-on-field);
   font-size: var(--text-label);
   font-weight: 600;
-}
-
-.state button {
-  color: var(--color-on-field);
   text-decoration: underline;
 }
 
@@ -218,12 +246,6 @@
   display: flex;
   align-items: center;
   margin-inline: calc(-1 * var(--space-2));
-}
-
-.names button[aria-pressed='true'] {
-  color: var(--color-on-field);
-  text-decoration: underline 2px;
-  text-underline-offset: 6px;
 }
 
 .end {
@@ -235,4 +257,117 @@
 
 .end > span {
   margin-top: 0;
+}
+
+/* On the full page: a line of words under the figures or the bars. */
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--color-on-field-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every budget: its name and amounts, and under them its bar. The amounts end where their column ends. */
+.budgets {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.budgets th,
+.budgets td {
+  padding: 0 0 0 var(--space-3);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.budgets thead th {
+  height: 24px;
+  color: var(--color-on-field-muted);
+  font-size: var(--text-tab);
+}
+
+.budgets tbody {
+  border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 25%, var(--color-field));
+}
+
+.budgets tbody tr:first-child > * {
+  height: 30px;
+}
+
+.budgets tbody th {
+  width: 100%;
+  max-width: 0;
+  padding-left: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.budgets em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.budgets td[colspan] {
+  padding: 0 0 var(--space-3);
+}
+
+.bar {
+  position: relative;
+  height: 8px;
+}
+
+.bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.track {
+  background-color: color-mix(in srgb, var(--color-on-field-muted) 30%, var(--color-field));
+  border-radius: 3px;
+}
+
+.spent {
+  background-color: var(--color-graph);
+  border-radius: 3px;
+}
+
+/* Beyond the end of the budget. Told by its hatching and the word beside the name, not by a colour. */
+.excess {
+  background: repeating-linear-gradient(135deg, var(--color-on-field) 0 3px, var(--color-field) 3px 6px);
+  border-radius: 0 3px 3px 0;
+}
+
+.bar[data-over] .spent {
+  border-radius: 3px 0 0 3px;
+}
+
+/* Where spending stands today on an even pace: a line through the bar. */
+.bar b,
+.paceKey {
+  width: 2px;
+  background-color: var(--color-on-field);
+  box-shadow: 0 0 0 1px var(--color-field);
+}
+
+.bar b {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  margin-left: -1px;
+}
+
+.paceKey {
+  display: inline-block;
+  height: 12px;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
 }

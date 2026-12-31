@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { createDatabase, UnsafeDatabaseRole } from '../../server/database.ts'
-import { addOldNote, createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
+import { createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
 //
@@ -42,7 +42,6 @@ beforeAll(async () => {
   const record = { categoryId: category, date: '2030-06-10', description: 'Corner grocery', amount: '-12.50' }
   for (const accountId of [sharedAccount, privateAccount]) {
     await owner.make('POST', 'transactions', { ...record, accountId })
-    await addOldNote(t.owner, { ...record, accountId, currency: 'CAD' })
   }
   await owner.make('POST', 'loose-entries', { ...record, currency: 'CAD' })
   // One more entry and a split payment, with a note on the payment and one on a part.
@@ -90,7 +89,7 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
   }
 }
 
-const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'loose_entries', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
+const BOOKS = ['categories', 'transactions', 'budgets', 'loose_entries', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
 // Apart from the books: the server may add to it and read it, and nothing else.
 const DISMISSED = 'dismissed_suggestions'
 // Which changes are saved already: each person's own.
@@ -169,10 +168,8 @@ describe('reading without any condition', () => {
   })
 
   test('a member gets of the books what is on the shared account, and the names of the categories', async () => {
-    for (const table of ['transactions', 'notes']) {
-      const { rows } = await run(shared, `select account_id from ekakeibo.${table}`)
-      expect(rows, table).toEqual([{ account_id: sharedAccount }])
-    }
+    const { rows } = await run(shared, 'select account_id from ekakeibo.transactions')
+    expect(rows).toEqual([{ account_id: sharedAccount }])
     expect((await run(shared, 'select id from ekakeibo.categories')).rows).toEqual([{ id: category }])
     for (const table of ['loose_entries', 'budgets', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']) {
       expect((await run(shared, `select * from ekakeibo.${table}`)).rows, table).toEqual([])
@@ -219,6 +216,8 @@ describe('changing without any condition', () => {
       `update ekakeibo.transactions set description = 'Taken'`,
       'update ekakeibo.transactions set transfer_id = gen_random_uuid()',
       'update ekakeibo.transactions set split_id = gen_random_uuid()',
+      'update ekakeibo.transactions set is_note = true',
+      'update ekakeibo.transactions set splits_to_adjust = true',
       'update ekakeibo.transactions set category_id = null',
       `update ekakeibo.transactions set note = 'Taken', note_author_id = ekakeibo.current_person()`,
       'update ekakeibo.transactions set part_note = null, part_note_author_id = null',
@@ -260,12 +259,6 @@ describe('changing without any condition', () => {
         `insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, 'PHP', 1, 'monthly')`,
         [owner.id, category],
       ],
-      // In the name of the owner, and on an account that is not shared with this member.
-      ...[owner.id, member.id].map((author): [string, unknown[]] => [
-        `insert into ekakeibo.notes (author_id, owner_id, account_id, date, description, amount, currency)
-         values ($1, $2, $3, '2030-01-01', 'X', 1, 'CAD')`,
-        [author, owner.id, sharedAccount],
-      ]),
       [
         `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', 'X', 1, 'CAD')`,
         [owner.id],
@@ -330,6 +323,69 @@ describe('changing without any condition', () => {
     }
   })
 
+  test('somebody with the share can add a plain transaction in their own name, and nobody else', async () => {
+    const add = (visitor: Visitor, account: string, author: string | null, inSplit = false) =>
+      run(
+        visitor,
+        `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount, split_id)
+         values ($1, $2, $3, '2030-01-01', 'X', 1, $4) returning id`,
+        [owner.id, account, author, inSplit ? randomUUID() : null],
+      )
+    expect((await add(shared, sharedAccount, shared.id)).rowCount).toBe(1)
+    // Not on the other account, in the name of another or of nobody, or as a part of a split.
+    await expect(add(shared, privateAccount, shared.id)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, member.id)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, owner.id)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, null)).rejects.toThrow('row-level security')
+    await expect(add(shared, sharedAccount, shared.id, true)).rejects.toThrow('row-level security')
+    for (const visitor of [member, stranger]) {
+      await expect(add(visitor, sharedAccount, visitor.id)).rejects.toThrow('row-level security')
+    }
+    // What they added they can neither change nor delete.
+    const { rows } = await t.owner.query<{ id: string }>(
+      `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount)
+       values ($1, $2, $3, '2030-01-01', 'By the member', 1) returning id`,
+      [owner.id, sharedAccount, shared.id],
+    )
+    expect((await run(shared, `update ekakeibo.transactions set description = 'Taken' where id = $1`, [rows[0]!.id])).rowCount).toBe(0)
+    expect((await run(shared, 'delete from ekakeibo.transactions where id = $1', [rows[0]!.id])).rowCount).toBe(0)
+    await t.owner.query('delete from ekakeibo.transactions where id = $1', [rows[0]!.id])
+
+    // And not after the share is deleted.
+    await t.owner.query('delete from ekakeibo.account_shares where account_id = $1 and person_id = $2', [sharedAccount, shared.id])
+    await expect(add(shared, sharedAccount, shared.id)).rejects.toThrow('row-level security')
+    await t.owner.query(
+      'insert into ekakeibo.account_shares (account_id, owner_id, group_id, person_id) values ($1, $2, $3, $4)',
+      [sharedAccount, owner.id, group, shared.id],
+    )
+  })
+
+  test('somebody with the share can add a plain note placeholder, and take the tag from none', async () => {
+    const add = (visitor: Visitor, inSplit = false) =>
+      run(
+        visitor,
+        `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount, is_note, split_id)
+         values ($1, $2, $3, '2030-01-01', 'To come', 1, true, $4) returning id`,
+        [owner.id, sharedAccount, visitor.id, inSplit ? randomUUID() : null],
+      )
+    expect((await add(shared)).rowCount).toBe(1)
+    await expect(add(shared, true)).rejects.toThrow('row-level security')
+    for (const visitor of [member, stranger]) await expect(add(visitor)).rejects.toThrow('row-level security')
+    const { rows } = await t.owner.query<{ id: string }>(
+      `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount, is_note)
+       values ($1, $2, $3, '2030-01-01', 'To come', 1, true) returning id`,
+      [owner.id, sharedAccount, shared.id],
+    )
+    const id = rows[0]!.id
+    for (const visitor of [shared, member, stranger]) {
+      expect((await run(visitor, 'update ekakeibo.transactions set is_note = false where id = $1', [id])).rowCount).toBe(0)
+    }
+    // The owner of the account can, and has the right to both columns.
+    const done = await run(owner, 'update ekakeibo.transactions set is_note = false, splits_to_adjust = true where id = $1', [id])
+    expect(done.rowCount).toBe(1)
+    await t.owner.query('delete from ekakeibo.transactions where id = $1', [id])
+  })
+
   test('the function for the category works only on what the person sees, and only with a category of its owner', async () => {
     const { rows: known } = await t.owner.query<{ id: string; account_id: string }>(
       'select id, account_id from ekakeibo.transactions',
@@ -374,7 +430,6 @@ describe('changing without any condition', () => {
     `update ekakeibo.accounts set currency = 'USD'`,
     'update ekakeibo.transactions set owner_id = ekakeibo.current_person()',
     'update ekakeibo.categories set owner_id = ekakeibo.current_person()',
-    `update ekakeibo.notes set description = 'X'`,
     'update ekakeibo.loose_entries set owner_id = ekakeibo.current_person()',
     'update ekakeibo.loose_entries set seq = 1',
     `update ekakeibo.budgets set currency = 'USD'`,

@@ -34,11 +34,7 @@ export function looseColumns(onOpen?: OnOpen): Column<LooseEntry>[] {
       width: '190px',
       phone: 'value',
       end: true,
-      cell: ({ money }) => (
-        <strong>
-          <Amount money={money} signed tone={signOf(money.amount) > 0 ? 'in' : undefined} />
-        </strong>
-      ),
+      cell: ({ money }) => <Amount money={money} signed tone={signOf(money.amount) > 0 ? 'in' : undefined} />,
     },
   ]
   if (!onOpen) return columns

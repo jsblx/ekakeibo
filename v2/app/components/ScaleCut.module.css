@@ -1,0 +1,38 @@
+/*
+ * The base of a graph whose scale does not start at zero: a base line that is broken by a zigzag, and
+ * the amount at which the scale starts. It lies along the bottom of the graph, which is `position: relative`.
+ * On the green ground of a header the graph gives it the colour of the text there.
+ */
+.cut {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-tab);
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cut svg {
+  flex: none;
+  width: 20px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The rest of the base line. */
+.cut::after {
+  flex: 1;
+  border-top: 1.5px solid currentColor;
+  content: '';
+  opacity: 0.6;
+}

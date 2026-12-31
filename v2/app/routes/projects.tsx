@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { progress } from '../components/budgetState.ts'
+import { progress, remainingWords } from '../components/budgetState.ts'
 import { DataList, toEntries, type Column } from '../components/DataList.tsx'
 import list from '../components/DataList.module.css'
 import { Icon } from '../components/Icon.tsx'
@@ -10,7 +10,7 @@ import { LoadState, PageHeader } from '../components/Page.tsx'
 import styles from '../components/PagedList.module.css'
 import { ProjectDialog } from '../components/ProjectDialogs.tsx'
 import { useProjects } from '../data/books.ts'
-import { subtract } from '../data/money.ts'
+import { negate, subtract } from '../data/money.ts'
 import type { Project } from '../data/project-types.ts'
 import own from './projects.module.css'
 
@@ -24,14 +24,20 @@ function budgetOf({ budget, total, currency }: Project) {
   return { kind: 'spending', currency, used: total, budgetToDate: budget, remaining } as const
 }
 
-/** The line under the name in a stacked row. The amount beside it shows the currency. */
+/** The word beside the amount of a stacked row. */
+const wordOf = (project: Project) => {
+  const line = budgetOf(project)
+  return line ? remainingWords(line.kind, line.remaining) : 'spent'
+}
+
+/** The line under the name in a stacked row. Each project has its own currency, so the symbol stays. */
 function budgetLine(project: Project) {
   const line = budgetOf(project)
   if (!line) return 'no budget'
   const state = progress(line).state.toLowerCase()
   return (
     <>
-      of <Money once money={{ amount: line.budgetToDate, currency: line.currency }} />
+      of <Money money={{ amount: line.budgetToDate, currency: line.currency }} />
       {state && `, ${state}`}
     </>
   )
@@ -42,19 +48,27 @@ function moreLine({ entries, totalOther, otherCurrency }: Project) {
   return (
     <span className={own.more}>
       {entries} {entries === 1 ? 'entry' : 'entries'} · cost{' '}
-      <Money smallCode money={{ amount: totalOther, currency: otherCurrency }} />
+      <Money smallCode money={{ amount: negate(totalOther), currency: otherCurrency }} />
     </span>
   )
 }
 
 /** The amount of a stacked row: what is left of the budget, or without one, what was spent. */
-function rowAmount(project: Project) {
+function rowAmount(project: Project, words: readonly string[]) {
   const line = budgetOf(project)
-  if (line) return <LeftAmount smallCode line={line} />
-  return <Amount smallCode money={{ amount: project.total, currency: project.currency }} unit="spent" />
+  if (line) return <LeftAmount smallCode line={line} units={words} />
+  return (
+    <Amount
+      smallCode
+      money={{ amount: negate(project.total), currency: project.currency }}
+      unit="spent"
+      units={words}
+    />
+  )
 }
 
-const COLUMNS: Column<Project>[] = [
+/** The amounts keep the room of the widest word that these projects have, and no more. */
+const columnsOf = (words: readonly string[]): Column<Project>[] => [
   {
     header: 'Project',
     width: 'minmax(0, 1fr)',
@@ -92,24 +106,25 @@ const COLUMNS: Column<Project>[] = [
     end: true,
     cell: (project) => (
       <>
-        <strong className={styles.amount}>
-          <Money smallCode money={{ amount: project.total, currency: project.currency }} />
-        </strong>
+        <span className={styles.amount}>
+          <Money smallCode money={{ amount: negate(project.total), currency: project.currency }} />
+        </span>
         <span className={styles.small}>
-          or <Money smallCode money={{ amount: project.totalOther, currency: project.otherCurrency }} />
+          or <Money smallCode money={{ amount: negate(project.totalOther), currency: project.otherCurrency }} />
         </span>
       </>
     ),
   },
   { header: 'Budget state', width: '0', phone: 'detail', stackedOnly: true, cell: budgetLine },
   { header: 'Entries and second currency', width: '0', phone: 'detail', stackedOnly: true, cell: moreLine },
-  { header: 'Left or spent', width: '0', phone: 'value', stackedOnly: true, cell: rowAmount },
+  { header: 'Left or spent', width: '0', phone: 'value', stackedOnly: true, cell: (project) => rowAmount(project, words) },
 ]
 
 export default function Projects() {
   const { data, isError, refetch } = useProjects()
   const [adding, setAdding] = useState(false)
   const entries = useMemo(() => toEntries(data ?? []), [data])
+  const columns = useMemo(() => columnsOf([...new Set((data ?? []).map(wordOf))]), [data])
   return (
     <>
       <PageHeader
@@ -125,7 +140,7 @@ export default function Projects() {
           </p>
           <DataList
             label="Projects"
-            columns={COLUMNS}
+            columns={columns}
             entries={entries}
             classOf={() => own.row!}
             emptyText="No projects yet."

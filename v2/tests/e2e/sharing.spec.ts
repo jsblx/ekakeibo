@@ -22,6 +22,15 @@ test.afterEach(async () => {
   app = undefined
 })
 
+test('the signed-in app has no Net worth: not in the navigation, not under More, not at its address', async ({ page }) => {
+  await signIn(page, origin, 'alex@example.com')
+  await page.goto(`${origin}/more`)
+  await expect(page.getByRole('main').getByRole('link', { name: 'Categories', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Net worth' })).toHaveCount(0)
+  await page.goto(`${origin}/net-worth`)
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+})
+
 test('a new person signs in to an empty app, and out again', async ({ page }) => {
   const problems: string[] = []
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
@@ -120,7 +129,7 @@ test('two people form a group and share one of two accounts', async ({ page, bro
   const choices = other.getByRole('dialog', { name: 'Which account?' }).getByRole('button')
   await expect(choices).toHaveText([
     'All accounts',
-    /^Everyday chequing CAD\s-?[\d,]+\.\d\d$/,
+    /^Everyday chequing -?C\$[\d,]+\.\d\d$/,
     /^Not in an account Lent, owed or paid ahead 0 entries$/,
   ])
   await other.context().close()

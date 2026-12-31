@@ -65,8 +65,12 @@ test('says why when the file cannot be made, and saves nothing', async ({ page }
   await page.route('**/api/export?*', (route) => route.fulfill({ status: 429, json: { error: 'too_many_requests' } }))
   let downloads = 0
   page.on('download', () => downloads++)
-  await page.getByRole('button', { name: 'Download CAD file' }).click()
+  const button = page.getByRole('button', { name: 'Download CAD file' })
+  const before = await button.boundingBox()
+  await button.click()
   await expect(page.getByRole('alert')).toHaveText('Too many requests. Wait a minute and try again.')
+  // A pop-up over the page: the button stays where it was.
+  expect(await button.boundingBox()).toEqual(before)
 
   // A page that is not from our server, as hotel Wi-Fi answers, is not saved as a spreadsheet.
   await page.route('**/api/export?*', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Log in</p>' }))

@@ -43,4 +43,4 @@ export function amountTone(line: Pick<BudgetLine, 'kind' | 'used' | 'budgetToDat
 
 /** What remains of the budget to date, in words instead of a sign. */
 export const remainingWords = (kind: BudgetLine['kind'], remaining: string) =>
-  signOf(remaining) < 0 ? (kind === 'income' ? 'above plan' : 'over') : kind === 'income' ? 'to come' : 'left'
+  signOf(remaining) < 0 ? (kind === 'income' ? 'extra' : 'over') : kind === 'income' ? 'to come' : 'left'

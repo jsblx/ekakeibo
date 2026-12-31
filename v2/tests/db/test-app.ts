@@ -5,6 +5,7 @@ import { localSignIn } from '../../local/sign-in.ts'
 import { asServerRole, prepareDatabase } from '../../scripts/prepare-database.ts'
 import { createApp } from '../../server/app.ts'
 import { createDatabase, createPool, type Database } from '../../server/database.ts'
+import type { SignInMethod } from '../../server/sign-in.ts'
 import { createThrowawayDatabase } from './throwaway-database.ts'
 
 const ORIGIN = 'http://app.test'
@@ -86,14 +87,19 @@ export interface TestApp {
 
 /**
  * The whole server on a new database. With `skipRules`, it connects as the owner of the tables, for
- * whom row level security does not count: then only the checks of the server itself are left.
+ * whom row level security does not count: then only the checks of the server itself are left. With
+ * `signInMethod`, that is the way in instead of the test-only sign-in, and `person` cannot be used.
  */
-export async function createTestApp({ skipRules = false, code }: { skipRules?: boolean; code?: string } = {}): Promise<TestApp> {
+export async function createTestApp({
+  skipRules = false,
+  code,
+  signInMethod = localSignIn({ code }),
+}: { skipRules?: boolean; code?: string; signInMethod?: SignInMethod } = {}): Promise<TestApp> {
   const { pool: owner, url, drop } = await createThrowawayDatabase()
   await prepareDatabase(owner)
   const serverPool = createPool(asServerRole(url))
   const database = skipRules ? createDatabase(owner, () => Promise.resolve()) : createDatabase(serverPool)
-  const app = createApp({ checkDatabase: database.check, database, signInMethod: localSignIn({ code }), trustedProxies: 1 })
+  const app = createApp({ checkDatabase: database.check, database, signInMethod, trustedProxies: 1 })
   return {
     owner,
     serverPool,
@@ -114,31 +120,6 @@ export async function createTestApp({ skipRules = false, code }: { skipRules?: b
       await drop()
     },
   }
-}
-
-/**
- * A note on an account, as they were written before notes were on payments. The app has no way left to
- * add one, so it goes straight into the table.
- */
-export async function addOldNote(
-  owner: Pool,
-  note: {
-    accountId: string
-    categoryId: string | null
-    date: string
-    description: string
-    amount: string
-    currency: string
-  },
-  author?: Visitor,
-): Promise<string> {
-  const { rows } = await owner.query<{ id: string }>(
-    `insert into ekakeibo.notes (author_id, owner_id, account_id, category_id, date, description, amount, currency)
-     select coalesce($1, a.owner_id), a.owner_id, a.id, $3, $4, $5, $6, $7 from ekakeibo.accounts a where a.id = $2
-     returning id`,
-    [author?.id ?? null, note.accountId, note.categoryId, note.date, note.description, note.amount, note.currency],
-  )
-  return rows[0]!.id
 }
 
 const byte = () => Math.floor(Math.random() * 254) + 1

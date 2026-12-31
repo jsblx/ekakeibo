@@ -47,6 +47,18 @@
   flex: 1;
 }
 
+/* A scale that does not start at zero: its mark lies along the base, in the height that the bars have. */
+.bars[data-cut] {
+  padding-bottom: 14px;
+}
+
+.bars [data-scale-cut] {
+  position: absolute;
+  flex: none;
+  padding-inline: 0;
+  color: var(--color-on-field-muted);
+}
+
 .bars i {
   position: absolute;
   left: 50%;
@@ -86,7 +98,7 @@
 
 .names .on {
   color: var(--color-on-field);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .compared {
@@ -94,31 +106,148 @@
   font-size: var(--text-label);
 }
 
-.switch {
+/* The spending by category: a hundred squares, and beside them what their colours are. */
+.waffle {
   display: flex;
   align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+/* Ten by ten, filled row by row from the top. */
+.squares {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(10, 7px);
+  grid-auto-rows: 7px;
+  gap: 2px;
+}
+
+.squares i {
+  border-radius: 1px;
+}
+
+.waffle ul {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-label);
+  line-height: 22px;
+}
+
+.waffle li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.waffle li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waffle li b {
+  font-weight: 600;
+}
+
+.waffle li i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* The larger the part, the lighter, and the last is hollow: never text, only the squares. */
+.slice0 {
+  background-color: var(--color-graph);
+}
+
+.slice1 {
+  background-color: var(--color-graph-muted);
+}
+
+.slice2 {
+  background-color: color-mix(in srgb, var(--color-graph-muted) 60%, var(--color-field));
+}
+
+.slice3 {
+  box-shadow: inset 0 0 0 1px var(--color-on-field-muted);
+}
+
+.waffle li span,
+.waffle li b {
+  color: var(--color-on-field);
+}
+
+/* The name of the graph, which a tap changes. */
+.switch {
   margin: 0 calc(-1 * var(--space-2));
 }
 
-.switch button {
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  background: none;
-  border: 0;
+/* Every category of the month, under the graph while it fills the page. */
+.categories {
+  margin-top: var(--space-3);
+  font-size: var(--text-label);
+}
+
+.categories h3 {
+  margin: var(--space-3) 0 var(--space-1);
   color: var(--color-on-field-muted);
   font-size: var(--text-label);
   font-weight: 600;
 }
 
-.switch button[aria-pressed='true'] {
-  color: var(--color-on-field);
-  text-decoration: underline 2px;
-  text-underline-offset: 6px;
+.categories ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.switch span {
-  margin-left: auto;
-  padding-right: var(--space-2);
+.categories li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.categories li i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.categories li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.categories li b {
+  font-weight: 600;
+}
+
+.categories li small {
+  flex: none;
+  width: 4ch;
   color: var(--color-on-field-muted);
-  font-size: var(--text-small);
+  font-size: inherit;
+  text-align: right;
+}
+
+.categories p {
+  margin: 0;
+  color: var(--color-on-field-muted);
+}
+
+/* The savings rates, under the month against its average. */
+.rates {
+  margin-top: var(--space-3);
 }

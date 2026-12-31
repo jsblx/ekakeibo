@@ -70,7 +70,7 @@ test('the dark version has its own value for every plain colour', () => {
 })
 
 test('colours come only from tokens.css, and every name that is used exists', () => {
-  const own = new Set(['--columns', '--count', '--cell', '--name']) // set by their components
+  const own = new Set(['--columns', '--count', '--cell', '--name', '--hero-room']) // set by their components
   const problems: string[] = []
   for (const file of styleSheets) {
     const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '')
@@ -118,8 +118,8 @@ test('the font comes from the pinned package, with its licence', () => {
     expect(readFileSync(inPackage(files[i]!)).subarray(0, 4).toString()).toBe('wOF2')
     // As the package says, or some characters would fall back to the font of the device.
     expect(face.range).toBe(published.find(({ url }) => url === `./${files[i]}`)!.range)
-    // The package goes to 900, which "bolder" asks for: heavier than the look.
-    expect(face.body).toContain('font-weight: 400 800;')
+    // Semi-bold is the heaviest of the look; the package goes to 900.
+    expect(face.body).toContain('font-weight: 400 600;')
     expect(face.body).toContain('font-stretch: 75% 100%;')
   })
 

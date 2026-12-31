@@ -8,6 +8,7 @@ import { DataContext } from '../../app/data/queries.ts'
 import { monthlyReport } from '../../app/data/reports.ts'
 import type { Account, DataSource } from '../../app/data/types.ts'
 import Reports from '../../app/routes/reports.tsx'
+import { moreFromServer } from '../more-from-server.ts'
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -76,7 +77,7 @@ async function show(report: ReturnType<typeof reportOf>, { phone = true } = {}) 
   )
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DataContext value={source}>
+      <DataContext value={moreFromServer(source)}>
         <RouterProvider router={router} />
       </DataContext>
     </QueryClientProvider>,
@@ -99,8 +100,8 @@ const facts = (month: string) => [...rowOf(month).querySelectorAll('dl > div')].
 test('a full past year has its twelve months, the newest first', async () => {
   await show(reportOf(2029, { '2029-01': '500.00', '2029-12': '812.40' }))
   expect(months()).toHaveLength(12)
-  expect(months()[0]).toBe('Dec +CAD 812.40')
-  expect(months()[11]).toBe('Jan +CAD 500.00')
+  expect(months()[0]).toBe('Dec +C$812.40')
+  expect(months()[11]).toBe('Jan +C$500.00')
   expect(text(list())).not.toContain('so far')
   expect(screen.getByText('The full table, every item by every month, opens on a bigger screen.')).toBeTruthy()
   expect(screen.queryByRole('table', { name: 'Actual by month' })).toBeNull()
@@ -109,37 +110,37 @@ test('a full past year has its twelve months, the newest first', async () => {
 test('the current year has no month that is still to come, and says which is not over', async () => {
   await show(reportOf(2030, { '2030-06': '100.00' }))
   expect(months().map((one) => one.slice(0, 3))).toEqual(['Jun', 'May', 'Apr', 'Mar', 'Feb', 'Jan'])
-  expect(months()[0]).toBe('Junso far +CAD 100.00')
+  expect(months()[0]).toBe('Junso far +C$100.00')
 })
 
 test('a year with nothing in it still lists its months', async () => {
   await show(reportOf(2029))
   expect(months()).toHaveLength(12)
-  expect(months().every((one) => one.endsWith(' CAD 0.00'))).toBe(true)
+  expect(months().every((one) => one.endsWith(' C$0.00'))).toBe(true)
   fireEvent.click(row('Mar'))
-  expect(facts('Mar')).toEqual(['Money at the endCAD 1,000.00'])
+  expect(facts('Mar')).toEqual(['Money at the endC$1,000.00'])
 })
 
 test('a month with more out than in is marked, also by its sign', async () => {
   await show(reportOf(2029, { '2029-03': '100.00' }, { '2029-03': '-318.30' }))
   expect(within(rowOf('Mar')).getByText('218.30', { exact: false, selector: '[data-tone=over]' })).toBeTruthy()
-  expect(months()[9]).toBe('Mar -CAD 218.30')
+  expect(months()[9]).toBe('Mar -C$218.30')
   expect(rowOf('Apr').querySelector('[data-tone]')).toBeNull()
 })
 
 test('a tap shows the figures of a month, with transfers only where there were some', async () => {
   await show(reportOf(2029, { '2029-01': '500.00' }, {}, { '2029-02': '-200.00' }))
   fireEvent.click(row('Feb'))
-  expect(facts('Feb')).toEqual(['Transfers-CAD 200.00', 'Money at the endCAD 1,300.00'])
+  expect(facts('Feb')).toEqual(['Transfers-C$200.00', 'Money at the endC$1,300.00'])
   fireEvent.click(row('Jan'))
-  expect(facts('Jan')).toEqual(['Money at the endCAD 1,500.00'])
+  expect(facts('Jan')).toEqual(['Money at the endC$1,500.00'])
   expect(facts('Feb')).toEqual([])
 })
 
 test('without transfers a tap shows the money at the end alone', async () => {
   await show(reportOf(2029, { '2029-01': '500.00' }))
   fireEvent.click(row('Feb'))
-  expect(facts('Feb')).toEqual(['Money at the endCAD 1,500.00'])
+  expect(facts('Feb')).toEqual(['Money at the endC$1,500.00'])
 })
 
 test('holding a month offers the way to it in Cash Flow', async () => {

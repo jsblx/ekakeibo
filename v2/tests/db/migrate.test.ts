@@ -1,10 +1,10 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Pool } from 'pg'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { createApp } from '../../server/app.ts'
-import { migrate } from '../../server/migrate.ts'
+import { migrate, migrationsDir } from '../../server/migrate.ts'
 import { createThrowawayDatabase } from './throwaway-database.ts'
 
 let pool: Pool
@@ -44,6 +44,36 @@ describe('the migrations of this repository', () => {
     )
     expect(rows[0]?.allowed).toBe(false)
   })
+
+  test('drop the old notes, and what is in no account is still numbered after what was there', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'ekakeibo-before-'))
+    try {
+      const before = (await readdir(migrationsDir)).filter((name) => name < '0494')
+      for (const name of before) await cp(path.join(migrationsDir, name), path.join(dir, name))
+      await migrate(pool, dir)
+
+      const { rows: people } = await pool.query<{ id: string }>(
+        `insert into ekakeibo.people (email, display_name) values ('owner@example.com', 'owner') returning id`,
+      )
+      const add = (description: string) =>
+        pool.query(
+          `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', $2, 1, 'CAD')`,
+          [people[0]!.id, description],
+        )
+      await add('Before')
+
+      expect(await migrate(pool)).toContain('0494_drop_notes.sql')
+      const { rows } = await pool.query(
+        `select to_regclass('ekakeibo.notes') as "table", to_regclass('ekakeibo.notes_seq_seq') as sequence`,
+      )
+      expect(rows).toEqual([{ table: null, sequence: null }])
+      await add('After')
+      const { rows: entries } = await pool.query('select description from ekakeibo.loose_entries order by seq')
+      expect(entries).toEqual([{ description: 'Before' }, { description: 'After' }])
+    } finally {
+      await rm(dir, { recursive: true })
+    }
+  })
 })
 
 describe('the migration runner', () => {
@@ -71,6 +101,27 @@ describe('the migration runner', () => {
     await migrate(pool, dir)
     await rm(path.join(dir, '0001_first.sql'))
     await expect(migrate(pool, dir)).rejects.toThrow('its file is missing')
+  })
+
+  test('refuses a new file numbered below the highest applied one, and applies nothing', async () => {
+    await writeFile(path.join(dir, '0003_third.sql'), 'create table third (id int);')
+    await migrate(pool, dir)
+    await writeFile(path.join(dir, '0002_second.sql'), 'create table second (id int);')
+    await writeFile(path.join(dir, '0004_fourth.sql'), 'create table fourth (id int);')
+    await expect(migrate(pool, dir)).rejects.toThrow(
+      'Migration 0002_second.sql sorts below 0003_third.sql, the highest one already applied. Renumber it higher.',
+    )
+    const { rows } = await pool.query(`select to_regclass('second') as second, to_regclass('fourth') as fourth`)
+    expect(rows[0]).toEqual({ second: null, fourth: null })
+    const { rows: seen } = await pool.query<{ name: string }>('select name from public.schema_migrations order by name')
+    expect(seen.map((row) => row.name)).toEqual(['0001_first.sql', '0003_third.sql'])
+  })
+
+  test('applies a new file numbered above the highest applied one', async () => {
+    await writeFile(path.join(dir, '0003_third.sql'), 'create table third (id int);')
+    await migrate(pool, dir)
+    await writeFile(path.join(dir, '0004_fourth.sql'), 'create table fourth (id int);')
+    expect(await migrate(pool, dir)).toEqual(['0004_fourth.sql'])
   })
 
   test('refuses a file name without a number', async () => {

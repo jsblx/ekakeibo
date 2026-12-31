@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { addMonths } from '../app/data/dates.ts'
 import { fromMinorUnits } from '../app/data/money.ts'
@@ -27,7 +28,7 @@ export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { t
 }
 
 /** Every other record belongs to one of these. */
-const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'loose_entries', 'groups', 'dismissed_suggestions', 'budget_months'].map(
+const RECORDS = ['accounts', 'categories', 'projects', 'loose_entries', 'groups', 'dismissed_suggestions', 'budget_months'].map(
   (table) => `ekakeibo.${table}`,
 )
 
@@ -78,7 +79,6 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     ['accounts', 'owner_id'],
     ['categories', 'owner_id'],
     ['projects', 'owner_id'],
-    ['notes', 'author_id'],
     ['loose_entries', 'owner_id'],
     // After the categories: deleting a budget still adds to it.
     ['budget_months', 'owner_id'],
@@ -115,7 +115,10 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
 
   // OPENING is enough for 24 months of spending.
   const accounts = new Map<string, string>()
-  for (const { id, name, currency } of ACCOUNTS) {
+  // Only the owner's own. The joint account of the sample belongs to somebody else there, whose
+  // categories its payments have; here it would become one more account of the owner, without categories.
+  const own = ACCOUNTS.filter(({ isMine }) => isMine)
+  for (const { id, name, currency } of own) {
     const { rows } = await client.query<{ id: string }>(
       `insert into ekakeibo.accounts (owner_id, name, currency, opening_balance, created_at)
        values ($1, $2, $3, $4, clock_timestamp()) returning id`,
@@ -175,20 +178,26 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     )
   }
 
-  const { transactions, looseEntries, notes } = makeRecords(today, MONTHS)
+  const { transactions: all, looseEntries } = makeRecords(today, MONTHS)
+  const transactions = all.filter((t) => accounts.has(t.accountId))
   // In the order of the days, so that the order within a day looks like it was typed in.
   transactions.sort((a, b) => a.date.localeCompare(b.date))
+  // The parts of a split placeholder share one id, as the parts of any split do.
+  const splits = new Map<string, string>()
+  const splitOf = (id?: string) => (id ? (splits.get(id) ?? splits.set(id, randomUUID()).get(id)!) : null)
   await client.query(
-    `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount)
-     select $1, r.* from unnest($2::uuid[], $3::uuid[], $4::date[], $5::text[], $6::numeric[]) as r`,
+    `insert into ekakeibo.transactions (owner_id, account_id, category_id, date, description, amount, is_note, split_id)
+     select $1, r.* from unnest($2::uuid[], $3::uuid[], $4::date[], $5::text[], $6::numeric[], $7::boolean[], $8::uuid[]) as r`,
     [
       owner,
       transactions.map((t) => accounts.get(t.accountId)),
-      // A few have no category yet, as after a real month.
-      transactions.map((t, i) => (i % 97 === 0 ? null : categories.get(t.categoryId!))),
+      // A few have no category yet, as after a real month. A placeholder keeps what was entered.
+      transactions.map((t, i) => (i % 97 === 0 && !t.isNote ? null : categories.get(t.categoryId!))),
       transactions.map((t) => t.date),
       transactions.map((t) => t.description),
       transactions.map((t) => t.money.amount),
+      transactions.map((t) => t.isNote),
+      transactions.map((t) => splitOf(t.splitId)),
     ],
   )
   looseEntries.sort((a, b) => a.date.localeCompare(b.date))
@@ -205,21 +214,6 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
       looseEntries.map((entry) => entry.note),
     ],
   )
-  await client.query(
-    `insert into ekakeibo.notes (owner_id, author_id, account_id, category_id, date, description, amount, currency)
-     select $1, $2, r.* from unnest($3::uuid[], $4::uuid[], $5::date[], $6::text[], $7::numeric[], $8::text[]) as r`,
-    [
-      owner,
-      member,
-      notes.map((note) => accounts.get(note.accountId)),
-      notes.map((note) => categories.get(note.item!)),
-      notes.map((note) => note.date),
-      notes.map((note) => note.description),
-      notes.map((note) => note.money.amount),
-      notes.map((note) => note.money.currency),
-    ],
-  )
-
   const { rows: projects } = await client.query<{ id: string }>(
     `insert into ekakeibo.projects (owner_id, name, currency, other_currency, budget)
      values ($1, 'Family house repair', 'CAD', 'PHP', 30000), ($1, 'Garden shed', 'CAD', 'USD', null) returning id`,
@@ -255,5 +249,11 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
       entries.map((entry) => entry.rate),
     ],
   )
-  return { transactions: transactions.length, notes: looseEntries.length + notes.length, entries: entries.length }
+  return {
+    transactions: transactions.length,
+    // Payments that are placeholders, each counted once, whatever the number of its parts.
+    notes: new Set(transactions.filter((t) => t.isNote).map((t) => t.splitId ?? t.id)).size,
+    looseEntries: looseEntries.length,
+    entries: entries.length,
+  }
 }

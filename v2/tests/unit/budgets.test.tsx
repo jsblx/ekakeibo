@@ -10,6 +10,9 @@ import type { BudgetLine, BudgetMonth, DataSource } from '../../app/data/types.t
 import Budgets from '../../app/routes/budgets.tsx'
 import styles from '../../app/components/budgetRows.module.css'
 import graphStyles from '../../app/components/BudgetGraph.module.css'
+import { BudgetDetails } from '../../app/components/BudgetGraph.tsx'
+import { daysLeft, leftPerDay, paceShare } from '../../app/data/budget-figures.ts'
+import { createSampleSource } from '../../app/data/sample/source.ts'
 
 // jsdom has no layout, so every row is given a height, and it cannot scroll. It has no windows either.
 beforeEach(() => {
@@ -114,7 +117,7 @@ const LINES = [
 const listed = () =>
   [...screen.getByRole('table', { name: 'Budgets' }).querySelectorAll('[data-row-button]')].map((button) => {
     const row = button.closest('[role=row]')!.textContent
-    return `${row.includes('PHP') ? 'PHP' : 'CAD'} ${button.getAttribute('aria-label')}`
+    return `${row.includes('₱') ? 'PHP' : 'CAD'} ${button.getAttribute('aria-label')}`
   })
 
 function choosePhp() {
@@ -143,7 +146,7 @@ test('a search that only matches in another currency than the one shown says whi
   await screen.findByRole('table', { name: 'Budgets' })
   searchFor('jeep')
   await waitFor(() => expect(listed()).toEqual(['PHP Jeepney']))
-  expect(screen.getByText('PHP', { selector: '[data-currency]' })).toBeTruthy()
+  expect(screen.getByText('₱', { selector: '[data-currency]' })).toBeTruthy()
   expect(screen.getByText('1 budget in PHP')).toBeTruthy()
 })
 
@@ -156,7 +159,7 @@ test('a type that only another currency has shows that one, not "No budgets matc
   expect(screen.queryByText('No budgets match.')).toBeNull()
   expect(listed()).toEqual(['PHP Coffee', 'PHP Jeepney'])
   // The figure is there, and names it. CAD has no yearly budget, so it is not offered.
-  expect(document.querySelector('[data-hero]')!.textContent).toContain('PHP')
+  expect(document.querySelector('[data-hero]')!.textContent).toContain('₱')
   expect(screen.queryByRole('button', { name: /^Currency: / })).toBeNull()
 })
 
@@ -170,54 +173,90 @@ const MONTHS: BudgetMonth[] = Array.from({ length: 12 }, (_, i) => ({
 const slider = () => screen.findByRole<HTMLInputElement>('slider', { name: /^Spent against budget/ })
 const columns = () => [...document.querySelectorAll('[data-month]')]
 
-test('the graph has a bar for each month and its budget, and marks the months that went over', async () => {
+test('the graph has a bar for each month and a line for the budgets, and marks the months that went over', async () => {
   show([budget({})], MONTHS)
   const input = await slider()
   expect(columns().map((column) => column.getAttribute('data-month'))).toEqual(MONTHS.map(({ month }) => month))
   // An arrow only where more was spent than what was planned then, also by one cent.
   expect(columns().flatMap((column, i) => (column.querySelector('u') ? [i] : []))).toEqual([5, 11])
-  // Before budgets were kept, the line is dashed and at today's budget, however much was spent.
-  const guessed = columns().flatMap((column, i) => (column.querySelector(`em.${graphStyles.guess}`) ? [i] : []))
-  expect(guessed).toEqual([0, 1])
-  // The largest of all is the whole height: 500 spent, so a budget of 100 is a fifth of it.
-  expect((columns()[0]!.querySelector('i') as HTMLElement).style.height).toBe('100%')
-  expect((columns()[0]!.querySelector('em') as HTMLElement).style.bottom).toBe('20%')
-  expect((columns()[11]!.querySelector('em') as HTMLElement).style.bottom).toBe('20%')
+  // The budgets are one line through the middle of each month. Before budgets were kept it is dashed
+  // and at today's budget, however much was spent. The scale starts at zero here, as the smallest
+  // amount is far below the largest, and ends a tenth of what lies between them above the largest:
+  // at 546, so 500 spent is 92% of the height and a budget of 100 is 18%.
+  const line = (which: string) => document.querySelector(`polyline[data-budget="${which}"]`)!
+  expect(line('guessed').getAttribute('class')).toBe(graphStyles.guess)
+  expect(line('guessed').getAttribute('points')).toBe('0.5,82 1.5,82 2.5,82')
+  expect(line('kept').getAttribute('points')).toBe(
+    '2.5,82 3.5,82 4.5,82 5.5,78 6.5,82 7.5,82 8.5,82 9.5,82 10.5,82 11.5,82',
+  )
+  expect((columns()[0]!.querySelector('i') as HTMLElement).style.height).toBe('92%')
+  expect(document.querySelector('[data-cut], [data-scale-cut]')).toBeNull()
   expect(screen.getByText('Dashed: today’s budget, not that of then.')).toBeTruthy()
   expect(input.getAttribute('aria-label')).toMatch(/Over the budget in \w+ \d{4} and \w+ \d{4}$/)
+})
+
+/** Months that are much alike: between 4,200 and 5,000 spent, against a budget of 4,800. */
+const ALIKE: BudgetMonth[] = ['4200.00', '4600.00', '5000.00', '4400.00'].map((spent, i) => ({
+  month: addMonths(today().slice(0, 7), i - 3),
+  spent,
+  budget: '4800.00',
+}))
+const heights = () => columns().map((column) => parseFloat((column.querySelector('i') as HTMLElement).style.height))
+
+test('months of similar spending are zoomed in on, and the graph says where its scale starts', async () => {
+  show([budget({})], ALIKE)
+  const input = await slider()
+  // From 4,200 less 15% of the 800 between the months, to 5,000 and 10% more: 4,080 to 5,080.
+  expect(heights()).toEqual([12, 52, 92, 32])
+  expect(Math.min(...heights())).toBeLessThan(Math.max(...heights()) / 2)
+  // The budget and the arrow of the month that went over are on the same scale.
+  expect(document.querySelector('polyline[data-budget="kept"]')!.getAttribute('points')).toBe('0.5,28 1.5,28 2.5,28 3.5,28')
+  expect((columns()[2]!.querySelector('u') as HTMLElement).style.bottom).toBe('92%')
+  expect(document.querySelector(`.${graphStyles.bars}`)!.hasAttribute('data-cut')).toBe(true)
+  expect(document.querySelector('[data-scale-cut]')!.textContent).toBe('from C$4,080.00')
+  expect(input.getAttribute('aria-label')).toMatch(/; the scale starts at C\$4,080\.00, not at zero$/)
+})
+
+test('with a month in which nothing was spent the scale starts at zero, without the mark', async () => {
+  show([budget({})], [...ALIKE.slice(0, 3), { ...ALIKE[3]!, spent: '0.00' }])
+  const input = await slider()
+  expect(heights()).toEqual([84, 92, 100, 0])
+  expect(document.querySelector('[data-cut], [data-scale-cut]')).toBeNull()
+  expect(input.getAttribute('aria-label')).not.toContain('scale starts')
 })
 
 test('the slider of the graph reads out each month with both amounts', async () => {
   show([budget({})], MONTHS)
   const input = await slider()
   const said = () => input.getAttribute('aria-valuetext')!.replaceAll('\u00a0', ' ')
-  expect(said()).toMatch(/so far: CAD 100\.01 spent, CAD 100\.00 budget, CAD 0\.01 over$/)
+  expect(said()).toMatch(/so far: -C\$100\.01 spent, C\$100\.00 budget, C\$0\.01 over$/)
   fireEvent.change(input, { target: { value: '5' } })
-  expect(said()).toMatch(/: CAD 130\.00 spent, CAD 120\.00 budget, CAD 10\.00 over$/)
+  expect(said()).toMatch(/: -C\$130\.00 spent, C\$120\.00 budget, C\$10\.00 over$/)
   fireEvent.change(input, { target: { value: '4' } })
-  expect(said()).toMatch(/: CAD 40\.00 spent, CAD 100\.00 budget, CAD 60\.00 under$/)
+  expect(said()).toMatch(/: -C\$40\.00 spent, C\$100\.00 budget, C\$60\.00 under$/)
   fireEvent.change(input, { target: { value: '0' } })
-  expect(said()).toMatch(/: CAD 500\.00 spent, the budget of then is not known, today’s budget is CAD 100\.00$/)
+  expect(said()).toMatch(/: -C\$500\.00 spent, the budget of then is not known, today’s budget is C\$100\.00$/)
 })
 
-test('a tap on the figure switches the graph, and so do the two names; a drag does not', async () => {
+test('a tap on the figure switches the graph, and so does its name; a drag does not', async () => {
   show([budget({ used: '40.00' })], MONTHS)
   await slider()
   const hero = document.querySelector('[data-hero]')!
-  const pressed = () => within(screen.getByRole('group', { name: 'Graph' })).getByRole('button', { pressed: true })
-  expect(pressed().textContent).toBe('Month by month')
+  const pressed = () => within(screen.getByRole('group', { name: 'Graph' })).getByRole('button')
+  expect(pressed().textContent).toBe('Monthly')
 
   fireEvent.click(hero.querySelector('dl')!)
   expect(pressed().textContent).toBe('Used so far')
   expect(screen.queryByRole('slider')).toBeNull()
   expect(hero.textContent).toContain('Yearly budgets count from January.')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  expect(pressed().querySelectorAll('i')).toHaveLength(2)
+  fireEvent.click(pressed())
   expect(screen.getByRole('slider')).toBeTruthy()
 
   fireEvent.pointerDown(hero, { clientX: 10, clientY: 10 })
   fireEvent.click(hero, { clientX: 90, clientY: 10, detail: 1 })
-  expect(pressed().textContent).toBe('Month by month')
+  expect(pressed().textContent).toBe('Monthly')
 })
 
 test('a slow slide over the months reads them, a quick swipe changes the currency', async () => {
@@ -252,7 +291,7 @@ async function factsOf(name: string) {
   return Object.fromEntries(
     [...facts].map((fact) => [
       fact.querySelector('dt')!.textContent,
-      fact.querySelector('dd')!.textContent.replaceAll('CAD\u00a0', ''),
+      fact.querySelector('dd')!.textContent.replaceAll('C$', ''),
     ]),
   )
 }
@@ -265,7 +304,7 @@ test('a tap on a row says the exact share, the month, a sum per day and the even
       budget({ item: 'Coffee', budgetToDate: '70.00', used: '78.65', remaining: '-8.65', accrued: '38.39' }),
     ])
     expect(await factsOf('Groceries')).toEqual({
-      Spent: '451.80 of 600.00',
+      Spent: '-451.80 of 600.00',
       Left: '24.7% (low is under 25%)',
       'Counts for': 'December',
       // 148.20 over the 14 days after the 17th, cut to the cent.
@@ -273,7 +312,7 @@ test('a tap on a row says the exact share, the month, a sum per day and the even
       'On an even pace': '329.03 by today',
     })
     expect(await factsOf('Coffee')).toEqual({
-      Spent: '78.65 of 70.00',
+      Spent: '-78.65 of 70.00',
       'Over by': '12.3%',
       'Counts for': 'December',
       'On an even pace': '38.39 by today',
@@ -335,7 +374,7 @@ test('the figure and its graph stay while the filters match no budget', async ()
   choosePhp()
   const figure = () => document.querySelector('[data-hero] dl')?.textContent
   const before = figure()
-  expect(before).toContain('PHP')
+  expect(before).toContain('₱')
   filterBy('Food')
   filterBy('Yearly')
   expect(await screen.findByText('No budgets match.')).toBeTruthy()
@@ -355,8 +394,8 @@ test('choosing a currency at the figure keeps the focus on its button', async ()
 test('the graph starts at this month again after it was switched away', async () => {
   show([budget({})], MONTHS)
   fireEvent.change(await slider(), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
   fireEvent.click(screen.getByRole('button', { name: 'Used so far' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
   expect((await slider()).value).toBe('11')
 })
 
@@ -368,4 +407,66 @@ test('the actions of a row lead to its transactions, in the currency of the budg
   await waitFor(() => expect(router.state.location.pathname).toBe('/transactions'))
   const query = new URLSearchParams(router.state.location.search)
   expect(Object.fromEntries(query)).toEqual({ category: 'coffee id', currency: 'PHP' })
+})
+
+test('the pace is the share of the month, or of the year so far, that has passed', () => {
+  // The 15th of 30 days.
+  expect(paceShare('monthly', '2030-06-15')).toBe(50)
+  expect(paceShare('monthly', '2030-12-31')).toBe(100)
+  // A yearly budget runs from January to the end of this month: 31 of 59 days.
+  expect(paceShare('yearly', '2030-01-31')).toBe(100)
+  expect(paceShare('yearly', '2030-02-01')).toBeCloseTo((32 / 59) * 100)
+})
+
+test('what is left per day is spread over the days after today, cut to the cent', () => {
+  expect(daysLeft('2030-12-17')).toBe(14)
+  expect(leftPerDay('148.20', '2030-12-17', 'CAD')).toBe('10.58')
+  // Nothing to spread where nothing is left, or on the last day.
+  expect(leftPerDay('-8.65', '2030-12-17', 'CAD')).toBeNull()
+  expect(leftPerDay('0.00', '2030-12-17', 'CAD')).toBeNull()
+  expect(leftPerDay('148.20', '2030-12-31', 'CAD')).toBeNull()
+})
+
+test('the full page has a bar with a pace mark for each sample budget, those over first, and the figures', async () => {
+  const today = '2030-06-15'
+  const source = createSampleSource({ today })
+  const lines = (await source.listBudgets({})).lines.filter((line) => line.currency === 'CAD' && line.kind === 'spending')
+  const months = (await source.listBudgetMonths({ from: '2029-07', until: '2030-06' })).find((one) => one.currency === 'CAD')!.months
+  const { container } = render(<BudgetDetails currency="CAD" lines={lines} months={months} today={today} />)
+
+  const bars = [...container.querySelectorAll<HTMLElement>('[data-budget-bar]')]
+  expect(lines.length).toBeGreaterThan(1)
+  expect(bars.map((bar) => bar.dataset.budgetBar).sort()).toEqual(lines.map((line) => line.item).sort())
+  // The mark is at the pace, within the part of the bar that is the budget.
+  for (const bar of bars) {
+    const line = lines.find((one) => one.item === bar.dataset.budgetBar)!
+    const left = parseFloat(bar.querySelector<HTMLElement>('[data-pace]')!.style.left)
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThanOrEqual(paceShare(line.period, today))
+  }
+  const over = bars.map((bar) => bar.dataset.over === 'true')
+  expect(over).toEqual([...over].sort((a, b) => Number(b) - Number(a)))
+
+  // The figures of the month, and each month of the graph as numbers.
+  expect(screen.getByText('Budgeted').nextElementSibling!.textContent).toMatch(/^C\$[\d,]+\.\d\d$/)
+  expect(screen.getByText('Spent', { selector: 'dt' }).nextElementSibling!.textContent).toMatch(/^-C\$/)
+  expect(container.querySelector('[data-days-left]')!.textContent).toMatch(/^15 days to go/)
+  expect(within(screen.getByRole('heading', { name: 'Month by month' }).parentElement!).getAllByRole('row')).toHaveLength(13)
+})
+
+test('a budget that went over is listed first and its bar runs on beyond the budget', () => {
+  const lines = [
+    budget({ item: 'Groceries', budgetToDate: '600.00', used: '300.00', remaining: '300.00' }),
+    budget({ item: 'Coffee', budgetToDate: '70.00', used: '140.00', remaining: '-70.00' }),
+  ]
+  const { container } = render(<BudgetDetails currency="CAD" lines={lines} months={undefined} today="2030-06-15" />)
+  const [coffee, groceries] = [...container.querySelectorAll<HTMLElement>('[data-budget-bar]')]
+  expect([coffee!.dataset.budgetBar, coffee!.dataset.over]).toEqual(['Coffee', 'true'])
+  expect(groceries!.dataset.over).toBeUndefined()
+  // The budget is half of the bar, and the pace half of that.
+  expect(coffee!.querySelector<HTMLElement>('[data-pace]')!.style.left).toBe('25%')
+  expect(groceries!.querySelector<HTMLElement>('[data-pace]')!.style.left).toBe('50%')
+  expect(screen.getByRole('rowheader', { name: /^Coffee/ }).closest('tr')!.textContent).toBe('Coffee over-C$140.00C$70.00-C$70.00')
+  expect(screen.getByText('Left', { selector: 'dt' }).nextElementSibling!.textContent).toBe('C$230.00')
+  expect(container.querySelector('[data-days-left]')!.textContent).toBe('15 days to go: C$15.33 left per day')
 })

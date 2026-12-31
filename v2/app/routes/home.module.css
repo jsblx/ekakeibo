@@ -1,13 +1,14 @@
 /*
  * The graph stands on the green ground of the figure. Of one height, so that nothing below moves when
- * the graph changes, while it loads, or when the line under the bars takes two lines, as on a narrow
- * phone. It stands at the bottom, next to the names.
+ * the graph changes or while it loads, and with it the green area is as high as on the other pages.
+ * It stands at the bottom, next to the names.
  */
 .graph {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: calc(var(--space-2) + 68px + 3em);
+  /* With the line of words above it, as high as the graphs of the other pages. */
+  height: calc(90px - 1.35em);
   color: var(--color-on-field-muted);
   font-size: var(--text-label);
   line-height: 1.5;
@@ -15,7 +16,7 @@
 
 .graphState {
   margin-bottom: auto;
-  padding-top: var(--space-6);
+  padding-top: var(--space-2);
   text-align: center;
 }
 
@@ -31,25 +32,23 @@
   text-decoration: underline;
 }
 
-/* The other currencies, each with its own figure. */
+/* The other currencies, each with its own figure, beside the name of the graph. */
 .also {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-6);
-  /* The green area ends right under the names of the graphs, so the room below is made here. */
-  padding-bottom: var(--space-4);
+  justify-content: flex-end;
+  gap: 0 var(--space-3);
+  min-width: 0;
+  padding-right: var(--space-2);
   list-style: none;
-  font-family: var(--font-figure);
-  font-size: 23px;
-  font-weight: var(--weight-figure);
-  font-stretch: var(--stretch-figure);
+  font-size: var(--text-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .also small {
-  color: var(--color-on-field-muted);
-  font-family: var(--font-body);
-  font-size: var(--text-small);
-  font-weight: 600;
+  font-size: var(--text-tab);
 }
 
 /* Few rows, so more space between the groups than elsewhere, and larger headings. */
@@ -129,8 +128,8 @@
 
 .value {
   font-family: var(--font-figure);
-  font-size: var(--text-amount);
-  font-weight: var(--weight-figure);
+  font-size: var(--text-name);
+  font-weight: 400;
   font-stretch: var(--stretch-figure);
   text-align: right;
 }
@@ -180,9 +179,9 @@
 
 /* On a phone, rows and headings reach both edges of the screen. */
 @media (max-width: 768px) {
-  /* The first group starts right under the green area, without the room that follows that. */
+  /* The first group starts right under the green area, which has no room under it here. */
   .groups {
-    margin-top: calc(-1 * var(--space-3));
+    margin-top: 0;
   }
 
   .head,

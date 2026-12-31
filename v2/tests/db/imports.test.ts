@@ -120,16 +120,166 @@ test('one wrong row, and nothing of the import is saved', async () => {
   expect((await imports()).total).toBe(0)
 })
 
-test('duplicates are looked for on the same account only', async () => {
+test('duplicates are looked for on the same account only, exactly and closely, and in the file itself', async () => {
   await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-01', '-4.2', 'kite cafe 77') })
   await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-02', '-30', 'Dinner') })
-  const rows = [row('2030-03-01', '-4.20'), row('2030-03-01', '-4.20'), row('2030-03-02', '-30.00', 'PAPER LANTERN')]
+  await me.make('POST', 'transactions', { accountId: cad, ...row('2030-02-27', '-12', 'Bus pass') })
+  await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-09', '-55', 'Too late') })
+  const rows = [
+    row('2030-03-01', '-4.20'),
+    row('2030-03-01', '-4.20'),
+    row('2030-03-02', '-30.00', 'PAPER LANTERN'),
+    // Three days before the first row of the file, and after its last.
+    row('2030-03-02', '-12.00', 'BUS PASS'),
+    row('2030-03-05', '-55.00', 'Something'),
+  ]
+  const exact = { date: 'exact', amount: 'exact', description: 'exact' }
   expect((await review(rows)).map(({ duplicate }) => duplicate)).toEqual([
-    { kind: 'same', description: 'kite cafe 77' },
+    {
+      kind: 'duplicate',
+      signals: exact,
+      match: { where: 'account', date: '2030-03-01', description: 'kite cafe 77', amount: '-4.20' },
+      recommendation: 'skip',
+    },
+    {
+      kind: 'duplicate',
+      signals: exact,
+      match: { where: 'file', index: 0, date: '2030-03-01', description: 'Kite Cafe #77', amount: '-4.20' },
+      recommendation: 'skip',
+    },
+    {
+      kind: 'possible',
+      signals: { date: 'exact', amount: 'exact', description: null },
+      match: { where: 'account', date: '2030-03-02', description: 'Dinner', amount: '-30.00' },
+      recommendation: 'skip',
+    },
+    {
+      kind: 'possible',
+      signals: { date: 'close', amount: 'exact', description: 'exact' },
+      match: { where: 'account', date: '2030-02-27', description: 'Bus pass', amount: '-12.00' },
+      recommendation: 'import',
+    },
     null,
-    { kind: 'similar', description: 'Dinner' },
   ])
-  expect((await review(rows, php)).map(({ duplicate }) => duplicate)).toEqual([null, null, null])
+  expect((await review(rows, php)).map(({ duplicate }) => duplicate?.match.where)).toEqual([
+    undefined,
+    'file',
+    undefined,
+    undefined,
+    undefined,
+  ])
+})
+
+const SPLIT_NOTE = { date: '2030-03-03', description: 'Paper Lantern market', amount: '-50.00' }
+/** A note placeholder with two parts, as the person enters it before the bank's record arrives. */
+const splitNote = () =>
+  me.make('POST', 'transactions', {
+    accountId: cad,
+    ...SPLIT_NOTE,
+    isNote: true,
+    parts: [
+      { amount: '-30.00', categoryId: food, note: 'vegetables' },
+      { amount: '-20.00', categoryId: fun },
+    ],
+  })
+const partsOf = async () =>
+  (
+    await t.owner.query<Record<string, unknown>>(
+      `select date::text, description, amount::text, category_id, part_note, is_note, splits_to_adjust, import_id
+       from ekakeibo.transactions where account_id = $1 order by seq`,
+      [cad],
+    )
+  ).rows
+
+test('a bank row that matches a note placeholder is reviewed as one to merge, and merging keeps the parts', async () => {
+  const note = await splitNote()
+  const bank = row('2030-03-04', '-50.00', 'PAPER LANTERN MARKET 0042')
+  const [{ duplicate }] = (await review([bank])) as [ReviewedRow]
+  expect(duplicate).toMatchObject({
+    kind: 'note',
+    recommendation: 'merge',
+    match: { where: 'account', ...SPLIT_NOTE },
+  })
+  const target = (duplicate!.match as { id: string }).id
+  expect((await me.get<{ parts: { id: string }[] }>(`transactions/${note}/split`)).parts.map((part) => part.id)).toContain(target)
+
+  const before = await me.version(note)
+  const id = await saved([{ ...bank, mergeInto: target }])
+  const merged = { date: '2030-03-04', description: 'PAPER LANTERN MARKET 0042', is_note: false, splits_to_adjust: false, import_id: null }
+  expect(await partsOf()).toEqual([
+    { ...merged, amount: '-30.00', category_id: food, part_note: 'vegetables' },
+    { ...merged, amount: '-20.00', category_id: fun, part_note: null },
+  ])
+  expect(await me.version(note)).not.toBe(before)
+  expect((await imports()).items).toMatchObject([{ id, transactions: 0 }])
+
+  // Undoing the import leaves what the person entered.
+  await me.make('DELETE', `imports/${id}`)
+  expect(await partsOf()).toHaveLength(2)
+  // It is no note any more, so nothing can be merged into it again.
+  const again = await save([{ ...bank, mergeInto: target }])
+  expect([again.status, await again.json()]).toEqual([409, { error: 'not_a_note' }])
+})
+
+test('a row that matches a note placeholder can be imported separately, and the note stays', async () => {
+  await splitNote()
+  const bank = row('2030-03-04', '-50.00', 'PAPER LANTERN MARKET 0042')
+  expect((await review([bank]))[0]!.duplicate?.kind).toBe('note')
+  const id = await saved([bank])
+  expect((await partsOf()).map((part) => [part.description, part.amount, part.is_note, part.import_id])).toEqual([
+    ['Paper Lantern market', '-30.00', true, null],
+    ['Paper Lantern market', '-20.00', true, null],
+    ['PAPER LANTERN MARKET 0042', '-50.00', false, id],
+  ])
+})
+
+test('another amount at the bank keeps the parts, adds the rest as a part and marks the splits', async () => {
+  const note = await splitNote()
+  const plain = await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-10', '-9.00', 'Bus pass', food), isNote: true })
+  const rows = [row('2030-03-03', '-53.25', 'Paper Lantern market'), row('2030-03-10', '-9.50', 'Bus pass')]
+  const reviewed = await review(rows)
+  expect(reviewed.map(({ duplicate }) => [duplicate?.kind, duplicate?.recommendation])).toEqual([
+    ['note', 'merge'],
+    ['note', 'merge'],
+  ])
+  expect((reviewed[1]!.duplicate!.match as { id: string }).id).toBe(plain)
+  await saved([
+    { ...rows[0]!, mergeInto: note },
+    { ...rows[1]!, mergeInto: plain },
+  ])
+  const split = { date: '2030-03-03', description: 'Paper Lantern market', is_note: false, splits_to_adjust: true, import_id: null }
+  expect(await partsOf()).toEqual([
+    { ...split, amount: '-30.00', category_id: food, part_note: 'vegetables' },
+    { ...split, amount: '-20.00', category_id: fun, part_note: null },
+    // One that is not split just takes the bank's amount, and keeps its category.
+    { date: '2030-03-10', description: 'Bus pass', amount: '-9.50', category_id: food, part_note: null, is_note: false, splits_to_adjust: false, import_id: null },
+    { ...split, amount: '-3.25', category_id: null, part_note: null },
+  ])
+  expect(await me.get(`transactions/${note}/split`)).toMatchObject({
+    money: { amount: '-53.25' },
+    isNote: false,
+    splitsToAdjust: true,
+  })
+})
+
+test('merging into what is no note, or into what is somebody else\'s, is refused and saves nothing', async () => {
+  const paid = await me.make('POST', 'transactions', { accountId: cad, ...row('2030-03-03', '-50.00') })
+  const elsewhere = await me.make('POST', 'transactions', { accountId: php, ...row('2030-03-03', '-50.00'), isNote: true })
+  const other = await t.person('other')
+  const theirAccount = await other.make('POST', 'accounts', { name: 'Theirs', currency: 'CAD' })
+  const theirs = await other.make('POST', 'transactions', { accountId: theirAccount, ...row('2030-03-03', '-50.00'), isNote: true })
+  for (const [mergeInto, status, error] of [
+    [paid, 409, 'not_a_note'],
+    [elsewhere, 404, 'not_found'],
+    [theirs, 404, 'not_found'],
+  ] as const) {
+    const response = await save([row('2030-03-01', '-1.00', 'Tip'), { ...row('2030-03-03', '-50.00'), mergeInto }])
+    expect([response.status, await response.json()]).toEqual([status, { error }])
+  }
+  expect((await list()).total).toBe(2)
+  expect((await imports()).total).toBe(0)
+  const { rows } = await t.owner.query('select is_note, description from ekakeibo.transactions where id = $1', [theirs])
+  expect(rows).toEqual([{ is_note: true, description: 'Kite Cafe #77' }])
 })
 
 test('a merchant keeps its last category, and correcting or undoing corrects that too', async () => {
@@ -187,7 +337,7 @@ test('the largest import is looked through and saved, and other requests stay sm
   await saved(rows)
   const reviewed = await review(rows)
   console.log(`${MOST_ROWS} rows saved and looked through in ${Date.now() - start} ms`)
-  expect(reviewed.every(({ duplicate, categoryId }) => duplicate?.kind === 'same' && categoryId === food)).toBe(true)
+  expect(reviewed.every(({ duplicate, categoryId }) => duplicate?.kind === 'duplicate' && duplicate.match.where === 'account' && categoryId === food)).toBe(true)
   expect((await list()).total).toBe(MOST_ROWS)
 
   const large = 'x'.repeat(70 * 1024)

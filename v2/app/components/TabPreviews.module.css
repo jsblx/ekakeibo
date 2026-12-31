@@ -1,0 +1,13 @@
+/* Where the page stands on a phone, with its edges: see .content in root.module.css. */
+.preview {
+  position: fixed;
+  inset: 0;
+  /* Over the page and its header, under the bar. */
+  z-index: 6;
+  overflow: hidden;
+  padding: env(safe-area-inset-top) var(--space-4) 0;
+  background-color: var(--color-bg);
+  pointer-events: none;
+  /* Out of sight until a swipe shows it. */
+  visibility: hidden;
+}

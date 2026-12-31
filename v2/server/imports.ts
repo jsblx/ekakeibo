@@ -3,10 +3,13 @@ import {
   MOST_ROWS,
   type BankRow,
   type CategoryRule,
+  type ExistingRow,
   type ReviewedRow,
   type RuleSuggestion,
   type SavedImport,
 } from '../app/data/import-types.ts'
+import { CLOSE_DAYS } from '../app/data/import-detect.ts'
+import { decimalsOf, scaleAmount } from '../app/data/money.ts'
 import type { PersonRoutes } from './api.ts'
 import { PAGE_SIZE, readCursor, toPage } from './books.ts'
 import type { Query } from './database.ts'
@@ -22,6 +25,7 @@ import {
   requireUuid,
 } from './input.ts'
 import { currencyOfOwn, requireOwnCategories } from './payments.ts'
+import { mergeIntoNote } from './note-merge.ts'
 import { notFound, Refusal } from './request.ts'
 
 const MOST_RULES = 500
@@ -31,8 +35,8 @@ const MOST_SUGGESTIONS = 50
 
 function readRows(value: unknown, currency: string) {
   if (!Array.isArray(value) || value.length === 0 || value.length > MOST_ROWS) throw new Refusal(400, 'invalid_rows')
-  return (value as unknown[]).map((row): BankRow & { categoryId: string | null; corrected: boolean } => {
-    const { date, description, amount, categoryId, corrected } = (row ?? {}) as Record<string, unknown>
+  return (value as unknown[]).map((row): BankRow & { categoryId: string | null; corrected: boolean; mergeInto: string | null } => {
+    const { date, description, amount, categoryId, corrected, mergeInto } = (row ?? {}) as Record<string, unknown>
     const category = optionalUuid(categoryId)
     return {
       date: requireDate(date),
@@ -41,6 +45,8 @@ function readRows(value: unknown, currency: string) {
       categoryId: category,
       // The person chose another category than the one that was offered.
       corrected: corrected === true && category !== null,
+      // The note placeholder that the row is merged into, in place of a new transaction.
+      mergeInto: optionalUuid(mergeInto),
     }
   })
 }
@@ -55,16 +61,22 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
     const body = await readBody(c)
     const account = requireUuid(body.accountId)
     const reviewed = await asPerson(c, async ({ personId, query }): Promise<ReviewedRow[]> => {
-      const rows = readRows(body.rows, await currencyOfOwn(query, personId, account))
-      const { rows: existing } = await query<BankRow>(
+      const currency = await currencyOfOwn(query, personId, account)
+      const rows = readRows(body.rows, currency)
+      const dates = rows.map((row) => row.date).sort()
+      // All that a row can match closely, not only what has its day and amount.
+      const { rows: existing } = await query<BankRow & { noteId: string | null }>(
         // A split transaction is on the statement as one, with all its parts together.
-        `select t.date::text, min(t.description) as description, sum(t.amount)::text as amount
+        `select t.date::text, min(t.description) as description, sum(t.amount)::text as amount,
+           -- A note placeholder, by one of its parts: all of them are tagged.
+           min(t.id::text) filter (where t.is_note) as "noteId"
          from ekakeibo.transactions t
-         where t.account_id = $2 and t.owner_id = $1 and t.date = any ($3::date[])
+         where t.account_id = $2 and t.owner_id = $1
+           and t.date between $3::date - ${CLOSE_DAYS} and $4::date + ${CLOSE_DAYS}
          group by coalesce(t.split_id, t.id), t.date
-         having (t.date, sum(t.amount)) in (select * from unnest($3::date[], $4::numeric[]))
          order by t.date, min(t.seq)`,
-        [personId, account, rows.map((row) => row.date), rows.map((row) => row.amount)],
+        // Dates as text sort by day.
+        [personId, account, dates[0], dates.at(-1)],
       )
       const { rows: rules } = await query<{ words: string; categoryId: string }>(
         `select words, category_id as "categoryId" from ekakeibo.category_rules
@@ -88,7 +100,13 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
          from named left join known using (merchant) order by n`,
         [personId, rows.map((row) => row.description)],
       )
-      const duplicates = findDuplicates(rows, existing)
+      const duplicates = findDuplicates(
+        rows,
+        existing
+          // An amount is kept as it was typed, "-4.2"; the answer has the decimals of the currency, as the bank's rows do.
+          .map((row) => ({ ...row, amount: scaleAmount(row.amount, 1, 1, decimalsOf(currency)) }))
+          .map(({ noteId, ...row }): ExistingRow => (noteId ? { ...row, note: { id: noteId } } : row)),
+      )
       const byRule = createRuleFinder(rules)
       return rows.map(({ description }, i) => {
         const { merchant, categoryId: before } = merchants[i]!
@@ -111,7 +129,9 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
     const account = requireUuid(body.accountId)
     const fileName = requireDescription(body.fileName)
     await asPerson(c, async ({ personId, query }) => {
-      const rows = readRows(body.rows, await currencyOfOwn(query, personId, account))
+      const all = readRows(body.rows, await currencyOfOwn(query, personId, account))
+      // Those that are merged into a note placeholder add no transaction.
+      const rows = all.filter((row) => !row.mergeInto)
       await requireOwnCategories(query, personId, rows.map((row) => row.categoryId))
       const { rowCount } = await query(
         `insert into ekakeibo.imports (id, owner_id, account_id, file_name) values ($2, $1, $3, $4)
@@ -139,6 +159,9 @@ export function addImportRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes
           rows.map((row) => row.corrected),
         ],
       )
+      for (const { mergeInto, date, description, amount } of all) {
+        if (mergeInto) await mergeIntoNote(query, personId, account, mergeInto, { date, description, amount })
+      }
     })
     return c.json({ id }, 201)
   })

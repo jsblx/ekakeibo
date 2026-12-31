@@ -18,9 +18,17 @@
   color: var(--color-text-muted);
 }
 
-/* On a phone it reaches both edges, as the rows do, and follows the figure without a gap. */
+/* On a phone it reaches both edges, as the rows do, and follows the figure without a gap.
+   No line under it: the gap below is the one a day group has above its band. */
 @media (max-width: 768px) {
   .pairs {
-    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) var(--space-3);
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) 14px;
+    border-bottom: 0;
+  }
+
+  /* The first day starts right under the figure, where nothing else stands between them. */
+  [data-hero] + .list,
+  :has(> [data-hero]) + .list {
+    margin-top: calc(-1 * var(--space-3));
   }
 }

@@ -33,6 +33,14 @@ export async function migrate(pool: Pool, dir = migrationsDir): Promise<string[]
     const known = new Map(rows.map((row) => [row.name, row.checksum]))
     const missing = [...known.keys()].find((name) => !names.includes(name))
     if (missing) throw new Error(`The database has migration ${missing}, but its file is missing.`)
+    // A file below the highest applied one would run in another order here than on a new database.
+    const highest = [...known.keys()].sort().at(-1)
+    const tooLow = names.find((name) => !known.has(name) && highest !== undefined && name < highest)
+    if (tooLow) {
+      throw new Error(
+        `Migration ${tooLow} sorts below ${highest}, the highest one already applied. Renumber it higher.`,
+      )
+    }
 
     const applied: string[] = []
     for (const name of names) {

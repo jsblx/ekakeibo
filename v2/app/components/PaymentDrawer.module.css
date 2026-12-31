@@ -143,7 +143,7 @@
 
 .part .partAmount {
   font-family: var(--font-figure);
-  font-size: var(--text-heading);
+  font-size: var(--text-name);
   font-weight: var(--weight-figure);
   font-stretch: var(--stretch-figure);
   text-align: right;

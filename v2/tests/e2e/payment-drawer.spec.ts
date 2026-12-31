@@ -8,7 +8,9 @@ const PERSON = 'alex@example.com'
 const TRANSFER_ENDS = 'A transfer ends when you save. Both sides count as spending or income again.'
 let app: RunningApp
 
-test.beforeAll(async () => {
+// A server and books for each test: a phone keeps every page of the bar up with each change, and four
+// tests in one minute from one address would pass the server's limit of requests.
+test.beforeEach(async () => {
   app = await startApp((owner) =>
     // Made-up books: two accounts, two categories, and one payment into the jar.
     owner.query(
@@ -30,7 +32,6 @@ test.beforeAll(async () => {
     ),
   )
 })
-test.afterAll(() => app?.stop())
 
 const problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -42,6 +43,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('row').filter({ hasText: 'From daily' })).toBeVisible()
 })
 test.afterEach(() => expect(problems).toEqual([]))
+test.afterEach(() => app?.stop())
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
 const open = (page: Page, name: string, entry = 'Edit') =>
@@ -66,7 +68,7 @@ test('a payment is added, edited, split with notes, joined and deleted in one dr
   await expectGoodLayout(page)
   await screenshot(page, 'add', { fullPage: false })
   await save()
-  await expect(row(page, 'Market hall')).toContainText(/CAD\s96\.40/)
+  await expect(row(page, 'Market hall')).toContainText(/C\$96\.40/)
 
   // Edited, and split in the same drawer.
   await open(page, 'Market hall')
@@ -77,7 +79,7 @@ test('a payment is added, edited, split with notes, joined and deleted in one dr
   await part(1).getByLabel(/^Amount of/).fill('61.90')
   await part(1).getByLabel(/^Note for/).fill('Fruit and bread')
   await part(2).getByLabel(/^Category of/).selectOption('Gifts')
-  await expect(status).toHaveText(/CAD\s34\.50 still unassigned/)
+  await expect(status).toHaveText(/C\$34\.50 still unassigned/)
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await expectGoodLayout(page)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -85,7 +87,7 @@ test('a payment is added, edited, split with notes, joined and deleted in one dr
     await screenshot(page, `unassigned-${colorScheme}`, { fullPage: false })
   }
   await dialog.getByRole('button', { name: 'Put it in part 2' }).click()
-  await expect(status).toHaveText(/CAD\s96\.40 adds up/)
+  await expect(status).toHaveText(/C\$96\.40 adds up/)
   await save()
   await expect(row(page, 'Market hall and toys').first()).toContainText('Split in 2: Food, Gifts')
 
@@ -102,7 +104,7 @@ test('a payment is added, edited, split with notes, joined and deleted in one dr
   await open(page, 'Market hall and toys')
   await expect(dialog.getByLabel('Note', { exact: true })).toHaveValue('Saturday; Fruit and bread; Kite')
   await dialog.getByRole('button', { name: 'Delete…' }).click()
-  await expect(dialog).toContainText(/Market hall and toys, .*-CAD\s96\.40\. This cannot be undone\./)
+  await expect(dialog).toContainText(/Market hall and toys, .*-C\$96\.40\. This cannot be undone\./)
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(row(page, 'Market hall and toys')).toHaveCount(0)
@@ -143,7 +145,7 @@ test('a part that is a side of a transfer: its end, an error and what is unassig
   await expect(dialog.getByRole('alert')).toContainText('Check your connection')
   await expect(saveButton).toBeFocused()
   await expect(ends).toBeVisible()
-  await expect(dialog.getByRole('status')).toHaveText(/CAD\s251\.00 adds up/)
+  await expect(dialog.getByRole('status')).toHaveText(/C\$251\.00 adds up/)
   await expect(dialog.getByLabel('Amount of part 1 in CAD')).toHaveValue('249')
   await expectGoodLayout(page)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -155,7 +157,7 @@ test('a part that is a side of a transfer: its end, an error and what is unassig
 
   await dialog.getByLabel('Amount of part 2 in CAD').fill('1')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
-  await expect(dialog.getByRole('status')).toHaveText(/CAD\s1\.00 still unassigned/)
+  await expect(dialog.getByRole('status')).toHaveText(/C\$1\.00 still unassigned/)
   await dialog.getByRole('button', { name: 'Put it in part 2' }).click()
   await saveButton.click()
   await expect(dialog).toHaveCount(0)

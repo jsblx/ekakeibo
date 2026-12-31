@@ -3,7 +3,7 @@ import { migrate } from '../server/migrate.ts'
 import { settings } from './local-settings.ts'
 
 /** Made-up people who may sign in locally from the start. More: "pnpm people allow <address>". */
-export const LOCAL_PEOPLE = ['alex@example.com', 'sam@example.com']
+const LOCAL_PEOPLE = ['alex@example.com', 'sam@example.com']
 
 /**
  * Brings a database for development or tests up to date: migrations, and the login role that the

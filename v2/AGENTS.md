@@ -25,7 +25,7 @@ Rules marked **(O)** are decisions of the owner: never change one without asking
 
 Node runs the TypeScript in `server/` and `scripts/` directly. So use only syntax that can be stripped (no enums, no parameter properties), and write the `.ts` ending in imports.
 
-Every read and save goes through `app/data/`. Pages use the hooks there (`queries.ts` and the files beside it) and never fetch or store anything themselves. For what both the server and the sample data serve, `DataSource` in `types.ts` is the contract. Whatever serves data filters, sorts, pages and sums it. Every long list and table is a `DataList` (`app/components/DataList.tsx`), where the page scrolls. It shows its columns side by side where the list itself is at least 830px wide, and stacked rows below that, so also on a desktop layout in a narrow window or on a tablet in portrait. A table with more columns than any screen is a `MatrixTable`, which scrolls inside its own frame.
+Every read and save goes through `app/data/`. Pages use the hooks there (`queries.ts` and the files beside it) and never fetch or store anything themselves. For what both the server and the sample data serve, `DataSource` in `types.ts` is the contract. Whatever serves data filters, sorts, pages and sums it. Every long list and table is a `DataList` (`app/components/DataList.tsx`), where the page scrolls. It shows its columns side by side where the list itself is at least 830px wide, and stacked rows below that, so also on a desktop layout in a narrow window or on a tablet in portrait. A list with few columns may name a smaller width with `tableFrom`: the earlier imports and the category rules are tables on every screen from 769px. A table with more columns than any screen is a `MatrixTable`, which scrolls inside its own frame.
 
 ## Installable app
 
@@ -59,12 +59,17 @@ Every read and save goes through `app/data/`. Pages use the hooks there (`querie
 - **(O)** Plain PostgreSQL. Nothing tied to Supabase or any one host: no host-specific extensions, roles, functions or client libraries.
 - Tables go into the schema `ekakeibo`.
 - A change is a new file in `migrations/`, named like `0002_what_it_does.sql`. Never edit one that is on `main`; the runner refuses it. Each file runs in a transaction, so nothing that cannot, such as `create index concurrently`.
+- A new migration is always numbered higher than the highest existing one; the runner refuses anything else.
 - SQL values are always parameters, never put into the text of a query.
 
 ## Who sees what
 
 - **(O)** People belong to households or groups. Each account has an owner.
-- **(O)** Members see only what is shared with them. On that, they may set categories and add notes, and nothing else.
+- **(O)** Members see only what is shared with them. On that, they may set categories, add notes and add transactions, and nothing else. An account shared with them counts in their Budgets as it does in their Cash Flow.
+
+"Notes" there are the comments on a payment or on a part of a split (`note`, `part_note`). A note placeholder is something else: a transaction tagged `is_note`, entered before the bank's record arrives, which an import merges the bank's row into. A member may add a plain one, as any plain transaction; splitting and merging are the owner's. The old table `notes` was dropped by migration `0494_drop_notes.sql`. See [`docs/notes-as-transactions.md`](docs/notes-as-transactions.md).
+
+A transaction added by a member belongs to the account's owner and takes one of the owner's categories or none. Its author is kept in `transactions.author_id` (null = the owner) and shown as "Added by <name>". The member cannot change or delete it afterwards.
 
 ## Security
 
@@ -78,7 +83,9 @@ Every read and save goes through `app/data/`. Pages use the hooks there (`querie
 - **(O)** Security tests block a merge: for every kind of data, a test that a stranger, a member without the share and a signed-out visitor get nothing.
 - **(O)** Local development uses a test-only sign-in that no deployed build can contain. It is left out of the build itself, not switched off by a setting, and a test on the build output proves it.
 - The test-only sign-in is in `local/`. Nothing in `server/` or `app/` may import from there; lint refuses it.
+- In the built server (`server/main.ts`) sign-in with Google is the only way in (`server/google-sign-in.ts`). The server does the exchange with Google and checks the answer itself: signature, issuer, audience, expiry, a verified email address. It does not start without `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN`, which come from the environment, never from git. An address that is not on the list gets nothing and is logged.
 - Every query for a person runs in `database.asPerson` and names that person in its conditions, as if there were no row level security. The tests check each of the two barriers without the other.
+- Wherever the server serves the built client (`pnpm start`, `pnpm phone`), every answer carries a Content-Security-Policy: this origin only, no `'unsafe-inline'` and no `'unsafe-eval'`. The inline scripts that the build writes into `index.html` are allowed by their hashes, computed when the server starts (`server/app.ts`). So no `<style>` block or `style` attribute in served HTML, and no other origin in the browser, without changing the policy and its tests. Not under `pnpm dev`, where Vite serves the client.
 - The server logs in with a role that is only a member of `ekakeibo_server`, and refuses to start as the owner of the tables. A migration grants that role only what it needs, and never access to the tables about signing in.
 
 ## Data in this repository
@@ -89,9 +96,11 @@ Every read and save goes through `app/data/`. Pages use the hooks there (`querie
 
 **(O)** AWS is preferred for the owner, and Vercel must stay possible for others. Either is set up only at the deploy step; until then, add no deploy settings, and nothing that works on only one of them.
 
+There is no staging environment: local development, then production.
+
 ## Not built yet
 
-There is no sign-in with Google and no Content-Security-Policy. Until both exist, the server listens only on this computer; phones reach it over Tailscale with `pnpm phone`, never through a public address. Remove an item here when it is built.
+Nothing is waiting here. The built server (`pnpm build`, `pnpm start`) still listens on 127.0.0.1 unless `HOST` says otherwise. Local development stays local-only, because it believes whoever signs in: phones reach it over Tailscale with `pnpm phone`, never through a public address. Add an item here when something is decided but not built, and remove it when it is.
 
 ## Before you finish
 

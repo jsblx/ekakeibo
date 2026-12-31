@@ -1,9 +1,9 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { RuleSuggestion } from '../data/import-types.ts'
 import { useRuleSuggestions } from '../data/imports.ts'
 import { useChange } from '../data/sharing.ts'
 import controls from './Controls.module.css'
-import { DataList, toEntries, type Column, type RowDetails } from './DataList.tsx'
+import { DataList, ON_WIDE_SCREENS, toEntries, type Column, type RowDetails } from './DataList.tsx'
 import { Problem } from './Page.tsx'
 import buttons from './TransferDialogs.module.css'
 
@@ -12,7 +12,7 @@ type Item = RuleSuggestion & { id: string }
 /** What a suggested rule says, to read. A wide screen adds the answers to it. */
 const READING: Column<Item>[] = [
   { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
-  { header: 'Category', width: '180px', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
+  { header: 'Category', width: 'minmax(0, 1fr)', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
   {
     header: 'What it does',
     width: '0',
@@ -22,11 +22,23 @@ const READING: Column<Item>[] = [
   },
   {
     header: 'Because of',
-    width: '140px',
+    width: '100px',
     phone: 'hidden',
     cell: (rule) => `${rule.count} corrections${rule.ruleId ? ', changes your rule' : ''}`,
   },
 ]
+
+/**
+ * Up to here the list (the window less the 264px beside it) is under 600px wide: 'Because of' would
+ * leave the words and the category some 55px each, so it is left out.
+ */
+const NARROW = '(max-width: 863px)'
+
+function onNarrow(onChange: () => void) {
+  const query = window.matchMedia?.(NARROW)
+  query?.addEventListener('change', onChange)
+  return () => query?.removeEventListener('change', onChange)
+}
 
 /** Rules made from what was corrected again and again, to add or to say no to. */
 export function SuggestedRules({ phone }: { phone: boolean }) {
@@ -51,13 +63,15 @@ export function SuggestedRules({ phone }: { phone: boolean }) {
       }),
     [mutate],
   )
+  const narrow = useSyncExternalStore(onNarrow, () => window.matchMedia?.(NARROW).matches ?? false, () => false)
   const columns = useMemo((): Column<Item>[] => {
     // A phone has no buttons here: they are in the menu that holding opens.
     if (phone) return READING
+    const reading = narrow ? READING.filter((column) => column.header !== 'Because of') : READING
     const actions: Column<Item> = {
       header: 'Actions',
       hideHeader: true,
-      width: '230px',
+      width: '210px',
       phone: 'action',
       end: true,
       cell: (rule) => (
@@ -83,8 +97,8 @@ export function SuggestedRules({ phone }: { phone: boolean }) {
         </div>
       ),
     }
-    return [...READING, actions]
-  }, [phone, dismiss, accept, isPending])
+    return [...reading, actions]
+  }, [phone, narrow, dismiss, accept, isPending])
 
   const rowOf = (rule: Item): RowDetails => ({
     name: rule.words,
@@ -111,6 +125,7 @@ export function SuggestedRules({ phone }: { phone: boolean }) {
         rowOf={rowOf}
         // As the design shows it on a phone: what the first one comes from is there without a tap.
         openFirst={phone}
+        tableFrom={phone ? undefined : ON_WIDE_SCREENS}
         emptyText=""
       />
     </>

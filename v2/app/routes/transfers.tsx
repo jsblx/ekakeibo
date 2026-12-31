@@ -81,7 +81,7 @@ export default function Transfers() {
         width: '140px',
         phone: 'value',
         end: true,
-        cell: (pair) => <strong className={list.amount}>{formatMoney(pair.in.money)}</strong>,
+        cell: (pair) => <span className={list.amount}>{formatMoney(pair.in.money)}</span>,
       },
       {
         header: 'Actions',

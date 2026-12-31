@@ -4,6 +4,9 @@ import { settings } from './scripts/local-settings.ts'
 
 export default defineConfig({
   plugins: [reactRouter()],
+  // One style sheet, there from the start. With one per page, a page was drawn before its styles had
+  // loaded, and flickered on every move between pages.
+  build: { cssCodeSplit: false },
   // Finds all packages at the start, so that the first page load needs no reload.
   optimizeDeps: { entries: ['app/**/*.{ts,tsx}'] },
   server: {

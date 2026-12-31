@@ -42,7 +42,10 @@ interface Fields {
   amount: string
   /** Null for a new payment, until the person says which way the money went. */
   direction: Direction | null
+  /** The comment on the payment. */
   note: string
+  /** A placeholder until the bank's record arrives. Never for an entry in no account. */
+  isNote: boolean
 }
 
 interface SavedPart {
@@ -64,6 +67,8 @@ export interface Saved extends Fields {
   version?: string
   /** The other side, if the payment is one side of a transfer. */
   other?: Split['other']
+  /** Who added it, if not the owner of the account. */
+  addedBy?: string
   /** Null for a payment that is not split. */
   parts: SavedPart[] | null
   /** Whether it is a side of a transfer itself. In a split payment, the parts say so. */
@@ -116,6 +121,7 @@ export const newPayment = (accountId: string, currency?: Currency): Saved => ({
   amount: '',
   direction: null,
   note: '',
+  isNote: false,
   parts: null,
   isTransfer: false,
   isLoose: false,
@@ -133,6 +139,7 @@ export const savedEntry = ({ id, version, date, description, categoryId, money, 
   direction: directionOf(money.amount),
   currency: money.currency,
   note: note ?? '',
+  isNote: false,
   parts: null,
   isTransfer: false,
   isLoose: true,
@@ -159,6 +166,7 @@ export function savedSplit(id: string, split: Split): Saved {
     direction: directionOf(split.money.amount),
     currency: split.money.currency,
     note: split.note ?? '',
+    isNote: split.isNote,
     version: split.version,
     other: split.other,
     parts: only ? null : parts,
@@ -172,7 +180,7 @@ export function savedSplit(id: string, split: Split): Saved {
  * parts with it. Null if it does not.
  */
 export function savedFromList(opened: Transaction): Saved | null {
-  const { id, date, description, accountId, categoryId, money, note, transfer, splitId, split, allParts } = opened
+  const { id, date, description, accountId, categoryId, money, note, isNote, transfer, splitId, split, allParts } = opened
   if (splitId && !(split && allParts)) return null
   const amount = split?.amount ?? money.amount
   return {
@@ -185,6 +193,7 @@ export function savedFromList(opened: Transaction): Saved | null {
     direction: directionOf(amount),
     currency: money.currency,
     note: note ?? '',
+    isNote,
     other: splitId ? null : (transfer?.other ?? null),
     parts: allParts?.map(savedPart) ?? null,
     isTransfer: !splitId && transfer !== undefined,
@@ -194,7 +203,7 @@ export function savedFromList(opened: Transaction): Saved | null {
 
 /** The fields as they are when the drawer opens. With `split`, already cut into two parts. */
 export function startDraft(saved: Saved, { split = false } = {}): Draft {
-  const { date, description, accountId, categoryId, amount, direction, note } = saved
+  const { date, description, accountId, categoryId, amount, direction, note, isNote } = saved
   // An entry in no account is no payment yet, so no part of a split can be the same record.
   const id = saved.isLoose ? undefined : saved.id
   const parts = saved.parts?.map((part, key) => ({
@@ -204,7 +213,7 @@ export function startDraft(saved: Saved, { split = false } = {}): Draft {
     categoryId: part.categoryId,
     note: part.note,
   }))
-  const draft = { id, date, description, accountId, categoryId, amount, direction, note, parts: parts ?? null, joined: null }
+  const draft = { id, date, description, accountId, categoryId, amount, direction, note, isNote, parts: parts ?? null, joined: null }
   // A transfer is one payment on each side, so it is not split.
   return split && !parts && !saved.isTransfer ? update(draft, { type: 'split' }) : draft
 }
@@ -306,10 +315,10 @@ export function update(draft: Draft, action: DraftAction): Draft {
 
 /** Compared as typed: whether there is anything that closing would lose. */
 export function isChanged(saved: Saved, draft: Draft): boolean {
-  const compared = ({ date, description, accountId, categoryId, amount, direction, note, parts }: Saved | Draft) =>
+  const compared = ({ date, description, accountId, categoryId, amount, direction, note, isNote, parts }: Saved | Draft) =>
     JSON.stringify([
       // In a split payment, only its parts have a category.
-      [date, description, accountId, parts ? '' : categoryId, amount, direction, note],
+      [date, description, accountId, parts ? '' : categoryId, amount, direction, note, isNote],
       parts?.map((part) => [part.id, part.amount, part.categoryId, part.note]),
     ])
   return compared(saved) !== compared(draft)
@@ -425,6 +434,8 @@ export interface PaymentRequest {
     amount: string
     categoryId: string | null
     note?: string | null
+    /** Only if it was changed here. */
+    isNote?: boolean
     parts?: PartBody[] | null
   }
 }
@@ -467,6 +478,8 @@ export function toRequest(saved: Saved, draft: FilledDraft): PaymentRequest | Wr
     categoryId: parts ? null : draft.categoryId || null,
     // The server puts the notes of joined parts together by itself, unless something else is here.
     note: changed(note, isJoined ? oneNote(saved.note, saved.parts!) : saved.note),
+    // Left out, it stays as it is saved.
+    isNote: draft.isNote === saved.isNote ? undefined : draft.isNote,
     parts: parts
       ? parts.map((part) => ({
           id: part.id,
@@ -496,7 +509,7 @@ export function toRequest(saved: Saved, draft: FilledDraft): PaymentRequest | Wr
 }
 
 /** A saved payment as the drawer showed it, as the server compares it. */
-export function seenOf(saved: Saved): Seen {
+function seenOf(saved: Saved): Seen {
   const amount = (typed: string) => withSign(typed, saved.direction)
   const rows = saved.parts
     ? saved.parts.map((part) => ({
@@ -540,7 +553,9 @@ export function combined(
   newId: (key: number) => string,
 ): CombineRequest {
   const noteOf = (typed: string) => typed.trim() || null
-  const { date, description, accountId, amount, categoryId, parts } = body
+  const { date, description, accountId, amount, categoryId, isNote, parts } = body
+  // Both or neither: without it, the server leaves the placeholder tag as it is saved.
+  const tag = (value: boolean) => (isNote === undefined ? {} : { isNote: value })
   const rows = parts
     ? parts.map((part, i) => ({
         id: part.id ?? newId(draft.parts![i]!.key),
@@ -553,7 +568,10 @@ export function combined(
   return {
     method: 'PATCH',
     path,
-    body: { seen: seenOf(saved), wanted: { date, description, accountId: accountId!, note: noteOf(draft.note), rows } },
+    body: {
+      seen: { ...seenOf(saved), ...tag(saved.isNote) },
+      wanted: { date, description, accountId: accountId!, note: noteOf(draft.note), ...tag(draft.isNote), rows },
+    },
   }
 }
 

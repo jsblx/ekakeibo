@@ -14,11 +14,69 @@
 
 .sheet::backdrop {
   background-color: var(--color-scrim);
+  animation: shade 0.22s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @keyframes up {
   from {
     transform: translateY(60%);
+  }
+}
+
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * Closed, and going: see leave.ts. It is no modal window any more, so it is placed as one here, and
+ * its shadow stands in for the backdrop.
+ */
+.leaving {
+  position: fixed;
+  inset-block: 0;
+  z-index: 40;
+  pointer-events: none;
+  animation: down 0.22s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+@keyframes down {
+  from {
+    box-shadow: 0 0 0 100vmax var(--color-scrim);
+  }
+
+  to {
+    box-shadow: 0 0 0 100vmax transparent;
+    transform: translateY(100%);
+  }
+}
+
+/* A drawer with a form fades in and rises a little, as the dialogs do. */
+.drawer {
+  animation-name: rise;
+}
+
+.drawer.leaving {
+  animation-name: sink;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes sink {
+  from {
+    box-shadow: 0 0 0 100vmax var(--color-scrim);
+  }
+
+  to {
+    box-shadow: 0 0 0 100vmax var(--color-scrim);
+    opacity: 0;
+    transform: translateY(16px);
   }
 }
 
@@ -57,11 +115,12 @@
   color: var(--color-text);
   font-size: var(--text-name);
   text-align: left;
+  transition: background-color 0.2s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .entry[aria-pressed='true'] {
   background-color: var(--color-fill);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .entry:focus-visible {
@@ -118,6 +177,10 @@
   border-radius: var(--radius-full);
   color: var(--color-text);
   font-size: var(--text-label);
+  transition:
+    background-color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    color 0.2s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .chip[aria-pressed='true'] {
@@ -160,7 +223,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet {
+  .sheet,
+  .sheet::backdrop,
+  .leaving,
+  .drawer.leaving {
     animation: none;
+  }
+
+  .entry,
+  .chip {
+    transition: none;
   }
 }

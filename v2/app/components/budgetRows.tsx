@@ -9,7 +9,7 @@ import styles from './budgetRows.module.css'
 import { amountTone, progress, remainingWords } from './budgetState.ts'
 import type { Column, RowAction, RowDetails } from './DataList.tsx'
 import { LeftAmount } from './LeftAmount.tsx'
-import { Money } from './Money.tsx'
+import { Amount, Money } from './Money.tsx'
 
 /* A budget as a row of a list, for every page that lists them: its columns, details and actions. */
 
@@ -23,10 +23,10 @@ export const BUDGET_COLUMN: Column<BudgetLine> = {
   cell: (line) => (
     <>
       <span className={styles.amount}>
-        <Money once money={{ amount: line.budget, currency: line.currency }} />
+        <Money money={{ amount: line.budget, currency: line.currency }} />
       </span>
       <span className={styles.of}>
-        accrued <Money once money={{ amount: line.accrued, currency: line.currency }} />
+        accrued <Money money={{ amount: line.accrued, currency: line.currency }} />
       </span>
     </>
   ),
@@ -39,17 +39,28 @@ export const USED_COLUMN: Column<BudgetLine> = {
   end: true,
   cell: (line) => (
     <>
-      <strong className={styles.amount}>
-        <Money once money={{ amount: line.used, currency: line.currency }} />
-      </strong>
+      <span className={styles.amount}>
+        {/* Money out carries a minus. */}
+        <Money
+          money={{
+            amount: line.kind === 'spending' && signOf(line.used) > 0 ? negate(line.used) : line.used,
+            currency: line.currency,
+          }}
+        />
+      </span>
       <span className={styles.of}>
-        of <Money once money={{ amount: line.budgetToDate, currency: line.currency }} />
+        of <Money money={{ amount: line.budgetToDate, currency: line.currency }} />
       </span>
     </>
   ),
 }
 
-export const USAGE_COLUMN: Column<BudgetLine> = {
+/** The words beside what is left in these lines: a list keeps room for the widest of them, and no more. */
+export const leftWords = (lines: readonly BudgetLine[] = []) => [
+  ...new Set(lines.map((line) => remainingWords(line.kind, line.remaining))),
+]
+
+export const usageColumn = (words: readonly string[]): Column<BudgetLine> => ({
   header: 'Usage and remaining',
   width: '210px',
   phone: 'hidden',
@@ -65,31 +76,35 @@ export const USAGE_COLUMN: Column<BudgetLine> = {
             {percent}%{state && ` · ${state}`}
           </span>
         </span>
-        <span className={styles.percent}>
-          <Money once money={{ amount: absolute(line.remaining), currency: line.currency }} />{' '}
-          {remainingWords(line.kind, line.remaining)}
+        {/* At the right edge, with the room of the widest word: numbers and words stand under each other. */}
+        <span className={`${styles.percent} ${styles.left}`}>
+          <Amount
+            money={{ amount: absolute(line.remaining), currency: line.currency }}
+            unit={remainingWords(line.kind, line.remaining)}
+            units={words}
+          />
         </span>
       </div>
     )
   },
-}
+})
 
 export const STATE_COLUMN: Column<BudgetLine> = {
   header: 'State',
   width: '0',
   phone: 'detail',
   stackedOnly: true,
-  // Over, used up and above plan are already said by the amount.
+  // Over, used up and extra income are already said by the amount.
   cell: (line) => (amountTone(line) === 'low' ? 'Running low' : ''),
 }
 
-export const LEFT_COLUMN: Column<BudgetLine> = {
+export const leftColumn = (words: readonly string[]): Column<BudgetLine> => ({
   header: 'Left',
   width: '0',
   phone: 'value',
   stackedOnly: true,
-  cell: (line) => <LeftAmount once line={line} />,
-}
+  cell: (line) => <LeftAmount smallCode line={line} units={words} />,
+})
 
 const ordinal = (day: number) =>
   `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`
@@ -97,12 +112,12 @@ const ordinal = (day: number) =>
 /** What a tap on a stacked row says: the exact share that is left, what was spent and a sum per day. */
 function factsOf(line: BudgetLine, day: string): [string, ReactNode][] {
   const { kind, period, currency, used, budgetToDate, remaining, accrued } = line
-  const show = (amount: string) => <Money once money={{ amount, currency }} />
+  const show = (amount: string) => <Money money={{ amount, currency }} />
   const month = formatMonthName(day.slice(0, 7))
   const countsFor: [string, ReactNode] = ['Counts for', period === 'yearly' ? `the year, to ${month}` : month]
   const usedOf = (
     <>
-      {show(used)} of {show(budgetToDate)}
+      {show(kind === 'spending' && signOf(used) > 0 ? negate(used) : used)} of {show(budgetToDate)}
     </>
   )
   if (kind === 'income') return [['Received', usedOf], ...(period === 'yearly' ? [countsFor] : [])]

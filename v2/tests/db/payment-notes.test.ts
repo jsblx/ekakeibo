@@ -1,17 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { Reports } from '../../app/data/report-types.ts'
 import type { AccountDetails } from '../../app/data/sharing-types.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
 import type { BudgetList, CashFlow, LooseEntry, LooseEntryPage, TransactionPage } from '../../app/data/types.ts'
-import { prepareDatabase } from '../../scripts/prepare-database.ts'
-import { migrate, migrationsDir } from '../../server/migrate.ts'
 import { readWorkbook } from '../read-xlsx.ts'
-import { addOldNote, createTestApp, type TestApp, type Visitor } from './test-app.ts'
-import { createThrowawayDatabase } from './throwaway-database.ts'
+import { createTestApp, type TestApp, type Visitor } from './test-app.ts'
 
 // Notes on payments, payments saved already split, and entries that are not in an account. Who may
 // see and do what is in access.test.ts.
@@ -513,93 +507,14 @@ describe('entries that are not in an account', () => {
     await me.make('DELETE', `loose-entries/${id}`, { version: await version(id) })
   })
 
-  test('are in the export, in one order with the old notes on accounts', async () => {
+  test('are in the export, after the open placeholders of their day', async () => {
     await addEntry({ description: 'First' })
-    await addOldNote(t.owner, { ...entry({ description: 'On the account' }), accountId: cad })
+    await me.make('POST', 'transactions', { ...entry({ description: 'On the account' }), accountId: cad, isNote: true })
     await addEntry({ description: 'Third' })
     expect((await entries()).items.map(({ description }) => description)).toEqual(['Third', 'First'])
-    expect((await list()).notes.map(({ description }) => description)).toEqual(['On the account'])
+    expect((await list('?notes=open')).items.map(({ description }) => description)).toEqual(['On the account'])
     const file = await me.request('GET', 'export?currency=CAD&today=2030-06-15')
     const book = readWorkbook(Buffer.from(await file.arrayBuffer()))
-    expect(book.Notes!.slice(1).map((row) => row[1])).toEqual(['First', 'On the account', 'Third'])
+    expect(book.Notes!.slice(1).map((row) => row[1])).toEqual(['On the account', 'First', 'Third'])
   })
-})
-
-test('the migration keeps every note as it was, for exactly those who saw it before', async () => {
-  const { pool, drop } = await createThrowawayDatabase()
-  const dir = await mkdtemp(path.join(tmpdir(), 'ekakeibo-before-'))
-  try {
-    const before = (await readdir(migrationsDir)).filter((name) => name < '0448')
-    for (const name of before) await cp(path.join(migrationsDir, name), path.join(dir, name))
-    await migrate(pool, dir)
-
-    const one = async (text: string, values: unknown[] = []) => (await pool.query<{ id: string }>(text, values)).rows[0]!.id
-    const person = (name: string) =>
-      one('insert into ekakeibo.people (email, display_name) values ($1, $2) returning id', [`${name}@example.com`, name])
-    const [owner, member, other] = [await person('owner'), await person('member'), await person('other')]
-    const group = await one(`insert into ekakeibo.groups (name) values ('Home') returning id`)
-    await pool.query(
-      `insert into ekakeibo.group_members (group_id, person_id, role) values ($1, $2, 'manager'), ($1, $3, 'member'), ($1, $4, 'member')`,
-      [group, owner, member, other],
-    )
-    const account = await one(`insert into ekakeibo.accounts (owner_id, name, currency) values ($1, 'Shared', 'CAD') returning id`, [owner])
-    await pool.query('insert into ekakeibo.account_shares (account_id, owner_id, group_id, person_id) values ($1, $2, $3, $4)', [
-      account, owner, group, member,
-    ])
-    const category = await one(
-      `insert into ekakeibo.categories (owner_id, code, item, category, kind) values ($1, 'X', 'Food', 'Living', 'spending') returning id`,
-      [owner],
-    )
-    // Without an account, of two people; on the account, by its owner and by the member. More than once, on two days.
-    await pool.query(
-      `insert into ekakeibo.notes (owner_id, author_id, account_id, category_id, date, description, amount, currency)
-       select w.owner_id, w.author_id, w.account_id, w.category_id, date '2030-01-01' + n % 2, w.what || ' ' || n, -n - 0.25, 'CAD'
-       from generate_series(1, 6) n cross join (values
-         ($1::uuid, $1::uuid, null::uuid, $4::uuid, 'Lent'), ($2, $2, null, null, 'Secret of the member'),
-         ($1, $1, $3::uuid, $4, 'By the owner'), ($1, $2, $3, null, 'By the member')
-       ) as w (owner_id, author_id, account_id, category_id, what)`,
-      [owner, member, account, category],
-    )
-
-    /** What the login role of the server gets for a person without any condition: the rules alone. */
-    const seenBy = async (who: string, tables: string[]) => {
-      const client = await pool.connect()
-      try {
-        await client.query('begin')
-        await client.query('set local role ekakeibo_server')
-        await client.query(`select set_config('ekakeibo.person_id', $1, true)`, [who])
-        const columns = 'id, seq, owner_id, category_id, date, description, amount, currency, created_at'
-        const { rows } = await client.query<Record<string, unknown>>(
-          `select x::text as note from (${tables.map((table) => `select ${columns} from ekakeibo.${table}`).join(' union all ')}) x order by seq`,
-        )
-        return rows.map((row) => row.note)
-      } finally {
-        await client.query('rollback')
-        client.release()
-      }
-    }
-    const everybody = [owner, member, other]
-    const seen = await Promise.all(everybody.map((who) => seenBy(who, ['notes'])))
-    expect(seen.map((notes) => notes.length)).toEqual([18, 18, 0])
-
-    expect(await migrate(pool)).toContain('0448_payment_notes_and_loose_entries.sql')
-    expect(await Promise.all(everybody.map((who) => seenBy(who, ['notes', 'loose_entries'])))).toEqual(seen)
-    const { rows } = await pool.query(
-      `select (select count(*)::int from ekakeibo.loose_entries) as loose, count(*)::int as kept,
-         count(*) filter (where author_id = $1)::int as "byMember" from ekakeibo.notes`,
-      [member],
-    )
-    expect(rows).toEqual([{ loose: 12, kept: 12, byMember: 6 }])
-    // A new one comes after those that were moved.
-    await prepareDatabase(pool)
-    await pool.query(
-      `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', 'New', 1, 'CAD')`,
-      [owner],
-    )
-    const { rows: last } = await pool.query('select description from ekakeibo.loose_entries order by seq desc limit 1')
-    expect(last).toEqual([{ description: 'New' }])
-  } finally {
-    await rm(dir, { recursive: true })
-    await drop()
-  }
 })

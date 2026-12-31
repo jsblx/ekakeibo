@@ -48,7 +48,7 @@ type ColumnNames = Partial<Record<'date' | 'description' | 'amount' | 'out' | 'i
  * Finds the line with the column names; banks may put lines about the account above it. Each column
  * can have several names, of which the first one that is there counts. `optional` ones may be missing.
  */
-export function byColumnNames(required: ColumnNames, optional: ColumnNames = {}): BankFormat['find'] {
+function byColumnNames(required: ColumnNames, optional: ColumnNames = {}): BankFormat['find'] {
   return (records) => {
     for (const [index, { cells }] of records.entries()) {
       const names = cells.map(nameOf)

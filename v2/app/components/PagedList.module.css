@@ -22,11 +22,6 @@
   font-stretch: 100%;
 }
 
-/* Still the figures of the choice before. */
-.stale {
-  opacity: 0.6;
-}
-
 .line {
   display: block;
 }

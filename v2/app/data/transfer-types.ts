@@ -52,6 +52,8 @@ export interface Seen {
   accountId: string
   /** About the whole payment. */
   note: string | null
+  /** Whether it is a placeholder for what the bank has not sent yet. Left out, it stays as it is saved. */
+  isNote?: boolean
   rows: {
     id: string
     amount: string
@@ -81,6 +83,10 @@ export interface Split {
   money: Money
   /** About the whole payment. */
   note: string | null
+  /** A placeholder entered by hand before the bank's record arrives. */
+  isNote: boolean
+  /** The bank's amount was another than the placeholder's, and the parts were not saved since. */
+  splitsToAdjust: boolean
   parts: SplitPart[]
   /** Names the state of the payment. Every change to it names the version it was made from. */
   version: string

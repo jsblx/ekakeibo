@@ -71,7 +71,7 @@ test('a suggested pair is confirmed, and then is no spending', async ({ page }) 
   await expectGoodLayout(page)
   await page.getByRole('link', { name: '1 pair looks like a transfer' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Transfers' })).toBeVisible()
-  await expect(row(page, 'From daily')).toContainText(/CAD\s250\.00/)
+  await expect(row(page, 'From daily')).toContainText(/C\$250\.00/)
   // On a phone the pair is open, with what both payments say.
   if (test.info().project.use.isMobile) await expect(page.getByText('“From daily”')).toBeVisible()
   await expectGoodLayout(page)
@@ -100,8 +100,8 @@ test('a transfer between two currencies is paired by hand, and can be ended', as
   // In all accounts, what only moved between them is in neither in nor out, in both currencies.
   const header = page.getByRole('table').filter({ hasText: 'Without transfers' })
   // Out of Daily: the market run and the two books. In the jar and on the island nothing that counts.
-  await expect(header.getByRole('row', { name: /^CAD/ })).toContainText(/CAD\s0\.00.*CAD\s110\.00/)
-  await expect(header.getByRole('row', { name: /^PHP/ })).toContainText(/PHP\s0\.00.*PHP\s0\.00/)
+  await expect(header.getByRole('row', { name: /^C\$/ })).toContainText(/C\$0\.00.*-C\$110\.00/)
+  await expect(header.getByRole('row', { name: /^₱/ })).toContainText(/₱0\.00.*₱0\.00/)
 
   await edit(page, 'Money received')
   await expect(dialog.getByLabel('Category')).toHaveCount(0)
@@ -126,12 +126,12 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   await part(2).getByLabel(/^Amount of/).fill('20')
   await part(2).getByLabel(/^Category of/).selectOption('Home')
   await dialog.getByLabel('Note', { exact: true }).fill('Shared with a friend')
-  await expect(dialog.getByRole('status')).toHaveText(/CAD\s10\.00 still unassigned/)
+  await expect(dialog.getByRole('status')).toHaveText(/C\$10\.00 still unassigned/)
   await expect(save).toBeDisabled()
   await dialog.getByRole('button', { name: 'Add a part' }).click()
   await dialog.getByRole('button', { name: 'Put it in part 3' }).click()
   await expect(part(3).getByLabel(/^Amount of/)).toHaveValue('10.00')
-  await expect(dialog.getByRole('status')).toHaveText(/CAD\s90\.00 adds up/)
+  await expect(dialog.getByRole('status')).toHaveText(/C\$90\.00 adds up/)
   // Above Save, and both on the screen.
   const status = (await dialog.getByRole('status').boundingBox())!
   expect(status.y + status.height).toBeLessThanOrEqual((await save.boundingBox())!.y)
@@ -143,7 +143,7 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   // One line of the bank statement, and its three parts under it.
   await expect(row(page, 'Big market run')).toHaveCount(4)
   await expect(row(page, 'Big market run').first()).toContainText('Split in 3: Food, Home, No category')
-  await expect(row(page, 'Big market run').first()).toContainText(/-CAD\s90\.00/)
+  await expect(row(page, 'Big market run').first()).toContainText(/-C\$90\.00/)
   await expectGoodLayout(page)
   await screenshot(page, 'split-in-list')
 
@@ -152,7 +152,7 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   await expect(parts).toHaveCount(3)
   await expect(dialog.getByLabel('Note', { exact: true })).toHaveValue('Shared with a friend')
   await dialog.getByLabel('Amount in CAD', { exact: true }).fill('95')
-  await expect(dialog.getByRole('status')).toHaveText(/CAD\s5\.00 still unassigned/)
+  await expect(dialog.getByRole('status')).toHaveText(/C\$5\.00 still unassigned/)
   await dialog.getByRole('button', { name: /^Put it in part/ }).click()
   await save.click()
   await expect(dialog).toHaveCount(0)
@@ -163,7 +163,7 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   await save.click()
   await expect(dialog).toHaveCount(0)
   await expect(row(page, 'Big market run')).toHaveCount(1)
-  await expect(row(page, 'Big market run')).toContainText(/CAD\s95\.00/)
+  await expect(row(page, 'Big market run')).toContainText(/C\$95\.00/)
 })
 
 test('two corrections of a merchant suggest a rule, which is added', async ({ page }) => {

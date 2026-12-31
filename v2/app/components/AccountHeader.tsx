@@ -1,13 +1,14 @@
 import type { MouseEvent } from 'react'
 import { formatShortMonth } from '../data/dates.ts'
+import { barPlaces } from '../data/graph-scale.ts'
 import {
-  absolute,
   CURRENCIES,
   formatMoney,
   larger,
+  negate,
   percentOf,
   signOf,
-  subtract,
+  symbolOf,
   type Currency,
   type Money as Value,
 } from '../data/money.ts'
@@ -15,7 +16,9 @@ import type { Account, AccountSummary, CurrencySummary } from '../data/types.ts'
 import styles from './AccountHeader.module.css'
 import { NOT_IN_ACCOUNT, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import { Money } from './Money.tsx'
-import { Figure, Hero, HeroNote } from './Page.tsx'
+import { AccountMore } from './AccountMore.tsx'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
+import { Figure, GraphSwitch, Hero, HeroMore, HeroNote } from './Page.tsx'
 
 /** What the graph under the balance shows. */
 export type AccountView = 'flow' | 'months'
@@ -49,28 +52,33 @@ function MonthLetters({ year, current, short }: { year: string; current: number;
   )
 }
 
-/** One bar for each month, above the line for more and below it for less. */
-function Bars({ year, months, currency }: { year: string; months: string[]; currency: Currency }) {
-  const highest = months.reduce(larger, '0')
-  const lowest = months.reduce((low, value) => (larger(low, value) === low ? value : low), '0')
-  const span = subtract(highest, lowest)
-  const zero = signOf(span) === 0 ? 100 : percentOf(highest, span)
+/**
+ * One bar for each month, above the line for more and below it for less. Months that are all above
+ * zero rise from a cut base instead, which is marked.
+ */
+export function Bars({ year, months, currency }: { year: string; months: string[]; currency: Currency }) {
+  const places = barPlaces(months)
+  const from = { amount: places.low, currency }
   const label = months
     .map((amount, i) => `${monthName(year, i)} ${formatMoney({ amount, currency }, { signed: true })}`)
     .join(', ')
   return (
-    <span className={styles.bars} role="img" aria-label={`Change in each month of ${year}, in ${currency}: ${label}`}>
+    <span
+      className={styles.bars}
+      role="img"
+      data-cut={places.cut || undefined}
+      aria-label={`Change in each month of ${year}, in ${currency}: ${label}${places.cut ? `; ${cutSaid(from)}` : ''}`}
+    >
       {Array.from({ length: 12 }, (_, i) => {
         const value = months[i]
-        const height = value === undefined ? 0 : percentOf(absolute(value), span)
-        const down = value !== undefined && signOf(value) < 0
+        const { top, height, below } = value === undefined ? { top: 0, height: 0, below: false } : places.bar(value)
         return (
-          <span key={i} className={i === months.length - 1 ? styles.current : undefined}>
-            <i className={down ? styles.down : undefined} style={{ top: `${down ? zero : zero - height}%`, height: `${height}%` }} />
+          <span key={i} className={i === months.length - 1 ? styles.current : undefined} data-bar>
+            <i className={below ? styles.down : undefined} style={{ top: `${top}%`, height: `${height}%` }} />
           </span>
         )
       })}
-      <span className={styles.zero} style={{ top: `${zero}%` }} />
+      {places.cut ? <ScaleCut from={from} /> : <span className={styles.zero} data-zero style={{ top: `${places.zero}%` }} />}
     </span>
   )
 }
@@ -102,7 +110,7 @@ function AllAccounts({
           {view === 'months' ? (
             <>
               <th scope="col" className={styles.graphCell}>
-                <span className={styles.unseen}>Month by month</span>
+                <span className={styles.unseen}>Monthly</span>
                 <MonthLetters year={year} current={Number(month.slice(5)) - 1} short />
               </th>
               <th scope="col">{name}</th>
@@ -119,12 +127,10 @@ function AllAccounts({
         {currencies.map((line) => (
           <tr key={line.currency}>
             <th scope="row">
-              {line.currency}
-              {line.currency !== main && (
-                <>
-                  {' '}
-                  <b>{amountOf(line.balance, line.currency)}</b>
-                </>
+              {line.currency === main ? (
+                symbolOf(line.currency)
+              ) : (
+                <b>{formatMoney({ amount: line.balance, currency: line.currency })}</b>
               )}
             </th>
             {view === 'months' ? (
@@ -137,7 +143,8 @@ function AllAccounts({
             ) : (
               <>
                 <td>{amountOf(line.in, line.currency)}</td>
-                <td>{amountOf(line.out, line.currency)}</td>
+                {/* What went out carries a minus. */}
+                <td>{amountOf(negate(line.out), line.currency)}</td>
               </>
             )}
           </tr>
@@ -180,7 +187,8 @@ function OneAccount({ line, view, month }: { line: CurrencySummary; view: Accoun
           <span>
             {word} {name}
           </span>{' '}
-          <span>{amountOf(amount!, currency)}</span>
+          {/* What went out carries a minus. The bar keeps the amount as it is. */}
+          <span>{amountOf(word === 'Out' ? negate(amount!) : amount!, currency)}</span>
           <i className={colour} style={{ width: `${signOf(most) === 0 ? 0 : percentOf(amount!, most)}%` }} />
         </p>
       ))}
@@ -213,6 +221,8 @@ interface Props {
   accounts: Account[]
   /** Empty is all accounts, and NOT_IN_ACCOUNT is what is in none. */
   accountId: string
+  /** The account last asked for, which may still be loading: turns count from it. */
+  chosenId: string
   onAccount: (accountId: string) => void
   view: AccountView
   onView: (view: AccountView) => void
@@ -220,13 +230,13 @@ interface Props {
 
 /**
  * The balance of the chosen account or of all of them, with a graph. A swipe goes to the next
- * account, a tap switches the graph; the account in the title and the two names do the same.
+ * account, a tap switches the graph; the account in the title and the name of the graph do the same.
  */
-export function AccountHeader({ loose, summary, month, accounts, accountId, onAccount, view, onView }: Props) {
+export function AccountHeader({ loose, summary, month, accounts, accountId, chosenId, onAccount, view, onView }: Props) {
   const ids = ['', ...accounts.map(({ id }) => id), NOT_IN_ACCOUNT]
   const isLoose = accountId === NOT_IN_ACCOUNT
   const at = Math.max(ids.indexOf(accountId), 0)
-  const turn = (by: -1 | 1) => onAccount(ids[(at + by + ids.length) % ids.length]!)
+  const turn = (by: -1 | 1) => onAccount(ids[(Math.max(ids.indexOf(chosenId), 0) + by + ids.length) % ids.length]!)
   const main = summary && mainCurrency(summary)
   const name = isLoose
     ? NOT_IN_ACCOUNT_LABEL
@@ -242,7 +252,7 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, onAc
   }
 
   return (
-    <Hero onSwipe={turn}>
+    <Hero expandable onSwipe={turn} at={at}>
       <div className={styles.header} onClick={tap}>
         {isLoose ? (
           <NoAccount totals={loose} />
@@ -273,18 +283,16 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, onAc
         )}
         <div className={styles.switch}>
           {!isLoose && (
-            <div role="group" aria-label="Graph">
-              {(
+            <GraphSwitch
+              views={
                 [
                   ['flow', 'In and out'],
-                  ['months', 'Month by month'],
+                  ['months', 'Monthly'],
                 ] as const
-              ).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
+              }
+              view={view}
+              onView={onView}
+            />
           )}
           <span className={styles.dots} role="img" aria-label={`${name}, ${at + 1} of ${ids.length}`}>
             {ids.map((id) => (
@@ -293,6 +301,11 @@ export function AccountHeader({ loose, summary, month, accounts, accountId, onAc
           </span>
         </div>
       </div>
+      {!isLoose && summary && main && (
+        <HeroMore>
+          <AccountMore lines={accountId ? [main] : inOrder(summary.currencies)} month={month} oneAccount={accountId !== ''} />
+        </HeroMore>
+      )}
     </Hero>
   )
 }

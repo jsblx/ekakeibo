@@ -141,13 +141,19 @@ export function totalsByCurrency(values: Money[]): Money[] {
     .map(([currency, amount]) => ({ amount, currency }))
 }
 
+/** What stands for a currency beside an amount. "C$" for CAD, so that "$" alone is the US dollar. */
+const SYMBOLS: Record<Currency, string> = { CAD: 'C$', PHP: '₱', USD: '$' }
+
+/** The symbol of a currency, or its code where it has none here. */
+export const symbolOf = (currency: Currency) => SYMBOLS[currency] ?? currency
+
 const formatters = new Map<string, Intl.NumberFormat>()
 
 function formatter(currency: Currency, signed: boolean) {
   const key = `${currency} ${signed}`
   let format = formatters.get(key)
   if (!format) {
-    // The code and not a symbol: "$" alone does not say which dollar.
+    // Formatted with the code, which `formatMoney` then replaces with the symbol.
     format = new Intl.NumberFormat('en-CA', {
       style: 'currency',
       currency,
@@ -187,21 +193,29 @@ export function readAmount(typed: string, currency: Currency, { signed = false }
   return (text.split('.')[1]?.length ?? 0) <= decimalsOf(currency) ? text : null
 }
 
+/** An amount as it is being typed, with its thousands separated as `formatMoney` does: "1234567.5" is "1,234,567.5". */
+export const groupAmount = (typed: string) =>
+  typed.replace(/^([-\u2212]?)(\d+)/, (_, sign: string, whole: string) => sign + whole.replace(/\B(?=(\d{3})+$)/g, ','))
+
 /** With `signed`, money coming in gets a "+". */
 export function formatMoney({ amount, currency }: Money, { signed = false } = {}): string {
   if (!isAmount(amount)) throw new Error(`Not an exact amount: ${amount}`)
   // A string is formatted digit for digit; turning it into a number first could round it.
-  return formatter(currency, signed).format(amount as `${number}`)
+  const text = formatter(currency, signed).format(amount as `${number}`)
+  const symbol = SYMBOLS[currency]
+  // Intl puts a no-break space after the code; a symbol stands right before its number.
+  return symbol ? text.replace(new RegExp(`${currency}\\s?`), symbol) : text
 }
 
 /**
- * What `formatMoney` gives, cut around the currency code: the sign, the code with its space, and the
+ * What `formatMoney` gives, cut around the currency symbol: the sign, the symbol (a code with its space), and the
  * number. For pages that show one currency at a time and name it once, in their header.
  */
 export function splitMoney(money: Money, { signed = false } = {}): [sign: string, code: string, number: string] {
   const text = formatMoney(money, { signed })
-  const start = text.indexOf(money.currency)
-  const end = start + money.currency.length
+  const code = symbolOf(money.currency)
+  const start = text.indexOf(code)
+  const end = start + code.length
   // The space after the code belongs to it.
   const after = end + (/^\s/.test(text.slice(end)) ? 1 : 0)
   return [text.slice(0, start), text.slice(start, after), text.slice(after)]

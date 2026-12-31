@@ -1,6 +1,7 @@
 import type { Context, Env, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { AccountDetails, Group, Invitation, SessionInfo } from '../app/data/sharing-types.ts'
+import { addAskRoute } from './ask.ts'
 import { addBookRoutes } from './books.ts'
 import { hashToken, type PersonScope, type ScopeOptions } from './database.ts'
 import { addExportRoutes } from './export.ts'
@@ -15,6 +16,8 @@ import { addressKey, addressOf, countHit, isSameOrigin, notFound, Refusal } from
 import { clearSessionCookie, sessionToken, type SignInContext } from './sign-in.ts'
 
 const REQUESTS_PER_MINUTE = 600
+/** Each question costs the person money at Anthropic, so far fewer than of the rest. */
+const QUESTIONS_PER_MINUTE = 20
 
 /** What the routes behind sign-in are made with. */
 export interface PersonRoutes {
@@ -33,7 +36,10 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
 
   const limitBody = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'too_large' }, 413) })
   const [smallBody, paymentBody, importBody] = [limitBody(64 * 1024), limitBody(160 * 1024), limitBody(4 * 1024 * 1024)]
+  const askBody = limitBody(512 * 1024)
   const limitOf = (path: string) => {
+    // A question comes with the books it is about.
+    if (path === '/api/ask') return askBody
     // Only an import sends thousands of records at once.
     if (/^\/api\/imports(\/|$)/.test(path)) return importBody
     // A payment is sent twice, as it was seen and as it is to be, each with up to 50 parts and all notes.
@@ -319,6 +325,12 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   })
 
   const routes: PersonRoutes = { asPerson, changeOne }
+  // Ask reads nothing from the database itself, but only a signed-in person may use it, and not too often.
+  addAskRoute(app, async (c) => {
+    const personId = await asPerson(c, ({ personId }) => Promise.resolve(personId))
+    const hits = await countHit(database, `ask ${personId}`, 60)
+    if (hits > QUESTIONS_PER_MINUTE) throw new Refusal(429, 'too_many_requests')
+  })
   addBookRoutes(app, routes)
   addLooseEntryRoutes(app, routes)
   addTransferRoutes(app, routes)

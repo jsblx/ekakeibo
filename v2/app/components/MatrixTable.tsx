@@ -50,6 +50,7 @@ export function MatrixTable({ label, columns, rows }: { label: string; columns: 
     <div
       ref={frame}
       className={styles.frame}
+      data-matrix=""
       style={{ '--count': columns.length, '--cell': `${Math.ceil(longest * 8.2) + 24}px` } as CSSProperties}
       role="table"
       aria-label={label}

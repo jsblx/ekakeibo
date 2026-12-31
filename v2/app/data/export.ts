@@ -1,9 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
-import { apiFile } from './api.ts'
 import { today } from './dates.ts'
-import { exportFileName, XLSX_TYPE } from './export-file.ts'
+import { exportFileName } from './export-file.ts'
 import type { Currency } from './money.ts'
-import { withQuery } from './server-source.ts'
+import { useSource } from './queries.ts'
 
 /** Hands a file to the browser to save. It stays in memory until then and is stored nowhere else. */
 function save(file: Blob, name: string) {
@@ -17,11 +16,12 @@ function save(file: Blob, name: string) {
 
 /** Downloads the books in one currency. */
 export function useExport() {
+  const source = useSource()
   return useMutation({
     networkMode: 'always',
     mutationFn: async (currency: Currency) => {
       const day = today()
-      save(await apiFile(withQuery('export', { currency, today: day }), XLSX_TYPE), exportFileName(currency, day))
+      save(await source.exportFile(currency, day), exportFileName(currency, day))
     },
   })
 }

@@ -34,9 +34,12 @@ export default function More() {
     '/projects': projects && count(projects.length, 'project', 'projects'),
     '/categories':
       categories && count(categories.filter(({ isMine }) => isMine).length, 'item', 'items'),
+    // Listed only with the sample data.
+    '/net-worth': 'Investments, loans, assets',
     '/sharing':
       accounts && groups && `${count(accounts.length, 'account', 'accounts')}, ${count(groups.length, 'group', 'groups')}`,
     '/export': 'A copy as a spreadsheet',
+    '/ask': 'A question about your books, answered by Claude',
     // The day by the clock of the device, as in Import itself.
     '/import':
       imports && (lastImport ? `Last file: ${formatDay(today(new Date(lastImport.savedAt)))}` : 'Nothing imported yet'),
@@ -50,9 +53,11 @@ export default function More() {
   const pages = [
     ...MORE_ITEMS.filter(({ to }) => to !== '/import' && to !== '/export'),
     { to: '/sharing', label: 'Accounts and sharing' },
+    page('/import'),
     page('/export'),
+    { to: '/ask', label: 'Ask' },
   ]
-  const bigger = [page('/import'), { to: '/category-rules', label: 'Category rules' }]
+  const bigger = [{ to: '/category-rules', label: 'Category rules' }]
 
   const list = (items: { to: string; label: string }[]) => (
     <ul className={styles.list}>
