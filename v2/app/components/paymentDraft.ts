@@ -14,6 +14,7 @@ import type { Currency } from '../data/money.ts'
 import { counterpart, type Seen, type Split, type SplitPart, type Wanted } from '../data/transfer-types.ts'
 import {
   MOST_NOTE,
+  MOST_PART_NOTE,
   type Account,
   type Category,
   type LooseEntry,
@@ -85,6 +86,8 @@ export interface DraftPart {
   amount: string
   categoryId: string
   note: string
+  /** The note that it started with, made from the title. While the note is still this, nobody has typed one. */
+  preset?: string
 }
 
 /** What is typed. */
@@ -260,6 +263,19 @@ const newPart = (key: number, more: Partial<DraftPart> = {}): DraftPart => ({
   ...more,
 })
 
+/** The note that a new part starts with: the title of the payment and the number of the part. */
+const titledNote = (title: string, number: number) => {
+  const end = ` ${number}`
+  const start = title.trim().slice(0, MOST_PART_NOTE - end.length).trim()
+  return start ? start + end : ''
+}
+const titledPart = (key: number, title: string, number: number, more: Partial<DraftPart> = {}): DraftPart => {
+  const note = titledNote(title, number)
+  return newPart(key, { note, preset: note, ...more })
+}
+/** The note of a part, if it is more than what the part started with. */
+const typedNote = (part: DraftPart) => (part.note === part.preset ? '' : part.note)
+
 /** Parts that become one again: their category if all have the same one. */
 const oneCategory = (ids: string[]) => (ids.every((id) => id === ids[0]) ? (ids[0] ?? '') : '')
 /** The note that they have together, as the server also puts it together. */
@@ -276,12 +292,20 @@ export function update(draft: Draft, action: DraftAction): Draft {
     parts: parts.map((part) => (part.key === key ? { ...part, ...fields } : part)),
   })
   switch (action.type) {
-    case 'edit':
-      return { ...draft, ...action.fields }
+    case 'edit': {
+      const title = action.fields.description
+      if (title === undefined || !draft.parts) return { ...draft, ...action.fields }
+      // A note that nobody has typed follows the title.
+      const retitled = parts.map((part, at) => {
+        const note = titledNote(title, at + 1)
+        return part.note === part.preset ? { ...part, note, preset: note } : part
+      })
+      return { ...draft, ...action.fields, parts: retitled }
+    }
     case 'edit-part':
       return editPart(action.key, action.fields)
     case 'add-part':
-      return { ...draft, parts: [...parts, newPart(1 + Math.max(...parts.map((part) => part.key)))] }
+      return { ...draft, parts: [...parts, titledPart(1 + Math.max(...parts.map((part) => part.key)), draft.description, parts.length + 1)] }
     case 'remove-part':
       return { ...draft, parts: parts.filter((part) => part.key !== action.key) }
     case 'put-rest': {
@@ -289,7 +313,10 @@ export function update(draft: Draft, action: DraftAction): Draft {
       return rest ? editPart(parts[rest.part]!.key, { amount: rest.amount }) : draft
     }
     case 'join': {
-      const filled = parts.filter((part) => part.categoryId || part.amount.trim() || part.note.trim())
+      // A note that is still the one the part started with is not carried into the note of the payment.
+      const filled = parts
+        .map((part) => ({ ...part, note: typedNote(part) }))
+        .filter((part) => part.categoryId || part.amount.trim() || part.note.trim())
       const note = oneNote(draft.note, filled)
       const typed = filled.some((part) => part.amount.trim() || part.note.trim())
       return {
@@ -305,7 +332,10 @@ export function update(draft: Draft, action: DraftAction): Draft {
       return {
         ...draft,
         // The first part is the payment that is there already, so that it stays the same record.
-        parts: joined?.parts ?? [newPart(0, { id: draft.id, categoryId: draft.categoryId }), newPart(1)],
+        parts: joined?.parts ?? [
+          titledPart(0, draft.description, 1, { id: draft.id, categoryId: draft.categoryId }),
+          titledPart(1, draft.description, 2),
+        ],
         note: joined && draft.note === joined.to ? joined.from : draft.note,
         joined: null,
       }

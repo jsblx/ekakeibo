@@ -285,8 +285,25 @@ describe('what is sent', () => {
     const parts = after(typed, { type: 'split' }, part(0, { amount: '2.5', note: 'Tip' }), { type: 'put-rest', currency: 'CAD' })
     expect(request(start, parts).body.parts).toEqual([
       { id: undefined, amount: '2.5', categoryId: 'pay', note: 'Tip' },
-      { id: undefined, amount: '10.00', categoryId: null, note: undefined },
+      { id: undefined, amount: '10.00', categoryId: null, note: 'Tutoring 2' },
     ])
+  })
+
+  test('the parts of a new split start with the title and a number as their note, which can be changed', () => {
+    const start = newPayment('')
+    const titled = after(startDraft(start), edit({ amount: '10', description: 'Hardware and garden haul', note: 'cash' }), { type: 'split' })
+    expect(titled.parts!.map(({ note }) => note)).toEqual(['Hardware and garden haul 1', 'Hardware and garden haul 2'])
+    expect(after(titled, { type: 'add-part' }).parts![2]!.note).toBe('Hardware and garden haul 3')
+    expect(after(titled, part(0, { note: 'Nails' })).parts!.map(({ note }) => note)).toEqual(['Nails', 'Hardware and garden haul 2'])
+    // Joining again carries only a note that was typed.
+    expect(after(titled, { type: 'join' }).note).toBe('cash')
+    expect(after(titled, part(0, { note: 'Nails' }), { type: 'join' }).note).toBe('cash; Nails')
+    expect(after(startDraft(start), { type: 'split' }).parts!.map(({ note }) => note)).toEqual(['', ''])
+    // A note that nobody has typed follows the title, also one typed after the split.
+    const late = after(startDraft(start), { type: 'split' }, edit({ description: 'Market hall' }))
+    expect(late.parts!.map(({ note }) => note)).toEqual(['Market hall 1', 'Market hall 2'])
+    const renamed = after(titled, part(0, { note: 'Nails' }), edit({ description: 'Garden haul' }))
+    expect(renamed.parts!.map(({ note }) => note)).toEqual(['Nails', 'Garden haul 2'])
   })
 
   test('what is wrong is said with its field, and nothing is sent', () => {
