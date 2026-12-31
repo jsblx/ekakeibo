@@ -123,7 +123,8 @@ test('the full page of Cash Flow has three graphs of the year, the month against
 
   // What was kept, what came in and what went out, each with a bar for every month.
   for (const name of ['Kept', 'Income', 'Spending']) {
-    const graph = more.getByRole('img', { name: `${name} in each month`, exact: true })
+    // The name goes on to say where a zoomed scale starts.
+    const graph = more.getByRole('img', { name: new RegExp(`^${name} in each month`) })
     await expect(graph).toBeVisible()
     await expect(graph.locator('[data-month]')).toHaveCount(12)
   }

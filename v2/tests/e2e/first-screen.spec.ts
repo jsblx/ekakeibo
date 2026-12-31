@@ -31,7 +31,8 @@ const PAGES = [
     url: '/cash-flow',
     table: 'Cash flow',
     goal: 8,
-    ready: (page: Page) => page.getByRole('group', { name: 'Graph' }),
+    // The name of the graph, which a tap changes.
+    ready: (page: Page) => page.getByRole('button', { name: 'In and Out' }),
     signedIn: (page: Page) => page.getByText('Favourites', { exact: true }),
   },
   {

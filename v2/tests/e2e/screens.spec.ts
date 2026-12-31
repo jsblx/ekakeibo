@@ -76,7 +76,8 @@ for (const [name, url, table] of [
     await expect(page.getByText('Made-up sample data.')).toHaveCount(0)
     await expect(page.getByRole('status')).toHaveCount(0)
     await expect(page.locator('main')).toContainText(/C\$[\d,]+\.\d\d/)
-    await expect(page.locator('main')).not.toContainText('$')
+    // Symbols, not codes.
+    await expect(page.locator('main')).not.toContainText('CAD')
 
     // The column names are on the screen on desktop only, but are there for screen readers on both.
     await expect(list.getByRole('columnheader').first()).toBeAttached()
@@ -254,7 +255,8 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await screenshot(page, 'home')
 
   // A slide across the line reads a month, by the mouse as by a finger.
-  const reading = hero.locator('[data-reads]')
+  // Not the copy of the graph before, which fades away over the new one after a tap.
+  const reading = hero.locator(':scope > :not([aria-hidden]) [data-reads]')
   const box = (await reading.boundingBox())!
   await page.mouse.move(box.x + 2, box.y + 30)
   await expect(hero).toContainText(/at the end of Jan|when the year began/)
@@ -269,8 +271,8 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await hero.getByRole('button', { name: 'Monthly' }).click()
   await expect(reading).toBeVisible()
   expect((await rows.boundingBox())!.y).toBe(top)
-  // The currency and the two names.
-  await expect(hero.getByRole('button')).toHaveCount(3)
+  // The currency and the name of the graph, and on a phone the handle that opens the full page.
+  await expect(hero.getByRole('button')).toHaveCount(isMobile ? 3 : 2)
 
   await hero.getByRole('button', { name: 'Currency: CAD. Change' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'USD' }).click()
@@ -576,7 +578,10 @@ test('the graph of budgets moves nothing under it: not from month to month, nor 
       expect(await top(), `month ${month} at ${width}px`).toBe(start)
     }
     await page.getByRole('button', { name: 'Monthly' }).click()
-    await expect(page.getByText('Yearly budgets count from January.')).toBeVisible()
+    // Not in the copy of the graph before, which fades away over the new one.
+    await expect(
+      page.locator('[data-hero] > :not([aria-hidden])').getByText('Yearly budgets count from January.'),
+    ).toBeVisible()
     await expect(slider).toHaveCount(0)
     expect(await top(), `used so far at ${width}px`).toBe(start)
   }
@@ -757,7 +762,8 @@ test('a search in one account names its currency also once it is scrolled', asyn
   await page.getByRole('dialog').getByRole('button').nth(1).click()
   await (await searchField(page, 'Search descriptions')).fill('e')
   const currency = page.locator('[data-currency]')
-  await expect(currency).toHaveText(/^[A-Z]{3}$/)
+  // Its symbol, not its code.
+  await expect(currency).toHaveText(/^(C\$|\$|₱)$/)
   await page.evaluate(() => window.scrollTo(0, 300))
   await expect(currency).toBeInViewport()
   await expectNoSidewaysScroll(page)

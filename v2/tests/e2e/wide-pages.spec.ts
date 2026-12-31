@@ -68,7 +68,7 @@ test('Import on a phone: a chosen file goes through the three steps to confirm',
   const flagged = page.getByRole('table', { name: 'Flagged rows' })
   await expect(flagged).toContainText('Recommended: Skip')
   await expect(flagged).toContainText('-C$12.00')
-  await flagged.getByRole('combobox').selectOption('Import')
+  await flagged.getByRole('radio', { name: 'Import' }).check()
   await expect(flagged).toContainText('Overridden')
   await main.getByRole('button', { name: /^Category of Reed Flute/ }).click()
   await page.getByRole('dialog').getByLabel('Category').selectOption({ index: 1 })
