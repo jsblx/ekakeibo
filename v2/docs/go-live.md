@@ -105,6 +105,14 @@ Nothing real is in the database yet. Everything in this part is actually done, n
 
   Drop the second database of step 13d, and delete `rehearsal.sql`. Repeat step 10, then sign in once each: the loader needs you to be in the database.
 - [ ] **15. Real data, with the sheet loader, last.** Stop editing the sheet, export it, and follow [load-from-sheet.md](load-from-sheet.md) from start to end: the dry run until the profile is right, a load into a scratch database, then the real load. It is kept only when it prints `Everything matches. The load is written.` Take a backup right after (step 13c with a new file name), then delete the snapshot.
+- [ ] **15b. Or: real data from another eKakeibo, as one file.** Instead of step 15, when the books are already in an eKakeibo (for example a local one that the sheet was loaded into). Not tried on AWS.
+  1. There, each of you: More, Import and export, "Download everything". The file is readable by anybody who has it: keep it out of the repository.
+  2. Here the database is migrated and blank (step 14), and `pnpm people allow` was run for each address.
+  3. Sign in here. More, Import and export, choose the file, read what it holds, Confirm. Every line of the table afterwards must say "Matches".
+  4. The second person does the same with their own file, before or after the first. Their shared accounts are there either way.
+  5. Take a backup right after (step 13c with a new file name), then delete the files.
+
+  What the file holds and what it leaves out: [task-172-import-export.md](../../docs/changes/task-172-import-export.md).
 
 ## Every deploy after that
 
