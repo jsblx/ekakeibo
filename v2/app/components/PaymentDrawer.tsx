@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { AmountInput } from './AmountInput.tsx'
 import { ApiError, isChangedElsewhere, isUnanswered } from '../data/api.ts'
 import { formatDay } from '../data/dates.ts'
+import { wordsOf } from '../data/import-detect.ts'
 import { CURRENCIES, formatMoney, signOf, type Currency } from '../data/money.ts'
 import { useAccounts, useCategories } from '../data/queries.ts'
 import { noRetries } from '../data/retries.ts'
@@ -411,6 +412,13 @@ function OwnPayment({
   const mine =
     accounts.data?.filter((account) => (account.isMine || !saved.id) && (!only || account.currency === only)) ?? []
   const [removing, setRemoving] = useState(false)
+  // A category rule from this payment: whether it is wanted, its words once they are typed, and whether it is saved.
+  const saveRule = useChange()
+  const [rule, setRule] = useState<{ wanted: boolean; words: string | null; made: boolean }>({
+    wanted: false,
+    words: null,
+    made: false,
+  })
   const { typed, error, elsewhere, busy, formRef, act, begin, fail, refused } = useDrawer(
     () => startDraft(saved, { split: splitAtOnce }),
     update,
@@ -425,6 +433,17 @@ function OwnPayment({
   const state = partsState(draft, currency)
   const endsTransfer = endedTransfers(saved, draft).length > 0
   const changed = isChanged(saved, typed)
+  // Offered once a category is chosen that the payment did not have. Rules are for one's own categories.
+  const ruleOffered =
+    !parts && !saved.isTransfer && !draft.isLoose && !owner && draft.categoryId !== '' && draft.categoryId !== saved.categoryId
+  // Until other words are typed: those of the description, without numbers, which change from one visit to the next.
+  const ruleWords =
+    rule.words ??
+    wordsOf(draft.description)
+      .filter((word) => !/\p{N}/u.test(word))
+      .join(' ')
+      .slice(0, 80)
+  const ruleItem = categories.data?.find(({ id }) => id === draft.categoryId)?.item ?? 'this category'
 
   const edit = (fields: Extract<DraftAction, { type: 'edit' }>['fields']) => act({ type: 'edit', fields })
   const close = () => {
@@ -439,12 +458,33 @@ function OwnPayment({
       fail(request.wrong, request.field ? `[data-${request.field}]` : '[data-save]')
       return
     }
-    begin()
     // An entry in no account is no payment yet: its changes are not combined.
-    save.mutate(saved.id && !saved.isLoose ? combined(request, saved, draft, newId) : request, {
-      onSuccess: onClose,
-      onError: (failed) => refused(failed, '[data-save]'),
-    })
+    const savePayment = () =>
+      save.mutate(saved.id && !saved.isLoose ? combined(request, saved, draft, newId) : request, {
+        onSuccess: onClose,
+        onError: (failed) => refused(failed, '[data-save]'),
+      })
+    if (!ruleOffered || !rule.wanted || rule.made) {
+      begin()
+      savePayment()
+      return
+    }
+    if (!ruleWords.trim()) {
+      fail('Type the words that the rule looks for, or untick it.', '[data-rule-words]')
+      return
+    }
+    begin()
+    // The rule first: if it is refused, nothing is saved yet and its words can be changed.
+    saveRule.mutate(
+      { method: 'POST', path: 'category-rules', body: { words: ruleWords, categoryId: draft.categoryId } },
+      {
+        onSuccess: () => {
+          setRule({ ...rule, made: true })
+          savePayment()
+        },
+        onError: (failed) => fail(failed.message, '[data-rule-words]'),
+      },
+    )
   }
 
   function endTransfer() {
@@ -655,6 +695,37 @@ function OwnPayment({
               )}
             </div>
           )}
+          {ruleOffered && !rule.made && (
+            <>
+              <div className={styles.text}>
+                <TickField
+                  label={`Also make a rule: later imports like this become ${ruleItem}`}
+                  value={rule.wanted}
+                  onChange={(wanted) => {
+                    setRule({ ...rule, wanted })
+                    // Says nothing new about the payment, and takes away what was wrong with the rule.
+                    edit({})
+                  }}
+                />
+              </div>
+              {rule.wanted && (
+                <label className={styles.row}>
+                  <span className={styles.label}>Rule words</span>
+                  <input
+                    data-rule-words
+                    maxLength={80}
+                    autoComplete="off"
+                    value={ruleWords}
+                    onChange={(event) => {
+                      setRule({ ...rule, words: event.target.value })
+                      edit({})
+                    }}
+                  />
+                </label>
+              )}
+            </>
+          )}
+          {ruleOffered && rule.made && <p className={styles.text}>The rule for “{ruleWords}” is added.</p>}
           <label className={styles.row}>
             <span className={styles.label}>Account</span>
             <select
