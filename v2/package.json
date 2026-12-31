@@ -13,6 +13,8 @@
     "phone": "node scripts/dev.ts --phone",
     "db:migrate": "node scripts/migrate.ts",
     "db:roles": "node scripts/production-roles.ts",
+    "db:backup": "node scripts/backup.ts",
+    "db:restore": "node scripts/restore.ts",
     "db:seed": "node scripts/seed.ts",
     "db:stop": "node scripts/db-stop.ts",
     "people": "node scripts/people.ts",
