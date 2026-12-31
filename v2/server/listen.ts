@@ -2,11 +2,15 @@ import { serve } from '@hono/node-server'
 import { createApp, type AppOptions } from './app.ts'
 import { createDatabase, createPool, UnsafeDatabaseRole } from './database.ts'
 
-type Options = Pick<AppOptions, 'clientDir' | 'signInMethod' | 'trustedProxies' | 'guard'> & { hostname: string; port: number }
+type Options = Pick<AppOptions, 'clientDir' | 'signInMethod' | 'trustedProxies' | 'guard'> & {
+  /** PostgreSQL, as the server's role. */
+  databaseUrl: string | undefined
+  hostname: string
+  port: number
+}
 
 /** Starts the server until the process is asked to stop. */
-export async function listen({ hostname, port, ...options }: Options) {
-  const connectionString = process.env.DATABASE_URL
+export async function listen({ databaseUrl: connectionString, hostname, port, ...options }: Options) {
   if (!connectionString) throw new Error('DATABASE_URL is not set.')
   const pool = createPool(connectionString)
   const database = createDatabase(pool)
