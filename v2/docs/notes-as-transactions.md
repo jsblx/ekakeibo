@@ -8,7 +8,7 @@ Three different things were called a note. Only the first one changed.
 
 | What | Before | Now |
 | --- | --- | --- |
-| **The placeholder** (table `notes`) | Its own kind of record with its own page. Transactions showed it struck through as "note only". It was in no balance and could not be split | A transaction with the tag `is_note`. Migration `0493` made a tagged transaction from each old row, with the same id. The old table and its rows are kept and no longer read, so the conversion can be undone |
+| **The placeholder** (table `notes`) | Its own kind of record with its own page. Transactions showed it struck through as "note only". It was in no balance and could not be split | A transaction with the tag `is_note`. Migration `0493` made a tagged transaction from each old row, with the same id. Migration `0494_drop_notes.sql` then dropped the old table with its rows, so the conversion cannot be undone |
 | **The comment** on a payment or on a part of a split (`note`, `part_note`) | A line of text, which a member of a shared account may also write | Unchanged. The field in the form is still labelled "Note" |
 | **Entries in no account** (`loose_entries`) | Cash and the like, counted in Budgets and Cash Flow, in no balance | Unchanged |
 

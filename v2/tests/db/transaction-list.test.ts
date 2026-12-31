@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { Reports } from '../../app/data/report-types.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
 import type { AccountSummary, TransactionPage } from '../../app/data/types.ts'
-import { addOldNote, createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
+import { createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
 
 // The list of transactions and the figures over it. Who may see them is in access.test.ts.
 
@@ -223,17 +223,8 @@ describe('note placeholders', () => {
     expect((await me.request('GET', 'transactions?notes=all')).status).toBe(400)
   })
 
-  test('the old notes on an account are not read any more', async () => {
-    await addOldNote(t.owner, {
-      accountId: chequing,
-      categoryId: food,
-      date: '2030-06-10',
-      description: 'Ask about this',
-      amount: '-3.00',
-      currency: 'CAD',
-    })
+  test('the list has no notes beside its transactions', async () => {
     const page = await list()
-    expect(page).toMatchObject({ items: [], total: 0, nextCursor: null })
     expect(page).not.toHaveProperty('notes')
     expect(page).not.toHaveProperty('noteCount')
   })

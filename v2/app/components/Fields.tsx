@@ -5,7 +5,7 @@ import type { Category } from '../data/types.ts'
 import { AmountInput } from './AmountInput.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import { ConfirmDialog, type Change } from './SharingDialogs.tsx'
 
 /** The parts that the dialogs for adding and changing records are made of. */

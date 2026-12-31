@@ -10,7 +10,7 @@ import { Dialog } from './Dialog.tsx'
 import { Pair, TextField } from './Fields.tsx'
 import styles from './HoldingDialog.module.css'
 import { Money } from './Money.tsx'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 
 const KINDS: { kind: HoldingKind; label: string }[] = [
   { kind: 'investment', label: 'Investment' },

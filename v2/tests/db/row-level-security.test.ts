@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { createDatabase, UnsafeDatabaseRole } from '../../server/database.ts'
-import { addOldNote, createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
+import { createTestApp, join, type TestApp, type Visitor } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
 //
@@ -42,7 +42,6 @@ beforeAll(async () => {
   const record = { categoryId: category, date: '2030-06-10', description: 'Corner grocery', amount: '-12.50' }
   for (const accountId of [sharedAccount, privateAccount]) {
     await owner.make('POST', 'transactions', { ...record, accountId })
-    await addOldNote(t.owner, { ...record, accountId, currency: 'CAD' })
   }
   await owner.make('POST', 'loose-entries', { ...record, currency: 'CAD' })
   // One more entry and a split payment, with a note on the payment and one on a part.
@@ -90,7 +89,7 @@ async function run(visitor: Visitor | null, text: string, values: unknown[] = []
   }
 }
 
-const BOOKS = ['categories', 'transactions', 'budgets', 'notes', 'loose_entries', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
+const BOOKS = ['categories', 'transactions', 'budgets', 'loose_entries', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']
 // Apart from the books: the server may add to it and read it, and nothing else.
 const DISMISSED = 'dismissed_suggestions'
 // Which changes are saved already: each person's own.
@@ -169,10 +168,8 @@ describe('reading without any condition', () => {
   })
 
   test('a member gets of the books what is on the shared account, and the names of the categories', async () => {
-    for (const table of ['transactions', 'notes']) {
-      const { rows } = await run(shared, `select account_id from ekakeibo.${table}`)
-      expect(rows, table).toEqual([{ account_id: sharedAccount }])
-    }
+    const { rows } = await run(shared, 'select account_id from ekakeibo.transactions')
+    expect(rows).toEqual([{ account_id: sharedAccount }])
     expect((await run(shared, 'select id from ekakeibo.categories')).rows).toEqual([{ id: category }])
     for (const table of ['loose_entries', 'budgets', 'favourites', 'projects', 'project_entries', 'imports', 'category_rules']) {
       expect((await run(shared, `select * from ekakeibo.${table}`)).rows, table).toEqual([])
@@ -262,12 +259,6 @@ describe('changing without any condition', () => {
         `insert into ekakeibo.budgets (owner_id, category_id, currency, amount, period) values ($1, $2, 'PHP', 1, 'monthly')`,
         [owner.id, category],
       ],
-      // In the name of the owner, and on an account that is not shared with this member.
-      ...[owner.id, member.id].map((author): [string, unknown[]] => [
-        `insert into ekakeibo.notes (author_id, owner_id, account_id, date, description, amount, currency)
-         values ($1, $2, $3, '2030-01-01', 'X', 1, 'CAD')`,
-        [author, owner.id, sharedAccount],
-      ]),
       [
         `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', 'X', 1, 'CAD')`,
         [owner.id],
@@ -439,7 +430,6 @@ describe('changing without any condition', () => {
     `update ekakeibo.accounts set currency = 'USD'`,
     'update ekakeibo.transactions set owner_id = ekakeibo.current_person()',
     'update ekakeibo.categories set owner_id = ekakeibo.current_person()',
-    `update ekakeibo.notes set description = 'X'`,
     'update ekakeibo.loose_entries set owner_id = ekakeibo.current_person()',
     'update ekakeibo.loose_entries set seq = 1',
     `update ekakeibo.budgets set currency = 'USD'`,

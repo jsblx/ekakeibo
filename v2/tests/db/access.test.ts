@@ -17,7 +17,7 @@ import type {
 import type { Split } from '../../app/data/transfer-types.ts'
 import type { ReviewedRow, SavedImport } from '../../app/data/import-types.ts'
 import { readWorkbook } from '../read-xlsx.ts'
-import { addOldNote, createTestApp, emailOf, join, Visitor, type Method, type TestApp } from './test-app.ts'
+import { createTestApp, emailOf, join, Visitor, type Method, type TestApp } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
 //
@@ -126,9 +126,6 @@ describe.each([
     })
     sharedTransaction = await owner.make('POST', 'transactions', transaction(sharedAccount))
     privateTransaction = await owner.make('POST', 'transactions', transaction(privateAccount))
-    // In the table that is not read any more: nobody gets them, as the texts below show.
-    await addOldNote(t.owner, note(sharedAccount))
-    await addOldNote(t.owner, note(privateAccount, { currency: 'PHP' }))
     looseEntry = await owner.make('POST', 'loose-entries', loose())
     splitPayment = await owner.make(
       'POST',
@@ -331,7 +328,7 @@ describe.each([
     for (const visitor of [member, stranger]) {
       const all = await everythingFor(visitor)
       for (const id of [...known, sharedAccount, privateAccount]) expect(all).not.toContain(id)
-      for (const text of ['Groceries', 'Corner grocery', 'Ask about this', 'House', '12.5', '3.00', 'antern', 'statement-of-owner', 'Lent for', 'Back on Monday', 'Hidden from', 'Oat biscuits']) {
+      for (const text of ['Groceries', 'Corner grocery', 'House', '12.5', 'antern', 'statement-of-owner', 'Lent for', 'Back on Monday', 'Hidden from', 'Oat biscuits']) {
         expect(all).not.toContain(text)
       }
       expect((await visitor.request('GET', `projects/${project}/entries`)).status).toBe(404)
@@ -362,9 +359,6 @@ describe.each([
       ],
     })
     expect((await shared.get<AccountSummary>(`account-summary?month=2030-06&account=${privateAccount}`)).currencies).toEqual([])
-
-    // The old note on the account is read for nobody.
-    expect(JSON.stringify(page)).not.toContain('Ask about this')
 
     const flow = await shared.get<CashFlow>('cash-flow?month=2030-06')
     expect(flow.lines.map((line) => line.money)).toEqual([{ amount: '-12.50', currency: 'CAD' }])
@@ -404,14 +398,13 @@ describe.each([
   }
 
   test('an export holds nothing of the books of another, also not what is shared', async () => {
-    // A note placeholder, which the export lists once more by itself. The old note is read for nobody.
+    // A note placeholder, which the export lists once more by itself.
     const placeholder = await owner.make('POST', 'transactions', transaction(privateAccount, { description: 'Check with the bank', amount: '-3.00', isNote: true }))
     // It is there to be found.
     const ofOwner = await exportedBy(owner)
     for (const text of ['Groceries', 'Corner grocery', 'Check with the bank', '-12.50', '-3.00', 'Private savings']) {
       expect(ofOwner).toContain(text)
     }
-    expect(ofOwner).not.toContain('Ask about this')
     for (const visitor of [shared, member, stranger]) expect(await exportedBy(visitor)).toBe('[]')
     await owner.make('DELETE', `transactions/${placeholder}`, { version: await owner.version(placeholder) })
   })

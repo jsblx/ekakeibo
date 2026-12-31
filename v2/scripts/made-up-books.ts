@@ -28,7 +28,7 @@ export async function addMadeUpBooks(pool: Pool, { today, replace = false }: { t
 }
 
 /** Every other record belongs to one of these. */
-const RECORDS = ['accounts', 'categories', 'projects', 'notes', 'loose_entries', 'groups', 'dismissed_suggestions', 'budget_months'].map(
+const RECORDS = ['accounts', 'categories', 'projects', 'loose_entries', 'groups', 'dismissed_suggestions', 'budget_months'].map(
   (table) => `ekakeibo.${table}`,
 )
 
@@ -79,7 +79,6 @@ async function fill(client: PoolClient, today: string, replace: boolean) {
     ['accounts', 'owner_id'],
     ['categories', 'owner_id'],
     ['projects', 'owner_id'],
-    ['notes', 'author_id'],
     ['loose_entries', 'owner_id'],
     // After the categories: deleting a budget still adds to it.
     ['budget_months', 'owner_id'],

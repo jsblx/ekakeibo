@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { useRuleSuggestions } from '../data/imports.ts'
 import controls from './Controls.module.css'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import notice from './Notice.module.css'
 
 /** Says that there are rules to look at. Nothing is changed without being asked for. */

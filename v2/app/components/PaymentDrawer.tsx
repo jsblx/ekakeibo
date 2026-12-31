@@ -23,7 +23,7 @@ import { Dialog } from './Dialog.tsx'
 import { CategoryField, CategoryOptions } from './Fields.tsx'
 import { Icon } from './Icon.tsx'
 import { looseAccount, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import { LoadState } from './Page.tsx'
 import { PairDialog } from './PairDialog.tsx'
 import {

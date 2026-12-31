@@ -2,7 +2,7 @@ import { useDeferredValue, useRef, useState } from 'react'
 import controls from './Controls.module.css'
 import styles from './ChoiceField.module.css'
 import { Dialog } from './Dialog.tsx'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import { useFrameVirtualizer } from './useFrameVirtualizer.ts'
 
 export interface Choice {

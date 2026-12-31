@@ -45,57 +45,31 @@ describe('the migrations of this repository', () => {
     expect(rows[0]?.allowed).toBe(false)
   })
 
-  test('make of every old note on an account a transaction tagged as a placeholder, and keep the note', async () => {
+  test('drop the old notes, and what is in no account is still numbered after what was there', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'ekakeibo-before-'))
     try {
-      const before = (await readdir(migrationsDir)).filter((name) => name < '0493')
+      const before = (await readdir(migrationsDir)).filter((name) => name < '0494')
       for (const name of before) await cp(path.join(migrationsDir, name), path.join(dir, name))
       await migrate(pool, dir)
 
-      const one = async (text: string, values: unknown[] = []) => (await pool.query<{ id: string }>(text, values)).rows[0]!.id
-      const person = (name: string) =>
-        one('insert into ekakeibo.people (email, display_name) values ($1, $2) returning id', [`${name}@example.com`, name])
-      const [owner, member] = [await person('owner'), await person('member')]
-      const account = await one(
-        `insert into ekakeibo.accounts (owner_id, name, currency, opening_balance) values ($1, 'Shared', 'CAD', 100) returning id`,
-        [owner],
+      const { rows: people } = await pool.query<{ id: string }>(
+        `insert into ekakeibo.people (email, display_name) values ('owner@example.com', 'owner') returning id`,
       )
-      const category = await one(
-        `insert into ekakeibo.categories (owner_id, code, item, category, kind) values ($1, 'X', 'Food', 'Living', 'spending') returning id`,
-        [owner],
-      )
-      await pool.query(
-        `insert into ekakeibo.transactions (owner_id, account_id, date, description, amount) values ($1, $2, '2030-01-01', 'Paid', -10)`,
-        [owner, account],
-      )
-      // By the owner with a category, and by the member without.
-      await pool.query(
-        `insert into ekakeibo.notes (owner_id, author_id, account_id, category_id, date, description, amount, currency)
-         values ($1, $1, $3, $4, '2030-01-02', 'By the owner', -3.50, 'CAD'), ($1, $2, $3, null, '2030-01-03', 'By the member', -1.25, 'CAD')`,
-        [owner, member, account, category],
-      )
-      const { rows: notes } = await pool.query<{ id: string; created_at: Date }>('select * from ekakeibo.notes order by seq')
+      const add = (description: string) =>
+        pool.query(
+          `insert into ekakeibo.loose_entries (owner_id, date, description, amount, currency) values ($1, '2030-01-01', $2, 1, 'CAD')`,
+          [people[0]!.id, description],
+        )
+      await add('Before')
 
-      expect(await migrate(pool)).toContain('0493_note_placeholders.sql')
+      expect(await migrate(pool)).toContain('0494_drop_notes.sql')
       const { rows } = await pool.query(
-        `select t.id, t.owner_id, t.author_id, t.account_id, t.category_id, t.date::text, t.description, t.amount::text,
-           t.is_note, t.splits_to_adjust, t.split_id, t.created_at
-         from ekakeibo.transactions t order by t.seq`,
+        `select to_regclass('ekakeibo.notes') as "table", to_regclass('ekakeibo.notes_seq_seq') as sequence`,
       )
-      const made = { account_id: account, owner_id: owner, is_note: true, splits_to_adjust: false, split_id: null }
-      expect(rows).toMatchObject([
-        { description: 'Paid', is_note: false, splits_to_adjust: false, author_id: null },
-        { ...made, id: notes[0]!.id, author_id: null, category_id: category, date: '2030-01-02', description: 'By the owner', amount: '-3.50', created_at: notes[0]!.created_at },
-        { ...made, id: notes[1]!.id, author_id: member, category_id: null, date: '2030-01-03', description: 'By the member', amount: '-1.25', created_at: notes[1]!.created_at },
-      ])
-      // They count in the balance from now on.
-      const { rows: sum } = await pool.query(
-        `select (a.opening_balance + sum(t.amount))::text as balance
-         from ekakeibo.accounts a join ekakeibo.transactions t on t.account_id = a.id group by a.id`,
-      )
-      expect(sum).toEqual([{ balance: '85.25' }])
-      // The notes are as they were, so the conversion can be undone.
-      expect((await pool.query('select * from ekakeibo.notes order by seq')).rows).toEqual(notes)
+      expect(rows).toEqual([{ table: null, sequence: null }])
+      await add('After')
+      const { rows: entries } = await pool.query('select description from ekakeibo.loose_entries order by seq')
+      expect(entries).toEqual([{ description: 'Before' }, { description: 'After' }])
     } finally {
       await rm(dir, { recursive: true })
     }
