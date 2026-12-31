@@ -41,6 +41,9 @@ export async function restore(adminUrl: string, file: string, roles: RoleSetting
     '--file=-',
   ])
   child.stdout.resume()
+  // Migration 0002 takes "execute" on new functions away from everybody. That default has no
+  // schema, and pg_dump with --schema leaves such a default out: set again here, in the same transaction.
+  child.stdin.write('alter default privileges revoke execute on functions from public;\n')
   createReadStream(file).pipe(child.stdin)
   await done
 
