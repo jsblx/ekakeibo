@@ -319,6 +319,48 @@ test('a long list keeps only the rows near the screen and loads further pages', 
   await screenshot(page, 'transactions-end')
 })
 
+test('a finger held on a transaction opens its actions, and one that moves sideways changes the tab', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  await page.goto('/transactions')
+  const rows = page.getByRole('main').getByRole('row').filter({ has: page.locator('[data-row-button]') })
+  await expect(rows.first()).toBeVisible()
+  const touch = await page.context().newCDPSession(page)
+  /** A real finger: down on the row, there for `ms` while it moves by `dx`, then up. */
+  const press = async (index: number, ms: number, dx = 0) => {
+    const box = (await rows.nth(index).boundingBox())!
+    const y = box.y + box.height / 2
+    const at = (x: number) => [{ x: Math.round(box.x + box.width * 0.6 + x), y: Math.round(y), id: 1 }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    for (let step = 1; step <= ms / 50; step++) {
+      await page.waitForTimeout(50)
+      if (dx) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at((dx * step * 50) / ms) })
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const menu = page.getByRole('dialog', { name: /^Actions for / })
+
+  // Also a row low on the screen, where the menu rises under the finger: lifting it chooses nothing.
+  const boxes = await rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().bottom))
+  const low = boxes.findLastIndex((bottom) => bottom < page.viewportSize()!.height * 0.8)
+  expect(low).toBeGreaterThan(0)
+  for (const index of [0, low]) {
+    await press(index, 900)
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('button').first()).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+  }
+
+  // Slowly to the left from a row: the next tab, and no menu.
+  await press(0, 1500, -300)
+  await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
 test('transactions can be searched and filtered', async ({ page }) => {
   await page.goto('/transactions')
   await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
@@ -392,7 +434,7 @@ test('what is in no account and old notes are in Transactions', async ({ page, i
   await expect(old).toContainText('note only')
   await old.scrollIntoViewIfNeeded()
   if (isMobile) {
-    await old.getByRole('button').click()
+    await old.getByRole('button', { name: 'Was this for the whole family?', exact: true }).click()
     await expect(page.getByText('everybody on Pocket Wallet')).toBeVisible()
   }
   await screenshot(page, 'old-note')

@@ -98,10 +98,11 @@ export default function Transactions() {
     () => ({
       once,
       suggested,
-      onOpen: savesBooks ? openWith : undefined,
-      onDeleteNote: savesBooks ? setDeleting : undefined,
+      // Also with the sample books, which go on as if it were saved: a row without it has nothing to hold for.
+      onOpen: openWith,
+      onDeleteNote: setDeleting,
     }),
-    [once, suggested, savesBooks, openWith],
+    [once, suggested, openWith, setDeleting],
   )
   const columns = useMemo(() => lineColumns(options), [options])
 
@@ -243,7 +244,7 @@ export default function Transactions() {
       {savesBooks && !isLoose && <Suggested />}
       {isLoose ? (
         <div className={filtered ? undefined : styles.list}>
-          <LooseList query={looseQuery} filtered={filtered} onOpen={savesBooks ? openEntry : undefined} />
+          <LooseList query={looseQuery} filtered={filtered} onOpen={openEntry} />
         </div>
       ) : first ? (
         <div className={text || filtered ? undefined : styles.list}>

@@ -32,6 +32,8 @@ interface Props {
 export function Sheet({ title, label, about, onClose, children, footer, keepOpen = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const pressedOutside = useRef(false)
+  // Whether a finger has come down on it. Not so for the one that held a row and is still down.
+  const pressed = useRef(false)
   const titleId = useId()
   const aboutId = useId()
   const isDrawer = footer !== undefined
@@ -85,6 +87,12 @@ export function Sheet({ title, label, about, onClose, children, footer, keepOpen
       }}
       // A tap beside it closes it. Not one that began inside, or a finger still down from holding a row.
       onPointerDown={(event) => (pressedOutside.current = event.target === dialog.current)}
+      onPointerDownCapture={() => (pressed.current = true)}
+      // The finger that held a row leaves over the sheet, which has risen under it: that is no tap on
+      // the entry that happens to be there. A keyboard and a screen reader click without a pointer.
+      onClickCapture={(event) => {
+        if (event.detail && !pressed.current) event.stopPropagation()
+      }}
       onClick={(event) => {
         if (!keepOpen && pressedOutside.current && event.target === dialog.current) onClose()
       }}
