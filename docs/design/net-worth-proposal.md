@@ -63,8 +63,8 @@ added together, as everywhere in the app.
 Sample preview only. The data is made up, and changes are kept in
 memory until reload.
 
-With the real server the page is empty: there is no table and no
-server route.
+With the real server there is no such page: no table, no server
+route, and the entry under More is left out.
 
 ## What a full version would still need
 
