@@ -131,8 +131,8 @@ test('beside the navigation at 769px, the earlier imports and the rules are tabl
   expect(screen.getByRole('button', { name: 'Edit rule: corner grocery' })).toBeTruthy()
   expect(stackedRows()).toBe(0)
   resize(true)
-  // The suggestion, to hold. A rule is only for reading there.
-  expect(stackedRows()).toBe(1)
+  // The suggestion and the rule, each to hold.
+  expect(stackedRows()).toBe(2)
 })
 
 test('on a phone, Import takes a file too, and the menu of an earlier import does not offer to undo it', async () => {
@@ -220,13 +220,13 @@ test.each([false, true])('Import says that nothing is imported yet (phone: %s)',
   await screen.findByText('Nothing imported yet.')
 })
 
-test('category rules are a table with actions when wide, and only for reading on a phone', async () => {
+test('category rules are a table with actions when wide, and are written and changed on a phone too', async () => {
   show(<CategoryRules />)
   await screen.findByText('corner grocery')
   expect(headers()).toEqual(['Contains these words', 'Category', 'What it does', 'Actions'])
   expect(screen.getByRole('button', { name: 'Edit rule: corner grocery' })).toBeTruthy()
   expect(screen.getByText(/a row whose description has all the words/)).toBeTruthy()
-  expect(screen.queryByText(/written and changed on a bigger screen/)).toBeNull()
+  expect(screen.queryByText(/Hold a rule to change or delete it/)).toBeNull()
   expect(screen.getByRole('heading', { level: 1, name: 'Category rules' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Add rule' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Back to Import' })).toBeTruthy()
@@ -234,11 +234,15 @@ test('category rules are a table with actions when wide, and only for reading on
   resize(true)
   expect(screen.getByRole('heading', { level: 1, name: 'Category rules' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Back to More' })).toBeTruthy()
-  expect(headers()).toEqual(['Contains these words', 'Category', 'What it does'])
-  expect(screen.queryByRole('button', { name: /corner grocery/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Add rule' })).toBeNull()
+  expect(headers()).toEqual(['Contains these words', 'Category', 'What it does', 'Actions'])
+  expect(screen.getByRole('button', { name: 'Add rule' })).toBeTruthy()
   expect(screen.queryByText(/a row whose description has all the words/)).toBeNull()
-  expect(screen.getByText(/written and changed on a bigger screen/)).toBeTruthy()
+  expect(screen.getByText(/Hold a rule to change or delete it/)).toBeTruthy()
+  // Held, a rule offers to change and to delete it.
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for corner grocery' }))
+  expect(screen.getByRole('button', { name: 'Edit rule' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Delete rule…' }))
+  expect(screen.getByRole('dialog', { name: 'Delete rule?' })).toBeTruthy()
 })
 
 test.each([false, true])('Category rules says that there are none yet (phone: %s)', async (narrow) => {
@@ -502,7 +506,7 @@ test.each([false, true])('with no rules and no suggestions, there is no table (p
   await screen.findByText('No rules yet.')
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.queryByText(/suggestion to add or dismiss/)).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Add rule' }) === null).toBe(narrow)
+  expect(screen.getByRole('button', { name: 'Add rule' })).toBeTruthy()
 })
 
 test('the menu of an earlier import on a wide screen leads to the transactions too', async () => {

@@ -129,12 +129,12 @@ test('Categories puts income first, and leads to the transactions of one', async
   expect(router.state.location.pathname + router.state.location.search).toBe('/transactions?category=2')
 })
 
-test('on a phone, category rules are only for reading', async () => {
+test('on a phone, category rules are written and changed too', async () => {
   show(<CategoryRules />)
   await screen.findByText('corner grocery')
   expect(screen.getByText('Becomes Groceries')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Add rule' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Actions for corner grocery' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Add rule' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Actions for corner grocery' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Back to More' })).toBeTruthy()
 })
 
@@ -173,7 +173,7 @@ test('the bar of a phone does not mark More on a page of its own', () => {
 test('on a phone, what category rules are for stands above the lists', async () => {
   show(<CategoryRules />)
   const rules = await screen.findByRole('table', { name: 'Category rules' })
-  const words = screen.getByText(/written and changed on a bigger screen/)
+  const words = screen.getByText(/Hold a rule to change or delete it/)
   expect(words.compareDocumentPosition(rules) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
