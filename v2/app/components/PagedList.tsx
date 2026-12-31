@@ -34,8 +34,10 @@ export function useNextPage<T>({
 }: UseInfiniteQueryResult<InfiniteData<Page<T>>>) {
   // Never while another fetch runs: it would cancel a refresh after a save. When that one is done,
   // the new identity of this function makes the list ask again.
+  // Not at once: the list calls this from an effect, which runs before the query has taken a filter
+  // that just changed (a search that was cleared), and the list before would be asked instead.
   const loadMore = useCallback(() => {
-    if (!isFetching) void fetchNextPage()
+    if (!isFetching) queueMicrotask(() => void fetchNextPage())
   }, [isFetching, fetchNextPage])
   return {
     // Not again by itself after a failure, or it would ask without end.
