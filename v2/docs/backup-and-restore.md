@@ -48,6 +48,45 @@ What it does, in order:
 
 Then give the server the address of its own role, as in production-roles.md. `pnpm db:migrate` on the restored database applies only the migrations that are newer than the file.
 
+## Rehearse the migrations before a deploy
+
+The owner's rule (AGENTS.md, Deploying): a migration is rehearsed on a copy of production before it runs there. `pnpm db:rehearse` does that with a dump: it makes a new database with a random name (`ekakeibo_rehearsal_…`), restores the dump into it with the restore above, applies the pending migrations of `migrations/` as the owner role, reports, and drops that database again.
+
+**The rehearsal database holds the real books of everybody for as long as it exists.** So the PostgreSQL server it runs on must be as private as production: the same care for who can reach it, who can sign in to it, its disk and its own backups. A laptop or a shared development server is not such a place. Which server that is, is decided with the host.
+
+Before a deploy, in order:
+
+1. Check out the exact commit that will be deployed.
+2. Take a backup of production (`pnpm db:backup`, above). It is also the backup that the rules ask for before every deploy.
+3. Rehearse on it, from `v2/`:
+
+   ```bash
+   REHEARSAL_DATABASE_URL='postgres://ADMIN_USER:ADMIN_PASSWORD@REHEARSAL_HOST:5432/postgres' \
+   OWNER_PASSWORD='OWNER_PASSWORD' \
+   SERVER_PASSWORD='SERVER_PASSWORD' \
+   pnpm db:rehearse /PATH/OUTSIDE/GIT/ekakeibo-DATE.sql
+   ```
+
+4. Deploy only if it ends with `SUCCESS` and the row counts are what the migrations should give. It exits non-zero on a failure.
+
+| Setting | Needed | Secret | Meaning |
+| --- | --- | --- | --- |
+| `REHEARSAL_DATABASE_URL` | Yes | Yes | The server to rehearse on, as a user who may create databases and roles (`CREATEDB`, `CREATEROLE`; no superuser), connected to any database of it. A setting of its own on purpose: `DATABASE_URL` and `ADMIN_DATABASE_URL` are never read, so a rehearsal cannot land on the database those name |
+| `OWNER_PASSWORD` | Yes | Yes | Password of the owner role on the rehearsal server |
+| `SERVER_PASSWORD` | Yes | Yes | Password of the server's role on the rehearsal server |
+| `OWNER_ROLE` | No | No | Another name than `ekakeibo_owner`. The same as in the database that was backed up: the dump names it |
+| `SERVER_ROLE` | No | No | Another name than `ekakeibo_app` |
+
+The roles belong to the whole server, not to one database. The roles script makes them there if they are missing and otherwise **gives them these passwords**, and they stay after the rehearsal. On a server that has them already, give the passwords they have.
+
+It prints, and never the address or a password:
+
+- the highest migration before and after, and the names of the migrations it applied;
+- the row count of every table before and after (`-` where the table is not there at that time);
+- `SUCCESS`, or `FAILED at` the migration that failed with the error of PostgreSQL. The migrations before the failing one stay applied in the copy, as they would in production; the failing one is taken back whole.
+
+The database is dropped at the end, also after a failure. With `--keep` it stays, to look at what a migration did; the report names it, and it is then yours to drop. The script creates and drops only the database it made itself. `--migrations=DIR` rehearses another folder of migrations than `migrations/`.
+
 ## What the file carries
 
 | Carried | Not carried |
@@ -66,3 +105,5 @@ On a Mac for development, which has neither tool, both scripts run them inside t
 ## How it is tested
 
 `tests/db/backup-restore.test.ts`, part of `pnpm test:db`, makes the roles on a new database as an admin without superuser rights, applies all migrations, fills it with made-up books, backs it up to a temporary folder and restores into a second empty database. It then compares the two: the same tables, the same row count and a checksum of the contents per table, the same migrations, owners, grants and policies. In the restored database the server's role reads only through row level security and passes the check that the server runs at start. It also checks that restore refuses a database that is not empty.
+
+`tests/db/rehearse-migrations.test.ts` dumps a database that was migrated only up to an earlier migration and holds a few made-up rows. It rehearses that dump against the full folder and checks that the report names the pending migrations, the row counts and success; then against a folder with one more migration that fails, and checks that the command reports it, exits non-zero and leaves no database behind.
