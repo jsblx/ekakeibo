@@ -111,7 +111,7 @@ A transaction added by a member belongs to the account's owner and takes one of 
 Where the production files are:
 
 - `infra/terraform/`: the AWS infrastructure, and the helper installed on the machine (`files/ekakeibo.sh`). Its `README.md` lists the variables and outputs. Only placeholders are committed; `terraform.tfvars` and `backend.hcl` are ignored by git.
-- `Dockerfile`: the image of the built server and the operational scripts. `pnpm test:image` builds and tries it; it needs the `docker` command and is not part of `pnpm check`.
+- `Dockerfile`: the image of the built server and the operational scripts. `pnpm test:image` builds and tries it; it needs the `docker` command and is not part of `pnpm check`. `scripts/job.ts` is the scripts as one command of the image, for a host that runs it as jobs (Cloud Run): [`docs/production-settings.md`](docs/production-settings.md).
 - `../.github/workflows/v2-deploy.yml`: the deploy, the rollback and the first image. Started by hand only, and it waits for the owner's approval in the GitHub environment `production`.
 - [`docs/aws-runbook.md`](docs/aws-runbook.md): the owner's steps from an empty AWS account to the running app, with restore, rollback and cost. [`docs/go-live.md`](docs/go-live.md): the checklist for the day.
 

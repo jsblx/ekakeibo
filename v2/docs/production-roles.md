@@ -49,6 +49,29 @@ DATABASE_URL='postgres://ekakeibo_owner:OWNER_PASSWORD@HOST:5432/DATABASE' pnpm 
 DATABASE_URL=postgres://ekakeibo_app:SERVER_PASSWORD@HOST:5432/DATABASE
 ```
 
+## On Supabase
+
+The owner chose Supabase's free plan, reached through its pooler. The scripts were read against what Supabase gives, and changed where they would plainly fail. **Nothing here was run against Supabase**: the owner's first run is the test.
+
+What Supabase gives, and what the scripts make of it:
+
+- The admin user `postgres` is no superuser but may create roles. The roles script asks for nothing more: `create role`, `alter role … login createrole password`, `grant … to`. The owner role gets `CREATEROLE` from an admin that has it itself, which PostgreSQL 16 and later allow.
+- The database is `postgres`, and it already holds Supabase's own schemas and a schema `public`. A restore refuses a database only if it holds the schema `ekakeibo` or `public.schema_migrations`, so a new project counts as empty. Backups take only `ekakeibo` and `public`.
+- Supabase's schema `public` carries rights and default privileges for roles of its own (`anon`, `authenticated`, `service_role`). `pg_dump` wrote those into the dump, and the load would fail wherever those roles are missing (the rehearsal) or may not be changed by the owner role (Supabase itself). **Changed:** `scripts/backup.ts` leaves the rights on the schema `public` out of the dump.
+- Through the pooler the user name is `ROLE.PROJECTREF`. The restore built the owner's address from the bare role name, which the pooler would not know. **Changed:** `OWNER_USER` ([backup-and-restore.md](backup-and-restore.md)); the job takes it from `OWNER_DATABASE_URL`.
+- The server's check at start asks about `session_user`. Through the pooler that is the role in the user name before the dot, so the check sees `ekakeibo_app`. Not changed.
+- No Supabase extension, role, function or client library is used. Migrations use `gen_random_uuid()`, which is PostgreSQL's own.
+
+What only the first run shows:
+
+- that `postgres` owns the database `postgres` and may grant on the schema `public`: the roles script says `grant create on database` and `grant create on schema public`. If it does not, PostgreSQL only warns, and the first migration then fails with "permission denied for schema public";
+- that roles made by `postgres` can log in through the pooler as `ROLE.PROJECTREF`, in session mode;
+- that the pooler's certificate verifies with Supabase's CA certificate and `sslmode=verify-full`, for the driver and for `pg_dump` and `psql`;
+- that `pg_dump` works through the pooler, and what else a dump from Supabase holds that a plain PostgreSQL 17 refuses: the `rehearse` job is where that shows, before anything is migrated;
+- which PostgreSQL version the project runs. The image has `pg_dump` 18 and a server of 17 for the rehearsal; a project on 17 or older fits both.
+
+One thing to set at Supabase: its Data API serves the schema `public` to anyone with the project's public key. The app's tables are in `ekakeibo`, and `public.schema_migrations` is made by the owner role and granted to nobody, so nothing of the books is served; switching the Data API off in the project's settings removes the question.
+
 ## How it is tested
 
 `tests/db/production-roles.test.ts`, part of `pnpm test:db`, runs the script on a new database as an admin without superuser rights, applies all migrations as the owner role, and checks that the server's role reads and writes only through row level security, cannot alter anything, and that the server refuses the owner role.

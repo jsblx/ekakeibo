@@ -1,14 +1,17 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 // "pnpm test:image": builds the container image (Dockerfile) and tries it, with the docker command
 // and a throwaway PostgreSQL container. Not part of "pnpm check": it needs a container runtime.
 // POSTGRES_MAJOR=17 builds with the client of 17 and tries it against a server of 17.
+// POSTGRES_SERVER_MAJOR is the server inside the image, for the rehearsal: 17 unless set.
 
 const root = path.resolve(import.meta.dirname, '..')
 const major = process.env.POSTGRES_MAJOR ?? '18'
+const serverMajor = process.env.POSTGRES_SERVER_MAJOR ?? '17'
 const id = randomBytes(4).toString('hex')
 const image = `ekakeibo-v2:test-${id}`
 const network = `ekakeibo-image-test-${id}`
@@ -25,6 +28,9 @@ const settings: Record<string, string> = {
 }
 const adminUrl = `postgres://postgres:made-up-admin@${database}:5432/postgres`
 const ownerUrl = `postgres://ekakeibo_owner:made-up-owner@${database}:5432/postgres`
+/** Stands for the bucket that a host mounts into the jobs. Open to all: the image's user is not this one. */
+const dumps = mkdtempSync(path.join(tmpdir(), 'ekakeibo-image-test-'))
+chmodSync(dumps, 0o777)
 
 function docker(args: string[], { show = false } = {}) {
   const result = spawnSync('docker', args, { encoding: 'utf8', stdio: show ? 'inherit' : 'pipe' })
@@ -46,10 +52,16 @@ function expect(ok: boolean, message: string) {
 const env = (values: Record<string, string>) => Object.entries(values).flatMap(([key, value]) => ['--env', `${key}=${value}`])
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+const migration = readdirSync(path.join(root, 'migrations')).filter((name) => name.endsWith('.sql')).sort().pop()!.slice(0, 4)
+
 try {
   console.log(`Building the image with the PostgreSQL ${major} client`)
   must(
-    ['build', '--build-arg', `APP_COMMIT=${commit}`, '--build-arg', `POSTGRES_CLIENT_VERSION=${major}`, '--tag', image, root],
+    [
+      'build',
+      ...['--build-arg', `APP_COMMIT=${commit}`, '--build-arg', `POSTGRES_CLIENT_VERSION=${major}`],
+      ...['--build-arg', `POSTGRES_SERVER_VERSION=${serverMajor}`, '--tag', image, root],
+    ],
     { show: true },
   )
 
@@ -58,6 +70,9 @@ try {
     const version = must(['run', '--rm', image, tool, '--version'])
     expect(version.includes(` ${major}.`), `${tool} is not version ${major}: ${version}`)
   }
+
+  const inside = must(['run', '--rm', image, 'sh', '-c', '"$POSTGRES_SERVER_BIN/postgres" --version'])
+  expect(inside.includes(` ${serverMajor}.`), `The server inside the image is not version ${serverMajor}: ${inside}`)
 
   console.log(`Starting PostgreSQL ${major}`)
   must(['network', 'create', network])
@@ -73,6 +88,42 @@ try {
   must(['run', '--rm', '--network', network, ...env(roles), image, 'node', 'scripts/production-roles.ts'])
   must(['run', '--rm', '--network', network, ...env({ DATABASE_URL: ownerUrl }), image, 'node', 'scripts/migrate.ts'])
 
+  // As on a host that runs the image as jobs: every command through scripts/job.ts, with the owner's
+  // address under its own name, the server's as DATABASE_URL, and the bucket mounted at /dumps.
+  console.log('The job commands: roles, migrate, people, backup, rehearse, restore')
+  const jobSettings = { ...roles, OWNER_DATABASE_URL: ownerUrl, DATABASE_URL: settings.DATABASE_URL! }
+  const job = (args: string[], values: Record<string, string> = jobSettings) =>
+    must(['run', '--rm', '--network', network, '--volume', `${dumps}:/dumps`, ...env(values), image, 'node', 'scripts/job.ts', ...args])
+  job(['roles'])
+  const migrated = job(['migrate'])
+  expect(migrated.includes('up to date'), `"job.ts migrate" did not find the database up to date:\n${migrated}`)
+  job(['people', 'allow', 'made-up@example.com'])
+  const listed = job(['people', 'list'])
+  expect(listed.includes('made-up@example.com'), `"job.ts people list" does not name the address:\n${listed}`)
+
+  const backedUp = job(['backup'])
+  const files = readdirSync(path.join(dumps, 'dumps'))
+  expect(
+    files.length === 1 && /^ekakeibo-\d{4}-\d\d-\d\dT\d{6}Z\.sql$/.test(files[0]!) && backedUp.includes(`/dumps/dumps/${files[0]}`),
+    `"job.ts backup" did not write one dump into /dumps/dumps: ${files.join(', ')}\n${backedUp}`,
+  )
+  // The rehearsal gets no address at all: it runs on the PostgreSQL that it starts in its own container.
+  const rehearsed = job(['rehearse'], {})
+  expect(
+    rehearsed.includes(`Rehearsed on /dumps/dumps/${files[0]}`) && rehearsed.includes('SUCCESS') && rehearsed.includes('ekakeibo.allowed_emails'),
+    `"job.ts rehearse" did not succeed on the dump:\n${rehearsed}`,
+  )
+  for (const secret of ['made-up-admin', 'made-up-owner', 'made-up-server']) {
+    expect(!(backedUp + rehearsed + migrated).includes(secret), `A job command printed the password ${secret}.`)
+  }
+  // The restore goes into an empty database: a second one on the same server.
+  must(['exec', database, 'psql', '-U', 'postgres', '-c', 'create database restored'])
+  const restoredInto = Object.fromEntries(
+    Object.entries({ ...roles, OWNER_DATABASE_URL: ownerUrl }).map(([key, value]) => [key, value.replace(/\/postgres$/, '/restored')]),
+  )
+  const loaded = job(['restore', files[0]!], restoredInto)
+  expect(loaded.includes(`highest migration ${migration}`), `"job.ts restore" did not load the dump:\n${loaded}`)
+
   console.log('Starting the server with a complete set of settings')
   must(['run', '--detach', '--name', server, '--network', network, '--publish', '127.0.0.1::3000', ...env(settings), image])
   const port = must(['port', server, '3000/tcp']).split('\n')[0]!.split(':').pop()
@@ -86,7 +137,6 @@ try {
       // Not listening yet.
     }
   }
-  const migration = readdirSync(path.join(root, 'migrations')).filter((name) => name.endsWith('.sql')).sort().pop()!.slice(0, 4)
   const expected = { server: 'ok', database: 'ok', commit, migration }
   expect(
     health?.status === 200 && JSON.stringify(health.body) === JSON.stringify(expected),
@@ -111,5 +161,8 @@ try {
 } finally {
   docker(['rm', '--force', '--volumes', server, database])
   docker(['network', 'rm', network])
+  // The dumps belong to the user of the image: removed from inside it.
+  docker(['run', '--rm', '--volume', `${dumps}:/dumps`, image, 'rm', '-rf', '/dumps/dumps'])
   docker(['image', 'rm', '--force', image])
+  rmSync(dumps, { recursive: true, force: true })
 }

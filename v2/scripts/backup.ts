@@ -14,6 +14,8 @@ const repository = realpathSync(path.resolve(import.meta.dirname, '../..'))
  */
 const DUMP_OPTIONS = ['--format=plain', '--schema=ekakeibo', '--schema=public', '--no-owner', '--no-comments']
 
+const HOST_RIGHTS = /^(GRANT .* ON SCHEMA public TO |REVOKE .* ON SCHEMA public FROM |ALTER DEFAULT PRIVILEGES FOR ROLE .* IN SCHEMA public )/
+
 /**
  * Writes a plain SQL dump of the database at `url` (as the owner role) to `file`. Returns the size
  * in bytes and the highest migration in the file.
@@ -50,13 +52,22 @@ export async function backup(url: string, file: string) {
   try {
     let rest = ''
     let inMigrations = false
+    /** Inside the rows of a table, where a line is data and never a statement. */
+    let inRows = false
     for await (const chunk of child.stdout.setEncoding('utf8') as AsyncIterable<string>) {
       const lines = (rest + chunk).split('\n')
       rest = lines.pop()!
       let kept = ''
       for (const line of lines) {
+        if (inRows) {
+          if (line === '\\.') inRows = false
+        } else if (line.startsWith('COPY ') && line.endsWith(' FROM stdin;')) inRows = true
         // With --schema=public, pg_dump writes this line, and the schema is there in every database.
-        if (line === 'CREATE SCHEMA public;') continue
+        else if (line === 'CREATE SCHEMA public;') continue
+        // The rights on the schema "public" itself belong to the database the dump came from: the
+        // roles script grants the owner role its own again. A host may have more there, for roles
+        // of its own that the server a dump is loaded into need not have.
+        else if (HOST_RIGHTS.test(line)) continue
         if (inMigrations && line === '\\.') inMigrations = false
         else if (inMigrations) {
           const name = line.split('\t')[0]!
