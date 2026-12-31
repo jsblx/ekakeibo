@@ -4,7 +4,8 @@
 tested with `pnpm check`, which has no database. Which side was wrong, and what changed:
 
 1. **Signed-out visitor, "POST ask 1 has no test"** (access). Left failing, on purpose. Whether Ask
-   stays in the first deployment is the owner's decision; the Ask route is unchanged.
+   stays in the first deployment is the owner's decision; the Ask route is unchanged. (Since then Ask is
+   behind sign-in and the test passes: `docs/changes/task-121-audit-cleanup.md`, item 1.)
 2. **Shared account in the member's Budgets, "0" for "0.00"** (access). The app was wrong. A budget
    with nothing booked answered `used: "0"`, and one with an amount typed as "4.2" answered "4.2",
    while accrued, to date and remaining always have the decimals of the currency. Nothing on the

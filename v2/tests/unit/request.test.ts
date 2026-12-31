@@ -50,6 +50,7 @@ describe('when the database fails', () => {
   const failing = (error: Error): Database => ({
     query: () => Promise.reject(error),
     check: () => Promise.reject(error),
+    highestMigration: () => Promise.reject(error),
     asPerson: () => Promise.reject(error),
   })
 

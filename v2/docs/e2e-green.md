@@ -12,7 +12,7 @@ reverse).
 `pnpm check` (lint, typecheck, unit tests): **passes**, 1,209 unit tests in 55
 files.
 
-Nothing is left red. Nothing waits on the database task: no failure about
+Nothing is left red. Nothing waits on the repair of the database tests: no failure about
 amount formats ("0" against "0.00") or the seed's 6 accounts showed up in this
 suite.
 
@@ -23,7 +23,7 @@ suite.
   `pnpm dev` starts) was not reachable from where this ran, so the suite was
   **not run against that one**.
 - The computer was not fully idle (load average 3 to 4).
-- `pnpm test:db` was not part of this task and was not run.
+- `pnpm test:db` was not run for this report.
 
 ## Stale tests and real defects
 

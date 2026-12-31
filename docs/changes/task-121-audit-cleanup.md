@@ -47,7 +47,7 @@ network port.
 
 One change was needed for the last suite, and it does not come from the seven items. In
 `tests/e2e/books.spec.ts`, "home shows what there is in each currency" expected "in 3 accounts" and
-failed in both layouts. Since task 113 the made-up books in the database hold only the owner's own
+failed in both layouts. By an earlier change the made-up books in the database hold only the owner's own
 accounts, of which two are in CAD; the joint account of the sample data belongs to somebody else and
 is left out. The test now expects "in 2 accounts". Nothing else failed.
 

@@ -1,6 +1,6 @@
 # eKakeibo V2
 
-The current eKakeibo: an installable web app with its own small server and PostgreSQL. The earlier app is in [`v1/`](../v1), kept as it is.
+The current eKakeibo: an installable web app with its own small server and PostgreSQL. It is meant for production in the cloud; development and testing happen locally, on made-up data. The earlier app is in [`v1/`](../v1): V2 will replace it soon, and its files are kept as they are.
 
 It does what V1 and its Google sheet do, on its own database. The sheet is no longer needed: accounts, categories, budgets, transactions, notes and projects are added and changed in the app. People sign in, form groups, add accounts and share an account with single members of a group.
 
@@ -18,11 +18,11 @@ It does what V1 and its Google sheet do, on its own database. The sheet is no lo
 | Category rules | The rules that give imported rows their category, and the suggested ones |
 | Export | Downloads your books in one currency as a spreadsheet file with the tabs and column names of the Google Sheet |
 | Ask | One question about your books, answered by Claude. See [Ask](#ask) |
-| Net worth | Investments, loans and other assets beside the accounts. Only in the sample preview (`pnpm dev:no-db`) for now: with a database the page has nothing to show |
+| Net worth | Investments, loans and other assets beside the accounts. Only in the sample preview (`pnpm dev:no-db`) for now: with a database there is no such page |
 
 There are no Ledgers and Notes pages any more: both are part of Transactions, and the old addresses `/ledgers` and `/notes` lead there.
 
-On a phone, the bar has Home, Budgets, Cash Flow, Transactions and "More"; the other pages are behind "More", which also says who is signed in and has "Sign out". On a wide screen, Reports, Projects, Categories, Net worth, Import and Export are in the bar too; Net worth will be there in the sample preview only once the change that hides it in the real app is merged.
+On a phone, the bar has Home, Budgets, Cash Flow, Transactions and "More"; the other pages are behind "More", which also says who is signed in and has "Sign out". On a wide screen, Reports, Projects, Categories, Import and Export are in the bar too, and in the sample preview also Net worth.
 
 The rules for working here are in [AGENTS.md](AGENTS.md), and what a change is reviewed against is in [REVIEW.md](REVIEW.md).
 
@@ -52,10 +52,14 @@ Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure sessi
 
 - **How:** "Sign in" sends the browser to Google, which sends it back with a code. The server swaps the code for Google's signed answer and checks it itself: signature, issuer, audience, expiry and a verified email address. The browser loads nothing from Google, and its word for who signed in is never taken.
 - **Who:** only addresses on the list of allowed addresses: `pnpm people allow someone@example.com`, with `DATABASE_URL` naming the production database as the owner of the tables. Anyone else who signs in with Google gets nothing, lands on the sign-in screen again and is in `pnpm people log` as `not_listed`.
-- **Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN` (the public address, such as `https://money.example.com`), from the environment and never from git. The server refuses to start without all three. [`.env.example`](.env.example) lists them with placeholders.
+- **Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN` (the public address, such as `https://money.example.com`), from the environment and never from git. The server refuses to start without all three. [`docs/production-settings.md`](docs/production-settings.md) lists every setting of the production server, which are secret and which are required; the server checks them at start and names each one that is missing or malformed. [`.env.example`](.env.example) has the same list with placeholders.
 - **Setting it up:** [`docs/google-sign-in.md`](docs/google-sign-in.md) says step by step what to create in the Google Cloud console and which redirect URI to enter, and what has not been tried against the real Google yet.
 
-There is no staging environment: local development, then production.
+There are two environments only, local and production, and no staging. Production is not set up yet: no host is chosen, and the repository has no deploy tooling for v2. The rules for deploying are in [AGENTS.md](AGENTS.md#deploying).
+
+### Health answer
+
+`GET /api/health` is open to signed-out visitors and answers `{ server: 'ok', database: 'ok', commit, migration }` with 200, or `database: 'unreachable'` and `migration: null` with 503. `commit` is the git commit of the build (`APP_COMMIT` at build time if set, else `git rev-parse HEAD`, else `unknown`; `dev` in development) and `migration` the four-digit number of the highest migration that the database has applied. It holds nothing else, and no browser or proxy may store it.
 
 ### Content-Security-Policy
 
@@ -96,7 +100,7 @@ Money that only moved from one of your accounts to another is neither spending n
 
 ## Split a transaction
 
-Open a transaction, choose "Split into parts", and give each part an amount and a category. The parts must add up to the transaction. Each part is then a line of its own in the lists and in the exported file; on the Transactions page it is marked "Part of a split". Open any of them to change the parts or to join them into one again. To change the date, the description or the account, join them first. Deleting one part deletes the whole transaction. An import still knows a split transaction as a possible duplicate, and undoing it takes all parts.
+One drawer adds, edits and splits a payment. Choose "Split into parts", while adding or later, and give each part an amount, a category and a short note. "Save" stays off until the parts add up to the cent. A split payment opens with all its parts, and everything about it can be changed there; "Join into one" makes it one payment again. On the Transactions page the payment stays one line, as on the bank statement, with its parts under it. In the exported file each part is a line of its own. Deleting one part deletes the whole payment. A transfer cannot be split: end the transfer first. An import still knows a split payment as a possible duplicate, and undoing it takes all parts.
 
 ## Note placeholders
 
@@ -148,8 +152,10 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | `pnpm dev:no-db` | The app with made-up sample data, without a database or sign-in. See [Sample mode](#sample-mode) |
 | `pnpm phone` | Serves the built app to phones in your Tailscale network |
 | `pnpm db:migrate` | Applies new migrations to the running local database, or to `DATABASE_URL` |
+| `pnpm db:roles` | Makes the two database roles of production, from settings outside git. Not for local development. See [docs/production-roles.md](docs/production-roles.md) |
 | `pnpm db:seed` | Fills the running local database with made-up data, never `DATABASE_URL`. Stops if `alex@example.com` or `sam@example.com` already has records; `pnpm db:seed --replace` deletes everything of these two first |
 | `pnpm db:stop` | Stops the local database if it was left running |
+| `pnpm load:sheet` | Profiles a snapshot of the Google Sheet and, with `--write`, loads it into the database once. See [docs/load-from-sheet.md](docs/load-from-sheet.md) |
 | `pnpm people` | Lists who may sign in. Also `allow <address>`, `remove <address>` (ends their sessions at once) and `log` (the last 50 sign-ins). Uses the local database, or `DATABASE_URL` as the owner of the tables |
 | `pnpm check` | Lint, type check and unit tests: `pnpm lint`, `pnpm typecheck` and `pnpm test`, which also run alone |
 | `pnpm test:db` | Database tests, in a new database that is removed afterwards. Needs `pnpm dev` running, or `TEST_DATABASE_URL` |

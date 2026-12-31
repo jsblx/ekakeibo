@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-The current app lives in `v1/`; run all commands from that folder.
+V1 lives in `v1/`; run all its commands from that folder. (The current app is V2, in `v2/`.)
 
 ```bash
 yarn dev           # Start dev server at http://localhost:5173

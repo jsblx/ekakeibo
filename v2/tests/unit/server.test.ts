@@ -27,7 +27,14 @@ describe('API', () => {
   test('reports a working database', async () => {
     const response = await createApp({ checkDatabase: working }).request('/api/health')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ server: 'ok', database: 'ok' })
+    expect(await response.json()).toEqual({ server: 'ok', database: 'ok', commit: 'dev', migration: null })
+  })
+
+  test('reports the number of the highest applied migration and nothing more', async () => {
+    const checkDatabase = () => Promise.resolve('0494_drop_notes.sql')
+    const response = await createApp({ checkDatabase }).request('/api/health')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ server: 'ok', database: 'ok', commit: 'dev', migration: '0494' })
   })
 
   test('reports a missing database without giving away the reason', async () => {
@@ -35,7 +42,7 @@ describe('API', () => {
     const checkDatabase = () => Promise.reject(new Error('password of user x is wrong'))
     const response = await createApp({ checkDatabase }).request('/api/health')
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ server: 'ok', database: 'unreachable' })
+    expect(await response.json()).toEqual({ server: 'ok', database: 'unreachable', commit: 'dev', migration: null })
     expect(log).toHaveBeenCalledOnce()
   })
 
