@@ -15,6 +15,7 @@
     "db:roles": "node scripts/production-roles.ts",
     "db:backup": "node scripts/backup.ts",
     "db:restore": "node scripts/restore.ts",
+    "db:rehearse": "node scripts/rehearse-migrations.ts",
     "db:seed": "node scripts/seed.ts",
     "db:stop": "node scripts/db-stop.ts",
     "people": "node scripts/people.ts",
