@@ -86,6 +86,24 @@ test('filters rise in a sheet, and a line says which are on', () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('one button opens the search field, with the filter beside it', () => {
+  const filter = { active: ['Transit'], onClear: () => undefined, children: <p>The filters</p> }
+  render(
+    <PageHeader
+      title="Transactions"
+      combine
+      search={{ label: 'Search descriptions', value: '', onChange: () => undefined }}
+      filter={filter}
+    />,
+  )
+  expect(screen.queryByRole('button', { name: 'Search' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Search and filter' }))
+  expect(screen.getByRole('searchbox', { name: 'Search descriptions' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  expect(within(screen.getByRole('dialog', { name: 'Filter' })).getByText('The filters')).toBeTruthy()
+})
+
 test('the line of the filters comes after the figure, so the header and the figure stay one', () => {
   const filter = { active: ['Transit'], onClear: () => undefined, children: null }
   const order = () =>

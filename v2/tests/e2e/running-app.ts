@@ -67,7 +67,7 @@ export async function rowAction(page: Page, row: Locator, button: string | RegEx
 /** The search field takes the place of the header once it is asked for. */
 export async function searchField(page: Page, label: string) {
   const field = page.getByRole('searchbox', { name: label })
-  const button = page.getByRole('button', { name: 'Search', exact: true })
+  const button = page.getByRole('button', { name: /^Search( and filter)?$/ })
   await expect(field.or(button)).toBeVisible()
   if (await button.isVisible()) await button.click()
   return field

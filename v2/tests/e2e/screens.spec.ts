@@ -392,7 +392,9 @@ test('transactions can be searched and filtered', async ({ page }) => {
   await expect(page.getByText('No transactions match.')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
 
-  await page.getByRole('button', { name: 'Filter' }).click()
+  // One button for both: the filter stands beside the search field.
+  await page.getByRole('button', { name: 'Search and filter' }).click()
+  await page.getByRole('button', { name: 'Filter', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Transit' }).click()
   await screenshot(page, 'filter')
   await page.getByRole('button', { name: 'Done' }).click()

@@ -53,6 +53,11 @@ interface Props {
     /** The page puts the line of the filters that are on under its figure itself, with `UnderFigure`. */
     lineUnderFigure?: boolean
   }
+  /**
+   * One button for search and filter: it opens the search field, and the filter button stands
+   * beside the field.
+   */
+  combine?: boolean
   add?: {
     label: string
     onClick: () => void
@@ -208,7 +213,7 @@ function AddButton({ label, onClick, disabled, menu }: NonNullable<Props['add']>
 export const UnderFigure = createContext<ReactNode>(null)
 
 /** The header of a page: it stays, and shrinks to one line once the page is scrolled. */
-export function PageHeader({ title, back, choice, search, filter, add, actions, short, shortTitle, children }: Props) {
+export function PageHeader({ title, back, choice, search, filter, combine, add, actions, short, shortTitle, children }: Props) {
   const [sheet, setSheet] = useState<'choice' | 'filter' | null>(null)
   const [asked, setAsked] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -255,7 +260,24 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
     return () => observer.disconnect()
   }, [choice?.value, searching])
 
-  const closeSheet = () => setSheet(null)
+  const joined = Boolean(combine && search && filter)
+  const filterButton = filter && (
+    <button
+      type="button"
+      className={`${styles.iconButton} ${filter.active.length ? styles.dot : ''}`}
+      aria-label="Filter"
+      aria-haspopup="dialog"
+      onClick={() => setSheet('filter')}
+    >
+      <Icon name="filter" />
+    </button>
+  )
+
+  function closeSheet() {
+    // With nothing typed, the header comes back once the filters are chosen.
+    if (joined && sheet === 'filter' && search?.value === '') setAsked(false)
+    setSheet(null)
+  }
   const small = scrolled && short !== undefined
 
   function endSearch() {
@@ -288,6 +310,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
               onKeyDown={(event) => event.key === 'Escape' && endSearch()}
             />
             {search.currency && (search.value !== '' || scrolled) && <CurrencyButton {...search.currency} />}
+            {joined && filterButton}
             <button type="button" className={styles.textButton} onClick={endSearch}>
               Cancel
             </button>
@@ -331,24 +354,14 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
               <button
                 ref={searchButton}
                 type="button"
-                className={styles.iconButton}
-                aria-label="Search"
+                className={`${styles.iconButton} ${joined && filter?.active.length ? styles.dot : ''}`}
+                aria-label={joined ? 'Search and filter' : 'Search'}
                 onClick={() => setAsked(true)}
               >
                 <Icon name="search" />
               </button>
             )}
-            {filter && (
-              <button
-                type="button"
-                className={`${styles.iconButton} ${filter.active.length ? styles.dot : ''}`}
-                aria-label="Filter"
-                aria-haspopup="dialog"
-                onClick={() => setSheet('filter')}
-              >
-                <Icon name="filter" />
-              </button>
-            )}
+            {!joined && filterButton}
             {actions}
             {add && <AddButton {...add} />}
           </>
