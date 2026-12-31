@@ -8,7 +8,7 @@ import { useCategories } from '../data/queries.ts'
 import type { AccountDetails } from '../data/sharing-types.ts'
 import { useChange } from '../data/sharing.ts'
 import type { Category } from '../data/types.ts'
-import { SelectField, TickField } from './Controls.tsx'
+import { TickField, ToggleField } from './Controls.tsx'
 import controls from './Controls.module.css'
 import { DataList, toEntries, type Column } from './DataList.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -307,13 +307,15 @@ function ReviewList({
       )}
       <h2 className={styles.heading}>{flagged.length > 0 ? 'Other rows' : 'Rows of the file'}</h2>
       <div className={styles.fields}>
-        <SelectField label="Show" value={shown} onChange={(value) => setShown(value as Shown)}>
-          {Object.entries(SHOWN).map(([value, { label }]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </SelectField>
+        <ToggleField
+          label="Show"
+          value={shown}
+          onChange={setShown}
+          options={[
+            ['all', SHOWN.all.label],
+            ['uncategorized', SHOWN.uncategorized.label],
+          ]}
+        />
       </div>
       <DataList
         label="Rows of the file"

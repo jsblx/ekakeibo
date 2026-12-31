@@ -129,6 +129,9 @@ async function open(transaction?: Transaction, start?: TransactionStart, client 
 const states = (n = -1) => sent.at(n)!.body as { seen: Seen; wanted: Wanted; earlier?: string[] }
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name, { exact: true })
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+const radio = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('radio', { name })
+/** Chooses paid ('out') or received ('in') on the toggle. */
+const turn = (direction: string) => fireEvent.click(radio(direction === 'in' ? /^Received in/ : /^Paid in/))
 const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' })
 const unassigned = () => screen.getByRole('status').textContent.replaceAll('\u00a0', ' ')
@@ -157,7 +160,7 @@ test('adds a payment, and an income category says which way the money went', asy
   type('What for', 'Tutoring')
   expect(screen.queryByRole('alert')).toBeNull()
   type('Category', 'Side work')
-  expect(field('Paid or received').value).toBe('in')
+  expect(radio(/^Received in/).checked).toBe(true)
   type('Note', '  cash ')
   await submit()
   expect(sent).toEqual([
@@ -653,7 +656,7 @@ const readAgain = (client: QueryClient) =>
 
 test.each<[string, () => void, () => void]>([
   ['the amount', () => type('Amount of part 2 in CAD', '80'), () => type('Amount of part 2 in CAD', '80.35')],
-  ['the direction', () => type('Paid or received', 'in'), () => type('Paid or received', 'out')],
+  ['the direction', () => turn('in'), () => turn('out')],
   ['the account', () => type('Account', 'savings'), () => type('Account', 'chequing')],
   ['joining', () => tap('Join into one'), () => tap('Split into parts')],
 ])('%s of a part that is a side of a transfer: the end is said at once, until it is undone', async (_name, change, undo) => {
@@ -695,9 +698,10 @@ test.each<[string, string, string, string]>([
   expect(screen.getByText(/A transfer with Peso Savings.*It counts neither as spending nor as income\.$/)).toBeTruthy()
   type('What for', 'Sent')
   expect(transferEnds()).toBe(false)
-  type(label, other)
+  const change = (value: string) => (label === 'Paid or received' ? turn(value) : type(label, value))
+  change(other)
   expect(transferEnds()).toBe(true)
-  type(label, before)
+  change(before)
   expect(transferEnds()).toBe(false)
 })
 

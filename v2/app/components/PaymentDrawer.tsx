@@ -18,7 +18,7 @@ import {
 } from '../data/types.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
-import { TickField } from './Controls.tsx'
+import { TickField, ToggleField } from './Controls.tsx'
 import { Dialog } from './Dialog.tsx'
 import { CategoryField, CategoryOptions } from './Fields.tsx'
 import { Icon } from './Icon.tsx'
@@ -516,16 +516,19 @@ function OwnPayment({
     >
       <form id={formId} ref={formRef} onSubmit={submit} noValidate>
         <fieldset className={styles.form} disabled={busy}>
-          <div className={styles.row}>
-            <select
-              className={styles.direction}
-              aria-label="Paid or received"
+          <div className={styles.direction}>
+            <ToggleField
+              bare
+              label="Paid or received"
               value={draft.direction}
-              onChange={(event) => edit({ direction: event.target.value === 'in' ? 'in' : 'out' })}
-            >
-              <option value="out">Paid in {currency}</option>
-              <option value="in">Received in {currency}</option>
-            </select>
+              onChange={(direction) => edit({ direction })}
+              options={[
+                ['out', `Paid in ${currency}`],
+                ['in', `Received in ${currency}`],
+              ]}
+            />
+          </div>
+          <div className={styles.row}>
             <AmountInput
               className={styles.amount}
               data-amount

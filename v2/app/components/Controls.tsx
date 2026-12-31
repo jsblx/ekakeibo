@@ -1,4 +1,4 @@
-import { useDeferredValue, useState, type ReactNode } from 'react'
+import { useDeferredValue, useId, useState, type ReactNode } from 'react'
 import styles from './Controls.module.css'
 
 /** The text of a search field, and the value to search with, which may lag behind while typing. */
@@ -25,6 +25,37 @@ export function SelectField({
         {children}
       </select>
     </label>
+  )
+}
+
+/** A choice between two: both are seen side by side, and one tap changes it. */
+export function ToggleField<Value extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  bare = false,
+}: {
+  label: string
+  value: Value
+  onChange: (value: Value) => void
+  options: readonly [readonly [Value, string], readonly [Value, string]]
+  /** Without the label above it, which is then only read out. */
+  bare?: boolean
+}) {
+  const name = useId()
+  return (
+    <div className={`${styles.field} ${bare ? styles.bare : ''}`} role="radiogroup" aria-label={label}>
+      {!bare && <span aria-hidden="true">{label}</span>}
+      <span className={styles.segments}>
+        {options.map(([one, text]) => (
+          <label key={one} className={styles.segment}>
+            <input type="radio" name={name} value={one} checked={one === value} onChange={() => onChange(one)} />
+            <span>{text}</span>
+          </label>
+        ))}
+      </span>
+    </div>
   )
 }
 

@@ -4,7 +4,7 @@ import { CURRENCIES, readAmount, WRONG_AMOUNT } from '../data/money.ts'
 import { useAccounts } from '../data/queries.ts'
 import type { AccountDetails } from '../data/sharing-types.ts'
 import type { BudgetLine, Kind, Period } from '../data/types.ts'
-import { SelectField } from './Controls.tsx'
+import { SelectField, ToggleField } from './Controls.tsx'
 import { CategoryField, Pair, RecordDialog, TextField } from './Fields.tsx'
 
 
@@ -58,10 +58,15 @@ export function BudgetDialog({
         </>
       )}
       <Pair>
-        <SelectField label="Type" value={period} onChange={(value) => setPeriod(value === 'yearly' ? 'yearly' : 'monthly')}>
-          <option value="monthly">Monthly</option>
-          <option value="yearly">Yearly</option>
-        </SelectField>
+        <ToggleField
+          label="Type"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            ['monthly', 'Monthly'],
+            ['yearly', 'Yearly'],
+          ]}
+        />
         <TextField
           label={`${currency} for a ${period === 'yearly' ? 'year' : 'month'}`}
           amount
@@ -112,10 +117,15 @@ export function CategoryDialog({
     >
       <TextField label="Item, like Groceries" maxLength={80} value={item} onChange={setItem} />
       <TextField label="Category it belongs to, like Food" maxLength={80} value={group} onChange={setGroup} />
-      <SelectField label="Type" value={kind} onChange={(value) => setKind(value === 'income' ? 'income' : 'spending')}>
-        <option value="spending">Spending</option>
-        <option value="income">Income</option>
-      </SelectField>
+      <ToggleField
+        label="Type"
+        value={kind}
+        onChange={setKind}
+        options={[
+          ['spending', 'Spending'],
+          ['income', 'Income'],
+        ]}
+      />
       <TextField label="Code" maxLength={80} value={code} onChange={setOwnCode} />
     </RecordDialog>
   )

@@ -3,7 +3,7 @@ import { today } from '../data/dates.ts'
 import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf, symbolOf, WRONG_AMOUNT } from '../data/money.ts'
 import type { Project, ProjectEntry } from '../data/project-types.ts'
 import { CurrencyOptions } from './BookDialogs.tsx'
-import { SelectField } from './Controls.tsx'
+import { SelectField, ToggleField } from './Controls.tsx'
 import { Pair, RecordDialog, TextField } from './Fields.tsx'
 
 export function ProjectDialog({
@@ -114,16 +114,26 @@ export function EntryDialog({
     >
       <TextField label="Date" type="date" value={date} onChange={setDate} />
       <TextField label="Description" maxLength={200} value={description} onChange={setDescription} />
-      <SelectField label="Type" value={isRefund ? 'back' : 'cost'} onChange={(value) => setIsRefund(value === 'back')}>
-        <option value="cost">Cost</option>
-        <option value="back">Money back</option>
-      </SelectField>
+      <ToggleField
+        label="Type"
+        value={isRefund ? 'back' : 'cost'}
+        onChange={(value) => setIsRefund(value === 'back')}
+        options={[
+          ['cost', 'Cost'],
+          ['back', 'Money back'],
+        ]}
+      />
       <Pair>
         <TextField label="Amount" amount decimal value={amount} onChange={setAmount} />
-        <SelectField label="Paid in" value={paidIn} onChange={setPaidIn}>
-          <option>{otherCurrency}</option>
-          <option>{currency}</option>
-        </SelectField>
+        <ToggleField
+          label="Paid in"
+          value={paidIn}
+          onChange={setPaidIn}
+          options={[
+            [otherCurrency, otherCurrency],
+            [currency, currency],
+          ]}
+        />
       </Pair>
       <Pair>
         <TextField label={`${symbolOf(currency)}1 in ${symbolOf(otherCurrency)}`} decimal value={rate} onChange={setRate} />

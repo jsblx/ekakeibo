@@ -177,13 +177,13 @@ test('a file that is being looked through stays, with every choice, when the wid
   // Read in the other way, it is another review.
   fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
   fireEvent.click(await screen.findByRole('checkbox', { name: /Save Kite Cafe/ }))
-  fireEvent.change(screen.getByRole('combobox', { name: 'Show' }), { target: { value: 'uncategorized' } })
+  fireEvent.click(screen.getByRole('radio', { name: 'Without a category' }))
   expect(tick).toBeTruthy()
 
   for (const narrow of [true, false]) {
     resize(narrow)
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Save Kite Cafe/ }).checked).toBe(false)
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Show' }).value).toBe('uncategorized')
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Without a category' }).checked).toBe(true)
     expect(screen.getByRole('button', { name: 'Close without saving' })).toBeTruthy()
     // Step 1 and back: the way the file is read and the choices of the review are both kept.
     fireEvent.click(screen.getByRole('button', { name: 'Back to step 1: Import' }))

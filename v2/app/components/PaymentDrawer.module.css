@@ -43,13 +43,9 @@
 }
 
 /* Paid or received, and the amount, large. */
-.row .direction {
-  flex: none;
-  height: 64px;
-  color: var(--color-text-muted);
-  font-size: var(--text-body);
-  text-align: left;
-  text-align-last: left;
+.direction {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
 }
 
 .row .amount {
