@@ -8,7 +8,9 @@ const PERSON = 'alex@example.com'
 const TRANSFER_ENDS = 'A transfer ends when you save. Both sides count as spending or income again.'
 let app: RunningApp
 
-test.beforeAll(async () => {
+// A server and books for each test: a phone keeps every page of the bar up with each change, and four
+// tests in one minute from one address would pass the server's limit of requests.
+test.beforeEach(async () => {
   app = await startApp((owner) =>
     // Made-up books: two accounts, two categories, and one payment into the jar.
     owner.query(
@@ -30,7 +32,6 @@ test.beforeAll(async () => {
     ),
   )
 })
-test.afterAll(() => app?.stop())
 
 const problems: string[] = []
 test.beforeEach(async ({ page }) => {
@@ -42,6 +43,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('row').filter({ hasText: 'From daily' })).toBeVisible()
 })
 test.afterEach(() => expect(problems).toEqual([]))
+test.afterEach(() => app?.stop())
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text })
 const open = (page: Page, name: string, entry = 'Edit') =>
