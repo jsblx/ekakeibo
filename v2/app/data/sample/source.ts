@@ -1,10 +1,10 @@
 import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
 import { XLSX_TYPE } from '../export-file.ts'
 import { addMonths, monthEnd, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
-import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
+import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, subtract, totalsByCurrency } from '../money.ts'
 import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
-import type { NewImport, SavedImport } from '../import-types.ts'
+import type { BankRow, NewImport, SavedImport } from '../import-types.ts'
 import type { BudgetLine, BudgetMonth, CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Item, Kind, Page, Transaction } from '../types.ts'
 import { categoryDetails } from './books-extra.ts'
 import { sampleHoldings } from './holdings.ts'
@@ -167,25 +167,81 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     }
   }
 
+  /**
+   * Merges what the bank says into a note placeholder, as the server does: the day and the description
+   * are the bank's and the tag is gone. One that is not split takes the bank's amount. The parts of a
+   * split stay; if they do not add up to the bank's amount, the difference is one more part without a
+   * category, with the id given, and the payment is marked as one whose splits are to be adjusted.
+   */
+  function mergeIntoNote(accountId: string, noteId: string, bank: BankRow, partId: string): Omit<Transaction, 'balance'>[] | null {
+    const first = transactions.find((t) => t.id === noteId && t.accountId === accountId && t.isMine && t.isNote)
+    if (!first) return null
+    const { date, description } = bank
+    if (!first.splitId || !first.split || !first.allParts) {
+      transactions[transactions.indexOf(first)] = { ...first, date, description, isNote: false, money: { ...first.money, amount: bank.amount } }
+      return []
+    }
+    const rest = subtract(bank.amount, first.split.amount)
+    const differs = signOf(rest) !== 0
+    const allParts = differs
+      ? [...first.allParts, { id: partId, amount: rest, categoryId: null, note: null, isTransfer: false }]
+      : first.allParts
+    const whole = { date, description, isNote: false, splitsToAdjust: differs, split: { ...first.split, amount: bank.amount, parts: allParts.length }, allParts }
+    for (const [at, t] of transactions.entries()) if (t.splitId === first.splitId) transactions[at] = { ...t, ...whole }
+    if (!differs) return []
+    // The last part, with what all parts have in common.
+    return [
+      {
+        ...first,
+        ...whole,
+        id: partId,
+        categoryId: null,
+        item: null,
+        partNote: undefined,
+        partNoteBy: undefined,
+        money: { ...first.money, amount: rest },
+      },
+    ]
+  }
+
   function saveImport({ id, accountId, fileName, rows }: NewImport) {
     const account = ACCOUNTS.find((one) => one.id === accountId && one.isMine)
     // The same import is never saved twice.
     if (!account || savedImports.some((saved) => saved.id === id)) return
-    const added = rows.map((row, index): Omit<Transaction, 'balance'> => ({
-      id: `t${String(transactions.length + index).padStart(6, '0')}`,
-      date: row.date,
-      description: row.description,
-      categoryId: row.categoryId,
-      item: row.categoryId,
-      isMine: true,
-      isNote: false,
-      splitsToAdjust: false,
-      accountId,
-      accountName: account.name,
-      money: { amount: row.amount, currency: account.currency },
-    }))
+    const idAt = (index: number) => `t${String(transactions.length + index).padStart(6, '0')}`
+    let merged = 0
+    const added = rows.flatMap((row, index): Omit<Transaction, 'balance'>[] => {
+      // Merged into a note placeholder, it adds no transaction, and the import is not put on the note.
+      // If the note is no longer there, the row is added as any other.
+      const parts = row.mergeInto ? mergeIntoNote(accountId, row.mergeInto, row, idAt(index)) : null
+      if (parts) {
+        merged++
+        return parts
+      }
+      return [
+        {
+          id: idAt(index),
+          date: row.date,
+          description: row.description,
+          categoryId: row.categoryId,
+          item: row.categoryId,
+          isMine: true,
+          isNote: false,
+          splitsToAdjust: false,
+          accountId,
+          accountName: account.name,
+          money: { amount: row.amount, currency: account.currency },
+        },
+      ]
+    })
     put(added)
-    savedImports.unshift({ id, fileName, accountName: account.name, savedAt: new Date().toISOString(), transactions: rows.length })
+    savedImports.unshift({
+      id,
+      fileName,
+      accountName: account.name,
+      savedAt: new Date().toISOString(),
+      transactions: rows.length - merged,
+    })
   }
 
   /**
@@ -468,8 +524,15 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
         reviewRows(
           rows,
           transactions
-            .filter((t) => t.accountId === accountId)
-            .map((t) => ({ date: t.date, description: t.description, amount: t.money.amount })),
+            // A split is on the statement as one, with all its parts together.
+            .filter((t) => t.accountId === accountId && (!t.allParts || t.allParts[0]!.id === t.id))
+            .map((t) => ({
+              date: t.date,
+              description: t.description,
+              amount: t.split?.amount ?? t.money.amount,
+              // A note placeholder is named, so that the row can be merged into it.
+              ...(t.isNote && t.isMine && { note: { id: t.id } }),
+            })),
         ),
       ),
     listImports: () => Promise.resolve(earlierImports(today, transactions, savedImports)),

@@ -29,7 +29,7 @@ async function onAccount(data: ReturnType<typeof source>) {
   return found
 }
 
-const save = (data: ReturnType<typeof source>, id: string, rows: BankRow[]) =>
+const save = (data: ReturnType<typeof source>, id: string, rows: (BankRow & { mergeInto?: string })[]) =>
   data.change(
     {
       method: 'POST',
@@ -41,8 +41,8 @@ const save = (data: ReturnType<typeof source>, id: string, rows: BankRow[]) =>
 
 test('the made-up file is read as a bank file, with nothing after today', () => {
   const rows = rowsOfFile()
-  const { exact, near, new: fresh, twice } = file.parts
-  expect(rows).toHaveLength(exact + near + fresh + twice)
+  const { exact, near, new: fresh, twice, notes } = file.parts
+  expect(rows).toHaveLength(exact + near + fresh + twice + notes)
   expect(file.fileName).toMatch(/\.csv$/)
   expect(rows.every((row) => row.date <= TODAY)).toBe(true)
 })
@@ -117,4 +117,129 @@ test('after saving the whole file, importing it again flags every row as a dupli
   const { balances } = await data.getAccountSummary({ month: TODAY.slice(0, 7) })
   const newest = (await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT] })).items[0]!
   expect(newest.balance).toBe(balances.find((one) => one.accountId === SAMPLE_FILE_ACCOUNT)!.balance)
+})
+
+/** The rows of the made-up file that a note placeholder waits for, with what the detection says and the note's parts. */
+async function noteRows(data: ReturnType<typeof source>) {
+  const rows = rowsOfFile()
+  const reviewed = await data.reviewImport(SAMPLE_FILE_ACCOUNT, rows)
+  const open = (await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT], notes: 'open' })).items
+  return rows.flatMap((row, index) => {
+    const flag = reviewed[index]!.duplicate
+    if (flag?.kind !== 'note' || flag.match.where !== 'account') return []
+    const id = flag.match.id!
+    const splitId = open.find((t) => t.id === id)!.splitId
+    return [{ row, flag, id, parts: open.filter((t) => t.splitId === splitId) }]
+  })
+}
+
+const allOnAccount = async (data: ReturnType<typeof source>) => {
+  const { total } = await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT] })
+  const { items } = await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT], search: '#' })
+  return { total, bank: items }
+}
+
+test('the made-up file has a row for each of two notes, flagged to merge, one with another amount', async () => {
+  const found = await noteRows(source())
+  expect(found).toHaveLength(file.parts.notes)
+  const [same, other] = found
+  expect(same!.flag).toMatchObject({
+    kind: 'note',
+    recommendation: 'merge',
+    signals: { date: 'close', amount: 'exact', description: 'close' },
+    match: { where: 'account', description: 'Warehouse club trip', amount: '-143.27' },
+  })
+  expect(same!.row.description).toBe('WAREHOUSE CLUB #204')
+  expect(same!.parts).toHaveLength(3)
+  expect(other!.flag).toMatchObject({
+    kind: 'note',
+    recommendation: 'merge',
+    signals: { date: 'exact', amount: null, description: 'close' },
+    match: { where: 'account', description: 'Hardware and garden haul', amount: '-118.43' },
+  })
+  expect(other!.row.amount).toBe('-122.53')
+})
+
+test('confirming the merge updates the note, keeps its splits and clears the marker, with no new transaction', async () => {
+  const data = source()
+  const [same] = await noteRows(data)
+  const before = await allOnAccount(data)
+  await save(data, 'merge', [{ ...same!.row, mergeInto: same!.id }])
+
+  const after = await allOnAccount(data)
+  expect(after.total).toBe(before.total)
+  expect(after.bank.map((t) => t.id).sort()).toEqual(same!.parts.map((t) => t.id).sort())
+  for (const part of after.bank) {
+    const was = same!.parts.find((t) => t.id === part.id)!
+    expect(part).toMatchObject({
+      date: same!.row.date,
+      description: 'WAREHOUSE CLUB #204',
+      isNote: false,
+      splitsToAdjust: false,
+      categoryId: was.categoryId,
+      money: was.money,
+      split: { amount: '-143.27', parts: 3 },
+    })
+  }
+  // It is not a transaction of the import, and no note waits any more.
+  expect((await data.listImports()).items[0]).toMatchObject({ id: 'merge', transactions: 0 })
+  expect((await noteRows(data)).map(({ id }) => id)).not.toContain(same!.id)
+})
+
+test('importing the row separately adds a transaction and leaves the note', async () => {
+  const data = source()
+  const [same] = await noteRows(data)
+  const before = await allOnAccount(data)
+  await save(data, 'separate', [same!.row])
+
+  const after = await allOnAccount(data)
+  expect(after.total).toBe(before.total + 1)
+  expect(after.bank).toHaveLength(1)
+  expect(after.bank[0]).toMatchObject({ isNote: false, money: { amount: '-143.27' } })
+  expect(after.bank[0]!.splitId).toBeUndefined()
+  const open = (await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT], notes: 'open' })).items
+  expect(open.filter((t) => t.description === 'Warehouse club trip')).toHaveLength(3)
+})
+
+test('with another amount, the parts stay, the difference is one more part without a category, and the row is marked', async () => {
+  const data = source()
+  const [, other] = await noteRows(data)
+  const before = await allOnAccount(data)
+  await save(data, 'differs', [{ ...other!.row, mergeInto: other!.id }])
+
+  const after = await allOnAccount(data)
+  expect(after.total).toBe(before.total + 1)
+  expect(after.bank).toHaveLength(3)
+  expect(after.bank.every((t) => !t.isNote && t.splitsToAdjust && t.split?.amount === '-122.53' && t.split.parts === 3)).toBe(true)
+  for (const was of other!.parts) {
+    expect(after.bank.find((t) => t.id === was.id)).toMatchObject({ categoryId: was.categoryId, money: was.money })
+  }
+  const rest = after.bank.find((t) => !other!.parts.some((was) => was.id === t.id))!
+  expect(rest).toMatchObject({ categoryId: null, item: null, money: { amount: '-4.10' }, splitId: other!.parts[0]!.splitId })
+  expect(rest.allParts!.map((part) => part.amount)).toEqual(['-72.18', '-46.25', '-4.10'])
+  // The account has what the bank says.
+  const newest = (await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT] })).items[0]!
+  const { balances } = await data.getAccountSummary({ month: TODAY.slice(0, 7) })
+  expect(newest.balance).toBe(balances.find((one) => one.accountId === SAMPLE_FILE_ACCOUNT)!.balance)
+})
+
+test('a note that is not split just takes the amount of the bank', async () => {
+  const data = source()
+  await data.change(
+    {
+      method: 'POST',
+      path: 'transactions',
+      body: { accountId: SAMPLE_FILE_ACCOUNT, date: TODAY, description: 'Bike shop tune', amount: '-60.00', categoryId: null, isNote: true },
+    },
+    {},
+  )
+  const bank = { date: TODAY, description: 'BIKE SHOP #7', amount: '-64.50' }
+  const [reviewed] = await data.reviewImport(SAMPLE_FILE_ACCOUNT, [bank])
+  expect(reviewed!.duplicate).toMatchObject({ kind: 'note', recommendation: 'merge' })
+  const { match } = reviewed!.duplicate!
+  await save(data, 'plain', [{ ...bank, mergeInto: match.where === 'account' ? match.id : undefined }])
+  const { items } = await data.listTransactions({ accountIds: [SAMPLE_FILE_ACCOUNT], search: 'BIKE SHOP' })
+  expect(items).toHaveLength(1)
+  expect(items[0]).toMatchObject({ isNote: false, splitsToAdjust: false, money: { amount: '-64.50' } })
+  expect(items[0]!.splitId).toBeUndefined()
 })

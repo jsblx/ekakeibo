@@ -677,21 +677,22 @@ test.each([false, true])(
     phone = narrow
     const today = '2030-06-15'
     const { parts, fileName } = sampleBankFile(today)
-    const all = parts.exact + parts.near + parts.new + parts.twice
+    const all = parts.exact + parts.near + parts.new + parts.twice + parts.notes
     show(<Import />, createSampleSource({ today }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Try a made-up file' }))
     expect(await screen.findByText(new RegExp(`${all} rows staged`))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
     await screen.findByRole('table', { name: 'Flagged rows' })
-    const flagged = parts.exact + parts.near + parts.twice
+    const flagged = parts.exact + parts.near + parts.twice + parts.notes
     expect(screen.getByText(new RegExp(`^${flagged} of ${all} staged rows are flagged`))).toBeTruthy()
     expect(document.body.textContent).toContain('another row of this file')
     fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
     // The near matches are a day off, so importing them is recommended.
     const added = parts.new + parts.near
     expect(document.body.textContent).toContain(`Skipped as duplicates${parts.exact + parts.twice}`)
-    fireEvent.click(screen.getByRole('button', { name: `Save ${added} transactions` }))
+    expect(document.body.textContent).toContain(`Merged into your notes${parts.notes}`)
+    fireEvent.click(screen.getByRole('button', { name: `Save ${added} transactions and merge ${parts.notes}` }))
     expect(await screen.findByText(new RegExp(`^${added} transactions saved to`))).toBeTruthy()
     expect(await screen.findByText(fileName)).toBeTruthy()
 
@@ -705,3 +706,87 @@ test.each([false, true])(
     expect(asked).toEqual([])
   },
 )
+
+test('in sample mode, the made-up file shows the note match with the merge recommended, and confirming merges it', async () => {
+  const today = '2030-06-15'
+  const source = createSampleSource({ today })
+  show(<Import />, source)
+  fireEvent.click(await screen.findByRole('button', { name: 'Try a made-up file' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
+  const flagged = within(await screen.findByRole('table', { name: 'Flagged rows' }))
+  expect(screen.getByText(/the splits and categories stay, and the note marker goes\. You can also import it/)).toBeTruthy()
+  const rows = flagged.getAllByRole('row').map((row) => row.textContent)
+  const same = rows.find((row) => row.includes('WAREHOUSE CLUB #204'))!
+  expect(same).toContain('Matches your note. Matched: date (closely), amount, description (closely)')
+  expect(same).toContain(`Your note “Warehouse club trip”${formatDay('2030-06-14')}, -C$143.27; the bank has ${formatDay(today)}, -C$143.27`)
+  expect(same).toContain('Recommended: merge into the note')
+  expect(same).toContain('Kept from the note')
+  expect(same).not.toContain('The amounts differ')
+  const other = rows.find((row) => row.includes('HARDWARE AND GARDEN #118'))!
+  expect(other).toContain('The amounts differ. After merging, the splits will need adjusting to the new total.')
+  const decision = within(flagged.getByRole('radiogroup', { name: /^Decision for WAREHOUSE CLUB/ }))
+  expect(decision.getAllByRole<HTMLInputElement>('radio').map((radio) => [radio.value, radio.checked])).toEqual([
+    ['merge', true],
+    ['import', false],
+    ['skip', false],
+  ])
+  // The other note is imported as a transaction of its own.
+  fireEvent.click(within(flagged.getByRole('radiogroup', { name: /^Decision for HARDWARE AND GARDEN/ })).getByRole('radio', { name: 'Import' }))
+  expect(flagged.getAllByText('Overridden')).toHaveLength(1)
+
+  // Nothing is merged before the import is confirmed.
+  const bank = async () => (await source.listTransactions({ accountIds: ['chequing'], search: '#' })).items
+  const { total } = await source.listTransactions({ accountIds: ['chequing'] })
+  fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+  expect(document.body.textContent).toContain('Merged into your notes1')
+  expect(await bank()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: /^Save \d+ transactions and merge 1$/ }))
+  expect(await screen.findByText(/transactions saved to Everyday Chequing\. 1 merged into your note\./)).toBeTruthy()
+
+  const { parts } = sampleBankFile(today)
+  expect((await source.listTransactions({ accountIds: ['chequing'] })).total).toBe(total + parts.new + parts.near + 1)
+  const merged = (await bank()).filter((t) => t.description === 'WAREHOUSE CLUB #204')
+  expect(merged.map((t) => [t.item, t.money.amount, t.isNote]).sort()).toEqual([
+    ['Groceries', '-98.12', false],
+    ['Hobbies', '-22.75', false],
+    ['Pharmacy', '-22.40', false],
+  ])
+  const separate = (await bank()).filter((t) => t.description === 'HARDWARE AND GARDEN #118')
+  expect(separate).toHaveLength(1)
+  expect(separate[0]!.splitId).toBeUndefined()
+  const open = (await source.listTransactions({ accountIds: ['chequing'], notes: 'open' })).items
+  expect([...new Set(open.map((t) => t.description))]).toEqual(['Hardware and garden haul'])
+})
+
+test('a row to merge is sent with the id of the note, and one imported separately without it', async () => {
+  const note = (id: string, description: string, amount: string) => ({
+    ...plain,
+    duplicate: {
+      kind: 'note',
+      signals: { date: 'close', amount: amount === '-20.00' ? 'exact' : null, description: 'close' },
+      match: { where: 'account', id, date: '2031-03-31', description, amount },
+      recommendation: 'merge',
+    },
+  })
+  answers['imports/review'] = [note('note-1', 'Kite Cafe lunch', '-20.00'), note('note-2', 'Kite Market run', '-30.00'), { ...plain, duplicate: null }]
+  show(<Import />)
+  await openReview(FLAGGED_CSV.split('\n').slice(0, 4).join('\n') + '\n')
+  fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
+  const flagged = within(await screen.findByRole('table', { name: 'Flagged rows' }))
+  expect(flagged.getAllByText('Matches your note')).toHaveLength(2)
+  expect(flagged.getAllByText('The amounts differ.')).toHaveLength(1)
+  fireEvent.click(within(flagged.getByRole('radiogroup', { name: /^Decision for Kite Cafe Market,/ })).getByRole('radio', { name: 'Import' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
+  for (const line of ['To add2', 'Merged into your notes1', 'Skipped as duplicates0', 'Recommendations overridden1']) {
+    expect(document.body.textContent).toContain(line)
+  }
+  expect(posts()).toEqual(['POST imports/review'])
+  fireEvent.click(screen.getByRole('button', { name: 'Save 2 transactions and merge 1' }))
+  expect(await screen.findByText('2 transactions saved to Made-up Chequing. 1 merged into your note.')).toBeTruthy()
+  const saved = sent.imports as { rows: Record<string, unknown>[] }
+  expect(saved.rows.map(({ description, mergeInto }) => [description, mergeInto])).toEqual([
+    ['Kite Cafe', 'note-1'],
+    ['Kite Cafe Market', undefined],
+    ['Paper Boat', undefined],
+  ])
+})
