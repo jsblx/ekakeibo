@@ -5,6 +5,7 @@ import { localSignIn } from '../../local/sign-in.ts'
 import { asServerRole, prepareDatabase } from '../../scripts/prepare-database.ts'
 import { createApp } from '../../server/app.ts'
 import { createDatabase, createPool, type Database } from '../../server/database.ts'
+import type { SignInMethod } from '../../server/sign-in.ts'
 import { createThrowawayDatabase } from './throwaway-database.ts'
 
 const ORIGIN = 'http://app.test'
@@ -86,14 +87,19 @@ export interface TestApp {
 
 /**
  * The whole server on a new database. With `skipRules`, it connects as the owner of the tables, for
- * whom row level security does not count: then only the checks of the server itself are left.
+ * whom row level security does not count: then only the checks of the server itself are left. With
+ * `signInMethod`, that is the way in instead of the test-only sign-in, and `person` cannot be used.
  */
-export async function createTestApp({ skipRules = false, code }: { skipRules?: boolean; code?: string } = {}): Promise<TestApp> {
+export async function createTestApp({
+  skipRules = false,
+  code,
+  signInMethod = localSignIn({ code }),
+}: { skipRules?: boolean; code?: string; signInMethod?: SignInMethod } = {}): Promise<TestApp> {
   const { pool: owner, url, drop } = await createThrowawayDatabase()
   await prepareDatabase(owner)
   const serverPool = createPool(asServerRole(url))
   const database = skipRules ? createDatabase(owner, () => Promise.resolve()) : createDatabase(serverPool)
-  const app = createApp({ checkDatabase: database.check, database, signInMethod: localSignIn({ code }), trustedProxies: 1 })
+  const app = createApp({ checkDatabase: database.check, database, signInMethod, trustedProxies: 1 })
   return {
     owner,
     serverPool,
