@@ -1,8 +1,9 @@
 # Task 100: Import page, polish for the phone
 
 What was wrong on the Import page and its three steps, and what was done. Detection, recommendations
-and what is saved are unchanged. Screenshots are at 360px wide, with the made-up file of the sample
-data and a made-up file with a long description (`import-polish/`).
+and what is saved are unchanged. It was looked at 360px wide, with the made-up file of the sample
+data and a made-up file with a long description. The screenshots of before and after are not kept
+in the repository.
 
 | # | Defect | What was done |
 | - | ------ | ------------- |
@@ -20,19 +21,6 @@ data and a made-up file with a long description (`import-polish/`).
 
 Not changed: the window "Set category" and the figure of step 3, which are the app's own dialog and
 hero and looked right.
-
-## Before and after
-
-| | Before | After |
-| - | - | - |
-| Start | ![](import-polish/before-light-1-start.png) | ![](import-polish/after-light-1-start.png) |
-| Step 1, a line left out | ![](import-polish/before-light-mine-2-staged.png) | ![](import-polish/after-light-mine-2-staged.png) |
-| Step 2 | ![](import-polish/before-light-sample-3-flag-top.png) | ![](import-polish/after-light-sample-3-flag-top.png) |
-| Step 2, dark | ![](import-polish/before-dark-sample-3-flag-top.png) | ![](import-polish/after-dark-sample-3-flag-top.png) |
-| Step 2, overridden | ![](import-polish/before-light-sample-4-overridden.png) | ![](import-polish/after-light-sample-4-overridden.png) |
-| Step 2, long description (whole page) | ![](import-polish/before-light-mine-3-flag-full.png) | ![](import-polish/after-light-mine-3-flag-full.png) |
-| Step 3 | ![](import-polish/before-light-sample-7-confirm-view.png) | ![](import-polish/after-light-sample-7-confirm-view.png) |
-| Saved | ![](import-polish/before-light-sample-8-saved.png) | ![](import-polish/after-light-sample-8-saved.png) |
 
 ## Tests
 

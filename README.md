@@ -1,10 +1,14 @@
 # ekakeibo
 
-A personal finance PWA built with React 19 + TypeScript + Vite, using **Google Sheets as the database**. Tracks budgets, cash flow, and transactions with a Japandi-inspired design.
+A personal finance app that tracks budgets, cash flow and transactions.
 
-The current app lives in `v1/`; run all commands below from that folder. The next version is being built in `v2/`, with its own server and PostgreSQL. It is not in use yet; see [v2/README.md](v2/README.md).
+The current app is in `v2/`: an installable web app with its own small server and PostgreSQL. See [v2/README.md](v2/README.md) for what it does and how to start it.
 
-## Stack
+## v1 (the earlier app)
+
+`v1/` holds the earlier app, kept as it is: a PWA built with React 19 + TypeScript + Vite that uses **Google Sheets as the database**, with a Japandi-inspired design. Every section under this heading describes v1; run its commands from the `v1/` folder.
+
+### v1: Stack
 
 - **Frontend:** React 19, TypeScript, Vite
 - **Auth:** Google OAuth 2.0 (`@react-oauth/google`)
@@ -12,7 +16,7 @@ The current app lives in `v1/`; run all commands below from that folder. The nex
 - **State/Data:** TanStack Query
 - **Deployment:** Vercel
 
-## Setup
+### v1: Setup
 
 1. Clone the repo and install dependencies:
    ```bash
@@ -32,7 +36,7 @@ The current app lives in `v1/`; run all commands below from that folder. The nex
    ```
    App runs at http://localhost:5173
 
-## Commands
+### v1: Commands
 
 ```bash
 yarn dev            # Start dev server
@@ -43,11 +47,11 @@ yarn deploy         # Deploy preview to Vercel
 yarn deploy:prod    # Deploy to production on Vercel
 ```
 
-## Deployment
+### v1: Deployment
 
-The app is deployed on Vercel. It's a static frontend-only PWA — no server-side config needed.
+The v1 app is deployed on Vercel. It's a static frontend-only PWA — no server-side config needed.
 
-### First-time setup
+#### First-time setup
 
 1. Install the Vercel CLI:
    ```bash
@@ -68,7 +72,7 @@ The app is deployed on Vercel. It's a static frontend-only PWA — no server-sid
 
 4. In your Google Cloud Console, add the Vercel deployment URLs (e.g. `https://ekakeibo.vercel.app`) to the **Authorized JavaScript origins** for your OAuth 2.0 Client ID.
 
-### Deploy
+#### Deploy
 
 ```bash
 yarn deploy         # Preview deployment
@@ -77,7 +81,7 @@ yarn deploy:prod    # Production deployment
 
 Or push to `main` — Vercel auto-deploys on every push via the Git integration.
 
-## Pages
+### v1: Pages
 
 | Page           | Description                                                             |
 | -------------- | ----------------------------------------------------------------------- |
@@ -86,7 +90,7 @@ Or push to `main` — Vercel auto-deploys on every push via the Git integration.
 | Transactions   | Virtual scrolling for large lists, search/filter/sort                   |
 | Dashboard      | Placeholder — not yet implemented                                       |
 
-## Architecture
+### v1: Architecture
 
 Frontend-only PWA — no backend server. Google Sheets acts as the database, accessed directly from the browser via Bearer token.
 
