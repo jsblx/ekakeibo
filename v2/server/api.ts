@@ -12,6 +12,7 @@ import { addProjectRoutes } from './projects.ts'
 import { addReportRoutes } from './reports.ts'
 import { addSplitRoutes } from './splits.ts'
 import { addTransferRoutes } from './transfers.ts'
+import { addWholeExportRoutes } from './whole-export.ts'
 import { addressKey, addressOf, countHit, isSameOrigin, notFound, Refusal } from './request.ts'
 import { clearSessionCookie, sessionToken, type SignInContext } from './sign-in.ts'
 
@@ -339,4 +340,5 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   addProjectRoutes(app, routes)
   addImportRoutes(app, routes)
   addExportRoutes(app, routes)
+  addWholeExportRoutes(app, routes)
 }
