@@ -40,9 +40,9 @@ function urlAs(role: string, password: string, name: string) {
 const serverUrl = urlAs(adminRole, `admin-${tag}`, new URL(base).pathname.slice(1))
 
 const all = readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort()
-/** The dump stops two migrations short of the repository. */
-const earlier = all.slice(0, -2)
-const pending = all.slice(-2)
+/** The dump stops before 0494, which drops a table: that one and all later ones are pending. */
+const earlier = all.filter((name) => name < '0494')
+const pending = all.filter((name) => name >= '0494')
 const FAILING = '9999_fails.sql'
 
 const folder = mkdtempSync(path.join(tmpdir(), 'ekakeibo-rehearsal-'))
@@ -152,7 +152,7 @@ test('a failing migration is reported, the command exits non-zero and no databas
     encoding: 'utf8',
   })
   expect(run.status).toBe(1)
-  expect(run.stdout).toContain(`Applied (2): ${pending.join(', ')}`)
+  expect(run.stdout).toContain(`Applied (${pending.length}): ${pending.join(', ')}`)
   expect(run.stdout).toContain(`FAILED at ${FAILING}: division by zero`)
   expect(run.stdout).toContain(`Highest migration after:  ${all.at(-1)}`)
   expect(run.stdout).not.toContain('rehearsal_probe')

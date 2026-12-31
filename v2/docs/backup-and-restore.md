@@ -39,6 +39,7 @@ pnpm db:restore /PATH/OUTSIDE/GIT/ekakeibo-DATE.sql
 | `SERVER_PASSWORD` | Yes | Yes | Password that the server's role gets |
 | `OWNER_ROLE` | No | No | Another name than `ekakeibo_owner`. The same as in the database that was backed up |
 | `SERVER_ROLE` | No | No | Another name than `ekakeibo_app` |
+| `OWNER_USER` | No | No | The user name that the owner role logs in with, where that is more than the role's name: through Supabase's pooler it is `ekakeibo_owner.PROJECTREF`. The file is loaded at the address of `ADMIN_DATABASE_URL` under this user name |
 
 What it does, in order:
 
@@ -87,6 +88,22 @@ It prints, and never the address or a password:
 
 The database is dropped at the end, also after a failure. With `--keep` it stays, to look at what a migration did; the report names it, and it is then yours to drop. The script creates and drops only the database it made itself. `--migrations=DIR` rehearses another folder of migrations than `migrations/`.
 
+## As jobs of the image, on a host without a machine
+
+On AWS the helper on the machine (`ekakeibo backup`, `ekakeibo run TAG node scripts/…`) wraps the commands above. On Cloud Run there is no machine: the same image runs as jobs, and [`scripts/job.ts`](../scripts/job.ts) is the wrapper inside it. The bucket of dumps is mounted as a folder, `DUMPS_DIR` (default `/dumps`). The settings of each command are listed in [production-settings.md](production-settings.md).
+
+```
+node scripts/job.ts backup          # writes DUMPS_DIR/dumps/ekakeibo-<UTC time>.sql
+node scripts/job.ts rehearse        # the pending migrations, on the newest dump of DUMPS_DIR/dumps
+node scripts/job.ts migrate
+node scripts/job.ts restore ekakeibo-2027-01-31T030000Z.sql
+```
+
+- **backup** writes the dump to a temporary folder of the container and copies it into the bucket's folder when it is whole. So a dump that failed half way never lands in the bucket, and nothing depends on what a mounted bucket allows a file. On Cloud Run the temporary folder is memory: the job needs more memory than the size of the dump.
+- **rehearse** never loads the copy of the books on the production host. `pnpm db:rehearse` says `create database` and then connects to the new name; through a pooler that name may be ignored, and the connection would land in production. So the job starts a PostgreSQL server inside its own container (the image carries the server programs, version 17): `initdb` into a new temporary folder as the unprivileged user of the image, a socket in that folder and no network address, the existing rehearsal against it, then stop and delete. It reads no database address from the environment, so it needs no secret; the passwords of the roles in the copy are made up for the one run. The copy of the books exists only in that container, in memory, for the length of the job. The report is the same as that of `pnpm db:rehearse`, and the job fails when a migration fails.
+- The newest dump is the last by name: the names carry the time in UTC. In the deploy, run `backup` right before `rehearse`.
+- **restore** takes the name of a file in `DUMPS_DIR/dumps`. It reads the user name of the owner role from `OWNER_DATABASE_URL` (`OWNER_USER` above).
+
 ## What the file carries
 
 | Carried | Not carried |
@@ -95,6 +112,7 @@ The database is dropped at the end, also after a failure. With `--keep` it stays
 | Every row of every table, also the sessions and the list of who may sign in | Who owns what: the role that loads the file owns everything |
 | The grants to `ekakeibo_server` | The database itself and the rights on it: the restore grants them through the roles script |
 | `public.schema_migrations`, so the restored database knows its migrations | Anything outside the schemas `ekakeibo` and `public`, such as what the host keeps in its own schemas |
+| | The rights on the schema `public` itself, and default privileges set in it. They belong to the database the dump came from, and a host such as Supabase has some there for roles of its own, which another server does not have. The roles script grants the owner role its own again |
 
 ## The tools
 
@@ -107,3 +125,7 @@ On a Mac for development, which has neither tool, both scripts run them inside t
 `tests/db/backup-restore.test.ts`, part of `pnpm test:db`, makes the roles on a new database as an admin without superuser rights, applies all migrations, fills it with made-up books, backs it up to a temporary folder and restores into a second empty database. It then compares the two: the same tables, the same row count and a checksum of the contents per table, the same migrations, owners, grants and policies. In the restored database the server's role reads only through row level security and passes the check that the server runs at start. It also checks that restore refuses a database that is not empty.
 
 `tests/db/rehearse-migrations.test.ts` dumps a database that was migrated only up to an earlier migration and holds a few made-up rows. It rehearses that dump against the full folder and checks that the report names the pending migrations, the row counts and success; then against a folder with one more migration that fails, and checks that the command reports it, exits non-zero and leaves no database behind.
+
+`tests/db/job.test.ts` runs the job commands: `backup` into a folder that stands for the bucket, from a database whose schema `public` carries rights of a made-up host role, and `rehearse` on the newest dump of that folder. The whole `rehearse` command, with its own PostgreSQL server, runs there only where `initdb` and `pg_ctl` are at hand (`POSTGRES_SERVER_BIN` or `PATH`); `pnpm test:image` runs every job command inside the image, with a folder of the computer mounted at `/dumps`.
+
+Not tested anywhere: a Cloud Storage bucket mounted by Cloud Run as that folder, and a dump taken from Supabase. See "On Supabase" in [production-roles.md](production-roles.md).

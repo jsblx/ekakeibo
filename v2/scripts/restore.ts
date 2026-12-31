@@ -11,8 +11,10 @@ export class NotEmpty extends Error {}
  * as the admin user of the host (no superuser needed). The roles come from the roles script, since
  * a dump carries none. The file is loaded as the owner role, which so owns everything, as after a
  * new migration. One transaction: a failure leaves the database empty. Returns the highest migration.
+ * `ownerUser` is the user name that the owner role logs in with, where it is more than the role's
+ * name: through a pooler that serves many databases it is ROLE.PROJECT.
  */
-export async function restore(adminUrl: string, file: string, roles: RoleSettings) {
+export async function restore(adminUrl: string, file: string, roles: RoleSettings, ownerUser = roles.ownerRole) {
   if (!statSync(file).isFile()) throw new Error(`${file} is not a file.`)
   const admin = createPool(adminUrl)
   try {
@@ -31,7 +33,7 @@ export async function restore(adminUrl: string, file: string, roles: RoleSetting
   }
 
   const ownerUrl = new URL(adminUrl)
-  ownerUrl.username = encodeURIComponent(roles.ownerRole)
+  ownerUrl.username = encodeURIComponent(ownerUser)
   ownerUrl.password = encodeURIComponent(roles.ownerPassword)
   const { child, done } = runTool('psql', ownerUrl.href, [
     '--no-psqlrc',
@@ -73,7 +75,7 @@ if (import.meta.main) {
       serverRole: process.env.SERVER_ROLE ?? 'ekakeibo_app',
       serverPassword: need('SERVER_PASSWORD'),
     }
-    const migration = await restore(need('ADMIN_DATABASE_URL'), file, roles)
+    const migration = await restore(need('ADMIN_DATABASE_URL'), file, roles, process.env.OWNER_USER || undefined)
     console.log(`Loaded ${file}: highest migration ${migration ?? 'none'}. ${roles.ownerRole} owns everything.`)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
