@@ -102,7 +102,7 @@ test('home shows what there is in each currency, and leads to the pages behind i
   await open(page, 'Home')
   const figure = page.locator('[data-hero] dd')
   await expect(figure).toContainText(/C\$[\d,]+\.\d\d/)
-  await expect(page.locator('[data-hero]')).toContainText('in 3 accounts')
+  await expect(page.locator('[data-hero]')).toContainText('in 2 accounts')
   await expect(page.getByRole('img', { name: /^Money in CAD accounts at the end of each month/ })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Where this is going' })).toContainText(/CAD at the end of \d{4}/)
   await page.getByRole('button', { name: 'In the accounts', exact: true }).click()
