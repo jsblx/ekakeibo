@@ -99,7 +99,7 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 **(O)** V2 goes straight to a real production in the cloud. Development and testing happen locally, on made-up data.
 
-**(O)** The host is not chosen yet: AWS, or Vercel with Supabase, are the candidates, and neither is preferred. Add nothing that works on only one host. Terraform is being considered for the infrastructure, not decided.
+**(O)** The host is AWS, and the infrastructure is described in Terraform. The owner runs `terraform` themselves; no agent applies anything.
 
 - **(O)** Two environments only: local and production. There is no staging environment.
 - **(O)** A deploy is started and approved only by the owner. No agent and no automatic step deploys.
@@ -110,7 +110,7 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 ## Not built yet
 
-- Production: no host is chosen, and the repository has no deploy tooling or infrastructure files for v2 yet.
+- Production: the host is AWS. The infrastructure files, the image, the deploy workflow and the runbook are being built; nothing runs there yet.
 
 The built server (`pnpm build`, `pnpm start`) listens on 127.0.0.1 unless `HOST` says otherwise. Add an item here when something is decided but not built, and remove it when it is.
 
