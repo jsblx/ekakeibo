@@ -90,6 +90,15 @@ export function createDatabase(pool: pg.Pool, verify: (client: pg.ClientBase) =>
     },
 
     /**
+     * The file name of the highest applied migration, or null if none is. For the health answer:
+     * like `check`, it rejects when the database does not answer or the login role is not a safe one.
+     */
+    highestMigration: async () => {
+      const { rows } = await query<{ name: string | null }>('select ekakeibo.highest_migration() as name')
+      return rows[0]?.name ?? null
+    },
+
+    /**
      * Runs `work` as the person of this session, in one transaction. Returns null without running it
      * if the session is unknown, too old or ended.
      */

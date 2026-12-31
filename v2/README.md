@@ -57,6 +57,10 @@ Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure sessi
 
 There are two environments only, local and production, and no staging. Production is not set up yet: no host is chosen, and the repository has no deploy tooling for v2. The rules for deploying are in [AGENTS.md](AGENTS.md#deploying).
 
+### Health answer
+
+`GET /api/health` is open to signed-out visitors and answers `{ server: 'ok', database: 'ok', commit, migration }` with 200, or `database: 'unreachable'` and `migration: null` with 503. `commit` is the git commit of the build (`APP_COMMIT` at build time if set, else `git rev-parse HEAD`, else `unknown`; `dev` in development) and `migration` the four-digit number of the highest migration that the database has applied. It holds nothing else, and no browser or proxy may store it.
+
 ### Content-Security-Policy
 
 Wherever the server serves the built app (`pnpm start` and `pnpm phone`), every answer carries a Content-Security-Policy that allows this origin only: scripts, styles, images, fonts, requests, the service worker and the manifest all come from the app's own address, with no `'unsafe-inline'` and no `'unsafe-eval'`. The few inline scripts that the build writes into `index.html` are allowed by their sha256 hashes, which the server computes when it starts. No Google or Anthropic origin is in it, because sign-in with Google is a redirect done by the server and Ask goes through the server. It is not sent under `pnpm dev`, where Vite serves the app with inline scripts of its own.
