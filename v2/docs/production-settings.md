@@ -16,6 +16,16 @@ Local development (`pnpm dev`, `pnpm phone`, the tests) needs none of them.
 | `PORT` | `4273` | The port the server listens on: a whole number from 0 to 65535 | No | No. Default `4273` |
 | `TRUSTED_PROXIES` | `0` | How many proxies of your own are in front of the server and add to `X-Forwarded-For`: a whole number of 0 or more | No | No. Default `0` |
 
+### In the container image
+
+The image ([`Dockerfile`](../Dockerfile)) sets `HOST=0.0.0.0` and `PORT=3000` and nothing else: every other setting is given when the container starts, and no secret is in the image. It runs as the user `node`, not as root. The commit that the health answer names is a build argument, and so is the major version of `pg_dump` and `psql` (18, or 17):
+
+```
+docker build --build-arg APP_COMMIT=$(git rev-parse HEAD) --build-arg POSTGRES_CLIENT_VERSION=18 -t ekakeibo-v2 .
+```
+
+The one-off scripts below run from the same image, as `node scripts/migrate.ts` and so on, with their settings given to that one run. `pnpm test:image` builds the image, starts it against a throwaway PostgreSQL container with made-up settings, asks `/api/health`, and checks that it does not start with a setting missing. It needs the `docker` command and is not part of `pnpm check`; the job `V2 Container Image` runs it on pull requests that touch `v2/`.
+
 ### The check at start
 
 The server reads these once, before it listens (`readSettings` in [`server/settings.ts`](../server/settings.ts)). If one is missing or malformed, it stops with one message that names each of them, by name and never by value:

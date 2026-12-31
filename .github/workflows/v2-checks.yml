@@ -147,3 +147,38 @@ jobs:
         run: pnpm test:db
         env:
           TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5417/postgres
+
+  image:
+    name: V2 Container Image (${{ matrix.platform }}, PostgreSQL ${{ matrix.postgres }} client)
+    # Not one of the three suites and not meant to be a required check, so a matrix is fine here.
+    # Builds the image and tries it (v2/scripts/test-image.ts). Nothing is pushed or deployed.
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.v2 == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Production is an ARM machine; amd64 must build too.
+          - { platform: arm64, runner: ubuntu-24.04-arm, postgres: '18' }
+          - { platform: amd64, runner: ubuntu-latest, postgres: '18' }
+          - { platform: arm64, runner: ubuntu-24.04-arm, postgres: '17' }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: v2/.node-version
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      # The test uses only Node and the docker command, so no packages are installed here.
+      - name: Build the image, start it, and start it with a setting missing
+        run: pnpm test:image
+        env:
+          POSTGRES_MAJOR: ${{ matrix.postgres }}
