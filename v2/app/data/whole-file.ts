@@ -1,4 +1,4 @@
-import { addAmounts } from './money.ts'
+import { addAmounts, CURRENCIES } from './money.ts'
 
 /**
  * The file that holds all books of one person, to load into a blank system. What the server writes
@@ -330,4 +330,141 @@ export function summarise(file: WholeFile): WholeFileSummary {
       total: addAmounts(openingBalance, ...(amounts.get(id) ?? [])),
     })),
   }
+}
+
+/** What the check before an import answers. Nothing is written for it. */
+export interface WholeImportCheck {
+  summary: Omit<WholeFileSummary, 'people'> & {
+    /** `exists`: somebody with this address is on this system already. */
+    people: { email: string; name: string | null; exists: boolean }[]
+  }
+  /** Whether the signed-in person owns no accounts, transactions, categories, budgets or projects. */
+  blank: boolean
+  /** In plain words. An import is refused while there is anything here. */
+  cannotPlace: string[]
+}
+
+/** The counts per kind and the total per account, of the file or of what the database holds after loading. */
+export interface WholeFigures {
+  counts: Counts
+  accountTotals: WholeFileSummary['accountTotals']
+}
+
+/** Both sets of figures, so that the page can show that they match. */
+export interface WholeImportResult {
+  file: WholeFigures
+  database: WholeFigures
+}
+
+/** Every refusal of the two import routes: a plain message, and what else is known. */
+export interface WholeImportRefusal extends Partial<WholeImportResult> {
+  error: 'whole_file' | 'not_blank' | 'cannot_place' | 'import_failed' | 'mismatch'
+  message: string
+  cannotPlace?: string[]
+}
+
+export const NOT_BLANK = 'These books are not empty. Import everything works only on a blank system.'
+
+const LABELS: Record<Kind, [one: string, many: string]> = {
+  accounts: ['account', 'accounts'],
+  categories: ['category', 'categories'],
+  transactions: ['transaction', 'transactions'],
+  looseEntries: ['entry in no account', 'entries in no account'],
+  budgets: ['budget', 'budgets'],
+  budgetMonths: ['month of a budget', 'months of budgets'],
+  projects: ['project', 'projects'],
+  projectEntries: ['project entry', 'project entries'],
+  favourites: ['favourite', 'favourites'],
+  imports: ['saved bank file', 'saved bank files'],
+  categoryRules: ['category rule', 'category rules'],
+  dismissedSuggestions: ['dismissed suggestion', 'dismissed suggestions'],
+  groups: ['group', 'groups'],
+  invitations: ['invitation', 'invitations'],
+  shares: ['share', 'shares'],
+}
+
+export const labelOf = (kind: Kind, count: number) => LABELS[kind][count === 1 ? 0 : 1]
+
+/**
+ * What in the file has no place: a row that points at something the file does not hold, a currency
+ * the app does not offer, a person the file names in no group. In plain words, each kind of trouble
+ * once with how many rows have it. Empty for every file that the app wrote itself.
+ */
+export function cannotPlace(file: WholeFile): string[] {
+  const found = new Map<string, number>()
+  const say = (kind: Kind, trouble: string) => {
+    const key = `${kind}\n${trouble}`
+    found.set(key, (found.get(key) ?? 0) + 1)
+  }
+  const ids = (rows: { id: string }[]) => new Set(rows.map(({ id }) => id))
+  const [accounts, categories, imports, projects, budgets] = [
+    ids(file.accounts),
+    ids(file.categories),
+    ids(file.imports),
+    ids(file.projects),
+    ids(file.budgets),
+  ]
+  const members = new Map(file.groups.map((group) => [group.id, new Set(group.members.map(({ email }) => email))]))
+  const everybody = new Set([file.exportedBy.email, ...[...members.values()].flatMap((emails) => [...emails])])
+
+  const account = (kind: Kind, id: string) => {
+    if (!accounts.has(id)) say(kind, 'on an account that is not in the file')
+  }
+  const category = (kind: Kind, id: string | null) => {
+    if (id !== null && !categories.has(id)) say(kind, 'in a category that is not in the file')
+  }
+  const currency = (kind: Kind, code: string) => {
+    if (!CURRENCIES.includes(code)) say(kind, `in ${code}, a currency that the app does not offer`)
+  }
+
+  for (const row of file.accounts) currency('accounts', row.currency)
+  for (const row of file.transactions) {
+    account('transactions', row.accountId)
+    category('transactions', row.categoryId)
+    if (row.importId !== null && !imports.has(row.importId)) say('transactions', 'from a saved bank file that is not in the file')
+    for (const email of [row.author, row.noteAuthor, row.partNoteAuthor]) {
+      if (email !== null && !everybody.has(email)) say('transactions', `written by ${email}, who is in no group of the file`)
+    }
+  }
+  for (const row of file.looseEntries) {
+    category('looseEntries', row.categoryId)
+    currency('looseEntries', row.currency)
+  }
+  for (const row of file.budgets) {
+    category('budgets', row.categoryId)
+    currency('budgets', row.currency)
+  }
+  for (const row of file.budgetMonths) {
+    // The past of a budget that was deleted since stays, so the budget need not be in the file.
+    if (row.amount !== null && budgets.has(row.budgetId)) category('budgetMonths', row.categoryId)
+    currency('budgetMonths', row.currency)
+  }
+  for (const row of file.projects) {
+    currency('projects', row.currency)
+    currency('projects', row.otherCurrency)
+  }
+  for (const row of file.projectEntries) {
+    if (!projects.has(row.projectId)) say('projectEntries', 'in a project that is not in the file')
+  }
+  for (const row of file.favourites) category('favourites', row.categoryId)
+  for (const row of file.imports) account('imports', row.accountId)
+  for (const row of file.categoryRules) category('categoryRules', row.categoryId)
+  for (const group of file.groups) {
+    if (!group.members.some(({ email }) => email === file.exportedBy.email)) {
+      say('groups', 'without the person who exported the file')
+    }
+  }
+  for (const row of file.invitations) {
+    if (!members.has(row.groupId)) say('invitations', 'to a group that is not in the file')
+  }
+  for (const row of file.shares) {
+    account('shares', row.accountId)
+    if (!members.has(row.groupId)) say('shares', 'through a group that is not in the file')
+    else if (!members.get(row.groupId)!.has(row.email)) say('shares', `with ${row.email}, who is not in that group`)
+  }
+
+  return [...found].map(([key, count]) => {
+    const [kind, trouble] = key.split('\n') as [Kind, string]
+    return `${count} ${labelOf(kind, count)} ${count === 1 ? 'is' : 'are'} ${trouble}.`
+  })
 }
