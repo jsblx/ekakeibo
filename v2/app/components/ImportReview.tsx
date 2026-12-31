@@ -310,7 +310,7 @@ function ReviewList({
 }
 
 const REASONS = { rule: 'From a rule', merchant: 'As last time' }
-const DECISIONS = { skip: 'Skip', import: 'Import' }
+const DECISIONS = { skip: 'Skip', import: 'Import', merge: 'Merge' }
 
 function categoryColumn(categories: Map<string, Category>, onCategory: (item: ReviewItem) => void): Column<ReviewItem> {
   return {

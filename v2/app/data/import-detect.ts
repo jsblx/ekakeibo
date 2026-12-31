@@ -6,7 +6,7 @@
  * and amount, and the server and the browser both use it. A future integration (bank sync) feeds its
  * rows into this same function, so that what it brings twice is flagged like a file imported twice.
  */
-import type { BankRow, DuplicateFlag, DuplicateSignals } from './import-types.ts'
+import type { BankRow, DuplicateFlag, DuplicateSignals, ExistingRow } from './import-types.ts'
 
 /** A date this many days away still matches closely. */
 export const CLOSE_DAYS = 3
@@ -27,7 +27,7 @@ function plain(amount: string) {
 }
 
 interface Known {
-  row: BankRow
+  row: ExistingRow
   day: number
   amount: string
   text: string
@@ -36,7 +36,7 @@ interface Known {
   index: number
 }
 
-const know = (row: BankRow, index: number): Known => {
+const know = (row: ExistingRow, index: number): Known => {
   const words = wordsOf(row.description)
   return { row, day: Date.parse(`${row.date}T00:00:00Z`) / 86_400_000, amount: plain(row.amount), text: words.join(' '), words: new Set(words), index }
 }
@@ -68,7 +68,11 @@ function strength({ date, amount, description }: DuplicateSignals) {
 
 function flag(signals: DuplicateSignals, where: 'account' | 'file', other: Known): DuplicateFlag {
   const tier = Math.floor(strength(signals))
-  const { date, description, amount } = other.row
+  const { date, description, amount, note } = other.row
+  // A note placeholder waits for this row: whatever the strength of the match, the row is merged into it.
+  if (where === 'account' && note) {
+    return { kind: 'note', signals, match: { where, id: note.id, date, description, amount }, recommendation: 'merge' }
+  }
   return {
     kind: tier === 3 ? 'duplicate' : 'possible',
     signals,
@@ -76,6 +80,9 @@ function flag(signals: DuplicateSignals, where: 'account' | 'file', other: Known
     recommendation: tier >= 2 ? 'skip' : 'import',
   }
 }
+
+/** Of two equally strong matches, whether the first is the one to take. */
+const before = (a: Known, b: Known) => (!a.row.note === !b.row.note ? a.index < b.index : !a.row.note)
 
 /** Finds what can match a row at all: what has its amount, or a day near its own. */
 class Index {
@@ -92,7 +99,10 @@ class Index {
     put(this.byDay, known.day)
   }
 
-  /** The strongest match of at least this tier that is not left out; of equal ones the first. */
+  /**
+   * The strongest match of at least this tier that is not left out; of equal ones a transaction
+   * before a note placeholder (it is imported already), then the first.
+   */
   best(row: Known, tier: number, leftOut?: Set<Known>) {
     let best: { other: Known; signals: DuplicateSignals; strength: number } | null = null
     const look = (others: Known[] | undefined, sameAmount: boolean) => {
@@ -101,7 +111,7 @@ class Index {
         if (leftOut?.has(other) || (!sameAmount && other.amount === row.amount)) continue
         const signals = signalsOf(row, other)
         const strong = strength(signals)
-        if (strong >= tier && (!best || strong > best.strength || (strong === best.strength && other.index < best.other.index))) {
+        if (strong >= tier && (!best || strong > best.strength || (strong === best.strength && before(other, best.other)))) {
           best = { other, signals, strength: strong }
         }
       }
@@ -117,11 +127,12 @@ class Index {
  *
  * Against the account each transaction answers for one row only: of two equal coffees on one day,
  * with one of them saved before, the second is not on the account. The strongest matches are taken
- * first, so that a weak one does not take the place of an exact one. A row that nothing on the
+ * first, so that a weak one does not take the place of an exact one. A transaction marked as a note
+ * placeholder is matched by the same rule and flagged 'note', to merge the row into it. A row that nothing on the
  * account answers for is then compared with the earlier rows of the same batch: the first of equal
  * rows is not flagged, the later ones are.
  */
-export function findDuplicates(rows: BankRow[], existing: BankRow[]): (DuplicateFlag | null)[] {
+export function findDuplicates(rows: BankRow[], existing: ExistingRow[]): (DuplicateFlag | null)[] {
   const found: (DuplicateFlag | null)[] = rows.map(() => null)
   const staged = rows.map(know)
   const account = new Index()

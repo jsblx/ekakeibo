@@ -90,6 +90,48 @@ describe('duplicates', () => {
   })
 })
 
+describe('note placeholders', () => {
+  const note = (id: string, date: string, amount: string, description: string) => ({ ...row(date, amount, description), note: { id } })
+
+  test('a row equal to a note is to be merged into it', () => {
+    const existing = [row('2030-01-02', '-100', 'Rent'), note('n1', '2030-01-02', '-42.00', 'Corner Mart')]
+    expect(findDuplicates([row('2030-01-02', '-42', 'CORNER MART')], existing)).toEqual([
+      {
+        kind: 'note',
+        signals: { date: 'exact', amount: 'exact', description: 'exact' },
+        match: { ...account('2030-01-02', '-42.00', 'Corner Mart'), id: 'n1' },
+        recommendation: 'merge',
+      },
+    ])
+  })
+
+  test('another amount still matches a note when day and words are close', () => {
+    const existing = [note('n1', '2030-01-02', '-40', 'Corner Mart')]
+    const found = findDuplicates([row('2030-01-02', '-42.17', 'Corner Mart'), row('2030-01-04', '-9', 'Corner Mart Toronto')], existing)
+    expect(short(found)).toEqual(['note merge exact null exact account', 'possible import close null close file'])
+    expect(found[0]!.match).toEqual({ ...account('2030-01-02', '-40', 'Corner Mart'), id: 'n1' })
+    // Only one signal: no match, for a note as for any transaction.
+    expect(findDuplicates([row('2030-01-02', '-42.17', 'Bakery')], existing)).toEqual([null])
+    expect(findDuplicates([row('2030-01-09', '-42.17', 'Corner Mart')], existing)).toEqual([null])
+  })
+
+  test('two staged rows cannot take the same note', () => {
+    const mart = row('2030-01-02', '-42', 'Corner Mart')
+    const found = findDuplicates([mart, mart], [note('n1', '2030-01-02', '-42', 'Corner Mart')])
+    expect(short(found)).toEqual(['note merge exact exact exact account', 'duplicate skip exact exact exact file'])
+    // The nearer row takes it, whichever comes first.
+    const near = findDuplicates([row('2030-01-03', '-42', 'Corner Mart'), mart], [note('n1', '2030-01-02', '-42', 'Corner Mart')])
+    expect(near.map((one) => one?.kind)).toEqual([undefined, 'note'])
+  })
+
+  test('of a note and a transaction that match equally, the transaction answers', () => {
+    const mart = row('2030-01-02', '-42', 'Corner Mart')
+    const found = findDuplicates([mart, mart], [{ ...mart, note: { id: 'n1' } }, mart])
+    expect(short(found)).toEqual(['duplicate skip exact exact exact account', 'note merge exact exact exact account'])
+    expect(found[0]!.match).toEqual(account('2030-01-02', '-42', 'Corner Mart'))
+  })
+})
+
 describe('rules', () => {
   const find = createRuleFinder([
     { words: 'gas', categoryId: 'car' },
