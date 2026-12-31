@@ -12,6 +12,7 @@
     "dev:no-db": "node scripts/dev.ts --no-db",
     "phone": "node scripts/dev.ts --phone",
     "db:migrate": "node scripts/migrate.ts",
+    "db:roles": "node scripts/production-roles.ts",
     "db:seed": "node scripts/seed.ts",
     "db:stop": "node scripts/db-stop.ts",
     "people": "node scripts/people.ts",
