@@ -103,6 +103,27 @@ describe('the migration runner', () => {
     await expect(migrate(pool, dir)).rejects.toThrow('its file is missing')
   })
 
+  test('refuses a new file numbered below the highest applied one, and applies nothing', async () => {
+    await writeFile(path.join(dir, '0003_third.sql'), 'create table third (id int);')
+    await migrate(pool, dir)
+    await writeFile(path.join(dir, '0002_second.sql'), 'create table second (id int);')
+    await writeFile(path.join(dir, '0004_fourth.sql'), 'create table fourth (id int);')
+    await expect(migrate(pool, dir)).rejects.toThrow(
+      'Migration 0002_second.sql sorts below 0003_third.sql, the highest one already applied. Renumber it higher.',
+    )
+    const { rows } = await pool.query(`select to_regclass('second') as second, to_regclass('fourth') as fourth`)
+    expect(rows[0]).toEqual({ second: null, fourth: null })
+    const { rows: seen } = await pool.query<{ name: string }>('select name from public.schema_migrations order by name')
+    expect(seen.map((row) => row.name)).toEqual(['0001_first.sql', '0003_third.sql'])
+  })
+
+  test('applies a new file numbered above the highest applied one', async () => {
+    await writeFile(path.join(dir, '0003_third.sql'), 'create table third (id int);')
+    await migrate(pool, dir)
+    await writeFile(path.join(dir, '0004_fourth.sql'), 'create table fourth (id int);')
+    expect(await migrate(pool, dir)).toEqual(['0004_fourth.sql'])
+  })
+
   test('refuses a file name without a number', async () => {
     await writeFile(path.join(dir, 'second.sql'), 'select 1;')
     await expect(migrate(pool, dir)).rejects.toThrow('must be named like')

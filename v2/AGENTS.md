@@ -59,6 +59,7 @@ Every read and save goes through `app/data/`. Pages use the hooks there (`querie
 - **(O)** Plain PostgreSQL. Nothing tied to Supabase or any one host: no host-specific extensions, roles, functions or client libraries.
 - Tables go into the schema `ekakeibo`.
 - A change is a new file in `migrations/`, named like `0002_what_it_does.sql`. Never edit one that is on `main`; the runner refuses it. Each file runs in a transaction, so nothing that cannot, such as `create index concurrently`.
+- A new migration is always numbered higher than the highest existing one; the runner refuses anything else.
 - SQL values are always parameters, never put into the text of a query.
 
 ## Who sees what
