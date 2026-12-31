@@ -6,7 +6,9 @@ Rules marked **(O)** are decisions of the owner: never change one without asking
 
 ## Goal
 
-**(O)** The milestone is a working app, running locally, that can do at least everything V1 can. It need not look the same or be built the same way.
+**(O)** The milestone is a working app, in production in the cloud, that can do at least everything V1 can. It need not look the same or be built the same way.
+
+**(O)** V2 replaces V1 soon and need not run alongside it.
 
 **(O)** V1 stays as it is: never change a file in `v1/`, and never import from it.
 
@@ -73,15 +75,16 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 ## Security
 
-**(O)** Build it to be safe on the open internet, even while it only runs locally.
+**(O)** Build it to be safe on the open internet.
 
 - **(O)** The server checks access on every request. Hiding something in the client is not a check.
 - **(O)** Row level security is a second barrier on every table with personal data. The server must connect with a role that neither owns the tables nor is a superuser, because PostgreSQL skips the rules for those.
-- **(O)** Sign-in is with Google, only for listed accounts, set up at the deploy step.
+- **(O)** In production, sign-in is with Google, only for listed accounts. Google sign-in is required only there; local development keeps its test-only sign-in.
 - **(O)** Sessions are short and can be revoked. Keep them in an `HttpOnly`, `Secure`, `SameSite` cookie, never where scripts can read them.
 - **(O)** Rate limits, and a log of sign-ins.
 - **(O)** Security tests block a merge: for every kind of data, a test that a stranger, a member without the share and a signed-out visitor get nothing.
 - **(O)** Local development uses a test-only sign-in that no deployed build can contain. It is left out of the build itself, not switched off by a setting, and a test on the build output proves it.
+- **(O)** Local development is never reachable through a public address, because its sign-in believes whoever signs in. Phones reach it over Tailscale with `pnpm phone`.
 - The test-only sign-in is in `local/`. Nothing in `server/` or `app/` may import from there; lint refuses it.
 - In the built server (`server/main.ts`) sign-in with Google is the only way in (`server/google-sign-in.ts`). The server does the exchange with Google and checks the answer itself: signature, issuer, audience, expiry, a verified email address. It does not start without `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN`, which come from the environment, never from git. An address that is not on the list gets nothing and is logged.
 - Every query for a person runs in `database.asPerson` and names that person in its conditions, as if there were no row level security. The tests check each of the two barriers without the other.
@@ -92,15 +95,24 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 **(O)** The repository is public. Only made-up data: never real financial data or personal names, not in code, tests, seeds, screenshots or commit messages.
 
-## Hosting
+## Deploying
 
-**(O)** AWS is preferred for the owner, and Vercel must stay possible for others. Either is set up only at the deploy step; until then, add no deploy settings, and nothing that works on only one of them.
+**(O)** V2 goes straight to a real production in the cloud. Development and testing happen locally, on made-up data.
 
-There is no staging environment: local development, then production.
+**(O)** The host is not chosen yet: AWS, or Vercel with Supabase, are the candidates, and neither is preferred. Add nothing that works on only one host. Terraform is being considered for the infrastructure, not decided.
+
+- **(O)** Two environments only: local and production. There is no staging environment.
+- **(O)** A deploy is started and approved only by the owner. No agent and no automatic step deploys.
+- **(O)** All three test suites (`pnpm check`, `pnpm test:db`, `pnpm test:e2e`) are green on the exact commit before it is deployed.
+- **(O)** A migration is always numbered above the highest one applied in production, and is rehearsed on a copy of production before it runs there.
+- **(O)** A backup is taken before every deploy.
+- **(O)** Secrets and settings come only from outside git.
 
 ## Not built yet
 
-Nothing is waiting here. The built server (`pnpm build`, `pnpm start`) still listens on 127.0.0.1 unless `HOST` says otherwise. Local development stays local-only, because it believes whoever signs in: phones reach it over Tailscale with `pnpm phone`, never through a public address. Add an item here when something is decided but not built, and remove it when it is.
+- Production: no host is chosen, and the repository has no deploy tooling or infrastructure files for v2 yet.
+
+The built server (`pnpm build`, `pnpm start`) listens on 127.0.0.1 unless `HOST` says otherwise. Add an item here when something is decided but not built, and remove it when it is.
 
 ## Before you finish
 

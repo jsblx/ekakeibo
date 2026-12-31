@@ -1,6 +1,6 @@
 # eKakeibo V2
 
-The current eKakeibo: an installable web app with its own small server and PostgreSQL. The earlier app is in [`v1/`](../v1), kept as it is.
+The current eKakeibo: an installable web app with its own small server and PostgreSQL. It is meant for production in the cloud; development and testing happen locally, on made-up data. The earlier app is in [`v1/`](../v1): V2 will replace it soon, and its files are kept as they are.
 
 It does what V1 and its Google sheet do, on its own database. The sheet is no longer needed: accounts, categories, budgets, transactions, notes and projects are added and changed in the app. People sign in, form groups, add accounts and share an account with single members of a group.
 
@@ -55,7 +55,7 @@ Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure sessi
 - **Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN` (the public address, such as `https://money.example.com`), from the environment and never from git. The server refuses to start without all three. [`.env.example`](.env.example) lists them with placeholders.
 - **Setting it up:** [`docs/google-sign-in.md`](docs/google-sign-in.md) says step by step what to create in the Google Cloud console and which redirect URI to enter, and what has not been tried against the real Google yet.
 
-There is no staging environment: local development, then production.
+There are two environments only, local and production, and no staging. Production is not set up yet: no host is chosen, and the repository has no deploy tooling for v2. The rules for deploying are in [AGENTS.md](AGENTS.md#deploying).
 
 ### Content-Security-Policy
 

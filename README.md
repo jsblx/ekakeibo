@@ -2,11 +2,11 @@
 
 A personal finance app that tracks budgets, cash flow and transactions.
 
-The current app is in `v2/`: an installable web app with its own small server and PostgreSQL. See [v2/README.md](v2/README.md) for what it does and how to start it.
+The current app is in `v2/`: an installable web app with its own small server and PostgreSQL. It is meant for production in the cloud, where people sign in with Google. Development and testing happen locally, on made-up data and with a test-only sign-in. No host is chosen yet. See [v2/README.md](v2/README.md) for what it does and how to start it, and [v2/AGENTS.md](v2/AGENTS.md) for its rules.
 
 ## v1 (the earlier app)
 
-`v1/` holds the earlier app, kept as it is: a PWA built with React 19 + TypeScript + Vite that uses **Google Sheets as the database**, with a Japandi-inspired design. Every section under this heading describes v1; run its commands from the `v1/` folder.
+`v1/` holds the earlier app, which v2 will replace soon; its files are kept as they are. It is a PWA built with React 19 + TypeScript + Vite that uses **Google Sheets as the database**, with a Japandi-inspired design. Every section under this heading describes v1; run its commands from the `v1/` folder.
 
 ### v1: Stack
 
