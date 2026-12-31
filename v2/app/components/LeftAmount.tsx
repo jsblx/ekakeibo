@@ -8,7 +8,7 @@ interface Props {
   once?: boolean
   smallCode?: boolean
   /** The words that the rows of the list have: the column keeps the room of the widest. */
-  units: readonly string[]
+  units?: readonly string[]
 }
 
 /** What is left of a budget, with its colour and word: the same in Budgets and in Projects. */

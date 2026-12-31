@@ -101,10 +101,19 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 50px;
+  /* As high as the stacked rows of the budgets between them. */
+  min-height: 54px;
   padding: var(--space-2) var(--space-4);
   color: var(--color-text);
   text-decoration: none;
+}
+
+/*
+ * Without an arrow, the value still ends where those of the rows with one end: the margin, the arrow
+ * and the gap before it.
+ */
+div.row {
+  padding-right: calc(var(--space-4) + 20px + var(--space-3));
 }
 
 .row:focus-visible {
@@ -127,6 +136,9 @@
 }
 
 .value {
+  /* A long line under the name wraps; the value keeps its width and its edge. */
+  flex: none;
+  line-height: 1.2;
   font-family: var(--font-figure);
   font-size: var(--text-name);
   font-weight: 400;
@@ -203,7 +215,9 @@
     border-top: 1px solid var(--color-border);
   }
 
+  /* They have no arrow, and keep its room: their amounts end where those of the other rows end. */
   .group [role='row'] {
+    padding-right: calc(var(--space-4) + 20px + var(--space-3));
     border-bottom-color: transparent;
   }
 }

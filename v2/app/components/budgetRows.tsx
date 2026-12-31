@@ -98,7 +98,8 @@ export const STATE_COLUMN: Column<BudgetLine> = {
   cell: (line) => (amountTone(line) === 'low' ? 'Running low' : ''),
 }
 
-export const leftColumn = (words: readonly string[]): Column<BudgetLine> => ({
+/** Without `words`, each amount ends where its own word ends. */
+export const leftColumn = (words?: readonly string[]): Column<BudgetLine> => ({
   header: 'Left',
   width: '0',
   phone: 'value',
