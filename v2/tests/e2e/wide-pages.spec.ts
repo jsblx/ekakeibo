@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseCategory } from './choose-category.ts'
 
 // The pages for bigger screens, with the sample data: months on a phone, the tables from 769px.
 
@@ -71,7 +72,7 @@ test('Import on a phone: a chosen file goes through the three steps to confirm',
   await flagged.getByRole('radio', { name: 'Import' }).check()
   await expect(flagged).toContainText('Overridden')
   await main.getByRole('button', { name: /^Category of Reed Flute/ }).click()
-  await page.getByRole('dialog').getByLabel('Category').selectOption({ index: 1 })
+  await chooseCategory(page.getByRole('dialog').getByLabel('Category'))
   await page.getByRole('dialog').getByRole('button', { name: 'Set category' }).click()
   // Nothing is wider than the phone.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

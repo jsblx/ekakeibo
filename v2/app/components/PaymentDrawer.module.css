@@ -23,7 +23,8 @@
 }
 
 .row input,
-.row select {
+.row select,
+.row .pick {
   flex: 1;
   min-width: 0;
   height: 48px;
@@ -125,7 +126,8 @@
 }
 
 .part input,
-.part select {
+.part select,
+.part .pick {
   min-width: 0;
   height: 48px;
   padding: 0 var(--space-2);
@@ -145,7 +147,12 @@
   text-align: right;
 }
 
+.part .pick {
+  text-align: left;
+}
+
 .part select,
+.part .pick,
 .part .transferPart {
   grid-column: 1 / 3;
 }

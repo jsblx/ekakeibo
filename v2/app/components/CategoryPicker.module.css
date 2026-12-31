@@ -1,0 +1,89 @@
+/* The button that says which category is chosen. */
+.button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search {
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.empty {
+  padding: 0 var(--space-4) var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--color-border);
+  /* It has the focus only as the sheet opens on a phone, where nobody moves it with keys. */
+  outline: none;
+}
+
+.all {
+  position: relative;
+}
+
+.group,
+.line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.group {
+  height: 30px;
+  padding: var(--space-3) var(--space-4) 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two side by side, so that twice as many fit. */
+.line {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0 var(--space-2);
+}
+
+.entry {
+  height: 44px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--text-body);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.entry[aria-pressed='true'] {
+  background-color: var(--color-fill);
+  font-weight: 600;
+}
+
+.entry:focus-visible {
+  outline-offset: -3px;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry {
+    transition: none;
+  }
+}

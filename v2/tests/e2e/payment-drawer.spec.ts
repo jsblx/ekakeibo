@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
 import { expectGoodLayout, rowAction, screenshot, searchField, signIn, startApp, type RunningApp } from './running-app.ts'
+import { chooseCategory } from './choose-category.ts'
 
 // The one drawer for a payment, from adding it to deleting it, on the built app with a real database.
 
@@ -62,7 +63,7 @@ test('a payment is added, edited, split with notes, joined and deleted in one dr
   await expect(dialog.getByLabel('Amount in CAD')).toBeFocused()
   await dialog.getByLabel('Amount in CAD').fill('96.40')
   await dialog.getByLabel('What for').fill('Market hall')
-  await dialog.getByLabel('Category').selectOption('Food')
+  await chooseCategory(dialog.getByLabel('Category'), 'Food')
   await dialog.getByLabel('Account').selectOption({ label: 'Daily (CAD)' })
   await dialog.getByLabel('Note', { exact: true }).fill('Saturday')
   await expectGoodLayout(page)
@@ -78,7 +79,7 @@ test('a payment is added, edited, split with notes, joined and deleted in one dr
   await expect(part(1).getByLabel(/^Amount of/)).toBeFocused()
   await part(1).getByLabel(/^Amount of/).fill('61.90')
   await part(1).getByLabel(/^Note for/).fill('Fruit and bread')
-  await part(2).getByLabel(/^Category of/).selectOption('Gifts')
+  await chooseCategory(part(2).getByLabel(/^Category of/), 'Gifts')
   await expect(status).toHaveText(/C\$34\.50 still unassigned/)
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await expectGoodLayout(page)
@@ -172,7 +173,7 @@ test('a payment that was saved in another window is not written over: the newest
   await page.getByRole('button', { name: 'Add transaction' }).click()
   await dialog.getByLabel('Amount in CAD').fill('12')
   await dialog.getByLabel('What for').fill('Kite shop')
-  await dialog.getByLabel('Category').selectOption('Food')
+  await chooseCategory(dialog.getByLabel('Category'), 'Food')
   await dialog.getByLabel('Account').selectOption({ label: 'Daily (CAD)' })
   await saveButton.click()
   await expect(dialog).toHaveCount(0)
@@ -230,7 +231,7 @@ test('a payment opens without a connection, and is saved once there is one again
   await page.getByRole('button', { name: 'Add transaction' }).click()
   await dialog.getByLabel('Amount in CAD').fill('7')
   await dialog.getByLabel('What for').fill('Train stop')
-  await dialog.getByLabel('Category').selectOption('Food')
+  await chooseCategory(dialog.getByLabel('Category'), 'Food')
   await dialog.getByLabel('Account').selectOption({ label: 'Daily (CAD)' })
   await saveButton.click()
   await expect(dialog).toHaveCount(0)

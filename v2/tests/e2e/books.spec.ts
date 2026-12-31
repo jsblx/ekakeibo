@@ -13,6 +13,7 @@ import {
   startApp,
   type RunningApp,
 } from './running-app.ts'
+import { chooseCategory } from './choose-category.ts'
 
 // Everything that needs the server, on five years of made-up data. The tests share it, so each one
 // works with records of its own.
@@ -215,7 +216,7 @@ test('a transaction can be added, changed and deleted, and the balance follows',
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('What for').fill('Kite string')
   await dialog.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
-  await dialog.getByLabel('Category').selectOption('Groceries')
+  await chooseCategory(dialog.getByLabel('Category'), 'Groceries')
   await dialog.getByLabel('Amount in PHP').fill('1.234')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('alert')).toContainText('number')
@@ -263,7 +264,7 @@ test('an account, a category and a budget can be added, and used at once', async
 
   await open(page, 'Budgets')
   await page.getByRole('button', { name: 'Add budget' }).click()
-  await dialog.getByLabel('Category').selectOption('Kites')
+  await chooseCategory(dialog.getByLabel('Category'), 'Kites')
   await dialog.getByRole('radio', { name: 'Yearly' }).check()
   await dialog.getByLabel('CAD for a year').fill('1200')
   await expectGoodLayout(page)
@@ -278,7 +279,7 @@ test('an account, a category and a budget can be added, and used at once', async
   // A second one for the same is refused in words. The header has the field until the search ends.
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Add budget' }).click()
-  await dialog.getByLabel('Category').selectOption('Kites')
+  await chooseCategory(dialog.getByLabel('Category'), 'Kites')
   await dialog.getByLabel('CAD for a month').fill('5')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
@@ -339,7 +340,7 @@ test('cash flow shows what came in and what was spent apart, also under one cate
     await page.getByRole('button', { name: 'Add transaction' }).click()
     await dialog.getByLabel('What for').fill(item)
     await dialog.getByLabel('Account').selectOption({ label: 'Pocket Wallet (PHP)' })
-    await dialog.getByLabel('Category').selectOption(item)
+    await chooseCategory(dialog.getByLabel('Category'), item)
     await dialog.getByLabel('Amount in PHP').fill(amount)
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(dialog).toHaveCount(0)
@@ -768,7 +769,7 @@ test('a member sees the shared account only, and may set a category and add a no
     const dialog = page.getByRole('dialog', { name: 'Category and note' })
     // Nothing but the note can be typed.
     await expect(dialog.getByRole('textbox')).toHaveCount(1)
-    await dialog.getByLabel('Category').selectOption('Gifts')
+    await chooseCategory(dialog.getByLabel('Category'), 'Gifts')
     await dialog.getByLabel('Note').fill('Was this a gift?')
     await expectGoodLayout(page)
     await dialog.getByRole('button', { name: 'Save' }).click()

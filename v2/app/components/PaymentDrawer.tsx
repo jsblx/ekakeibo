@@ -20,7 +20,8 @@ import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
 import { TickField, ToggleField } from './Controls.tsx'
 import { Dialog } from './Dialog.tsx'
-import { CategoryField, CategoryOptions } from './Fields.tsx'
+import { CategoryPicker } from './CategoryPicker.tsx'
+import { CategoryField } from './Fields.tsx'
 import { Icon } from './Icon.tsx'
 import { looseAccount, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
 import form from './forms.module.css'
@@ -606,15 +607,13 @@ function OwnPayment({
                     // What ends it is said above Save, once it does.
                     <p className={styles.transferPart}>A side of a transfer.</p>
                   ) : (
-                    <select
-                      aria-label={`Category of part ${i + 1}`}
+                    <CategoryPicker
+                      className={styles.pick}
+                      label={`Category of part ${i + 1}`}
+                      none="No category"
                       value={part.categoryId}
-                      onChange={(event) =>
-                        act({ type: 'edit-part', key: part.key, fields: { categoryId: event.target.value } })
-                      }
-                    >
-                      <CategoryOptions none="No category" />
-                    </select>
+                      onChange={(categoryId) => act({ type: 'edit-part', key: part.key, fields: { categoryId } })}
+                    />
                   )}
                 </div>
               ))}
@@ -633,16 +632,17 @@ function OwnPayment({
               <span className={styles.label} aria-hidden="true">
                 Category
               </span>
-              <select
+              <CategoryPicker
+                className={styles.pick}
                 data-category
-                aria-label="Category"
+                label="Category"
+                none="Choose"
+                ownerId={owner?.ownerId}
                 // It has the focus after joining, which may end a transfer.
                 aria-describedby={endsTransfer ? `${formId}-ends` : undefined}
                 value={draft.categoryId}
-                onChange={(event) => edit({ categoryId: event.target.value })}
-              >
-                <CategoryOptions none="Choose" ownerId={owner?.ownerId} />
-              </select>
+                onChange={(categoryId) => edit({ categoryId })}
+              />
               {!draft.isLoose && !owner && (
                 <button
                   type="button"

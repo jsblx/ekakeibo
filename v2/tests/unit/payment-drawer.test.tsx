@@ -34,6 +34,8 @@ beforeEach(() => {
   reads = []
   answer = null
   onClose.mockClear()
+  // jsdom lays nothing out, and the list of the category picker draws only the rows that fit.
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(2000)
   // jsdom does not open dialogs.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
@@ -121,14 +123,29 @@ async function open(transaction?: Transaction, start?: TransactionStart, client 
   )
   const { rerender, unmount } = render(drawer(transaction))
   // Until the accounts and categories are there.
-  await waitFor(() => expect(screen.getAllByRole('option', { name: /Groceries|Everyday Chequing/ }).length).toBeGreaterThan(0))
+  await waitFor(() => expect(
+      screen.queryAllByRole('option', { name: /Everyday Chequing/ }).length +
+        screen.queryAllByRole('button', { name: /^Category.*: Groceries$/ }).length,
+    ).toBeGreaterThan(0),
+  )
   return { client, unmount, showAgain: (newer: Transaction) => rerender(drawer(newer)) }
 }
 
 /** What the drawer sent for a saved payment: all that it showed first, and all that it shows now. */
 const states = (n = -1) => sent.at(n)!.body as { seen: Seen; wanted: Wanted; earlier?: string[] }
-const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name, { exact: true })
+/** A category is a button that says what is chosen, and whose value is the id. */
+const field = (name: string) =>
+  name.startsWith('Category')
+    ? screen.getByRole<HTMLInputElement>('button', { name: new RegExp(`^${name}: `) })
+    : screen.getByLabelText<HTMLInputElement>(name, { exact: true })
+/** The picker that the button of a category opens. */
+const picker = (name: string) => {
+  fireEvent.click(field(name))
+  return within(screen.getByRole('dialog', { name }))
+}
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+/** Chooses a category by its name. */
+const choose = async (name: string, item: string) => fireEvent.click(await picker(name).findByRole('button', { name: item }))
 const radio = (name: string | RegExp) => screen.getByRole<HTMLInputElement>('radio', { name })
 /** Chooses paid ('out') or received ('in') on the toggle. */
 const turn = (direction: string) => fireEvent.click(radio(direction === 'in' ? /^Received in/ : /^Paid in/))
@@ -159,7 +176,7 @@ test('adds a payment, and an income category says which way the money went', asy
 
   type('What for', 'Tutoring')
   expect(screen.queryByRole('alert')).toBeNull()
-  type('Category', 'Side work')
+  await choose('Category', 'Side work')
   expect(radio(/^Received in/).checked).toBe(true)
   type('Note', '  cash ')
   await submit()
@@ -184,9 +201,9 @@ test('a note placeholder is added with its amount and parts, beside the comment 
   type('What for', 'Hardware and garden haul')
   tap('Split into parts')
   type('Amount of part 1 in CAD', '72.18')
-  type('Category of part 1', 'Hobbies')
+  await choose('Category of part 1', 'Hobbies')
   type('Amount of part 2 in CAD', '46.25')
-  type('Category of part 2', 'Gifts')
+  await choose('Category of part 2', 'Gifts')
   // The comment is a text of its own and is sent as before.
   expect(field('Note').type).toBe('text')
   type('Note', ' receipt in the car ')
@@ -244,20 +261,22 @@ test('a new payment can go to an account that is shared with the person, with a 
   await open()
   const account = field('Account') as unknown as HTMLSelectElement
   expect([...account.options].map((option) => option.text)).toContain('Joint Household (Robin Sample, CAD)')
-  type('Category', 'Coffee')
+  await choose('Category', 'Coffee')
   type('Account', 'joint')
   // One's own category does not fit there, and only those of the owner are offered.
-  const category = field('Category') as unknown as HTMLSelectElement
-  expect(category.value).toBe('')
-  expect([...category.options].map((option) => [option.text, option.value])).toEqual([
-    ['Choose', ''],
-    ['Dining out', 'robin:Dining out'],
-    ['Groceries', 'robin:Groceries'],
-    ['Utilities', 'robin:Utilities'],
-  ])
+  expect(field('Category').value).toBe('')
+  expect(field('Category').textContent).toBe('Choose')
+  const offered = picker('Category')
+  const names = () => offered.getAllByRole('button').map((button) => button.textContent)
+  expect(names()).toEqual(['No category', 'Dining out', 'Groceries', 'Utilities', 'Cancel'])
+  // Typing narrows the list, by the name of the category or of its group.
+  fireEvent.change(offered.getByRole('searchbox', { name: 'Search categories' }), { target: { value: 'groc' } })
+  await waitFor(() => expect(names()).toEqual(['Groceries', 'Cancel']))
+  fireEvent.click(offered.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('button', { name: 'Split into parts' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Pair as transfer…' })).toBeNull()
-  type('Category', 'robin:Groceries')
+  await choose('Category', 'Groceries')
+  expect(field('Category').value).toBe('robin:Groceries')
   type('Amount in CAD', '40')
   type('What for', 'Lamp oil')
   await submit()
@@ -275,7 +294,7 @@ test('a new payment can go to an account that is shared with the person, with a 
   await open()
   type('Account', 'joint')
   type('Account', 'chequing')
-  expect(screen.getByRole('option', { name: 'Coffee' })).toBeTruthy()
+  expect(await picker('Category').findByRole('button', { name: 'Coffee' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Split into parts' })).toBeTruthy()
 })
 
@@ -317,7 +336,7 @@ test('splits while adding, and says above Save what is still unassigned', async 
   await open()
   type('Amount in CAD', '96.40')
   type('What for', 'Market hall')
-  type('Category', 'Groceries')
+  await choose('Category', 'Groceries')
   expect(unassigned()).toBe('')
   tap('Split into parts')
 
@@ -329,7 +348,7 @@ test('splits while adding, and says above Save what is still unassigned', async 
 
   type('Amount of part 1 in CAD', '61.90')
   type('Note for part 1', 'Fruit and bread')
-  type('Category of part 2', 'Gifts')
+  await choose('Category of part 2', 'Gifts')
   expect(unassigned()).toBe('C$34.50 still unassigned')
   type('Amount of part 2 in CAD', '40')
   expect(unassigned()).toBe('C$5.50 too much')
@@ -907,7 +926,7 @@ const shared: Transaction = { ...saved, isMine: false, splitId: 's' }
 
 test('member: after a lost answer, everything is sent again with what was seen, and a refusal is shown', async () => {
   await open(shared)
-  type('Category', 'Gifts')
+  await choose('Category', 'Gifts')
   type('Note', 'Mine')
   answer = offline
   await submit()
@@ -916,7 +935,7 @@ test('member: after a lost answer, everything is sent again with what was seen, 
   await waitFor(() => expect(document.activeElement).toBe(save()))
 
   // Put back to how it was: still sent, so that a first try that did arrive is noticed.
-  type('Category', 'Groceries')
+  await choose('Category', 'Groceries')
   expect(screen.queryByRole('alert')).toBeNull()
   type('Note', '')
   answer = changedElsewhere

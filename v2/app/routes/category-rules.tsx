@@ -115,11 +115,15 @@ function RuleDialog({
     <RecordDialog
       title={rule ? 'Edit rule' : 'Add rule'}
       action="Save"
-      read={() => ({
-        method: rule ? 'PATCH' : 'POST',
-        path: rule ? `category-rules/${rule.id}` : 'category-rules',
-        body: { words, categoryId },
-      })}
+      read={() =>
+        categoryId
+          ? {
+              method: rule ? 'PATCH' : 'POST',
+              path: rule ? `category-rules/${rule.id}` : 'category-rules',
+              body: { words, categoryId },
+            }
+          : 'Choose a category.'
+      }
       remove={
         rule && {
           title: 'Delete rule?',

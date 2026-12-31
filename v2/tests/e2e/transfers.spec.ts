@@ -8,6 +8,7 @@ import {
   startApp,
   type RunningApp,
 } from './running-app.ts'
+import { chooseCategory } from './choose-category.ts'
 
 // Transfers, splits and suggested rules on the built app. The tests of a project share one database
 // and build on each other.
@@ -121,10 +122,10 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
   const part = (n: number) => dialog.getByRole('group', { name: `Part ${n}` })
   const save = dialog.getByRole('button', { name: 'Save' })
   await part(1).getByLabel(/^Amount of/).fill('60')
-  await part(1).getByLabel(/^Category of/).selectOption('Food')
+  await chooseCategory(part(1).getByLabel(/^Category of/), 'Food')
   await part(1).getByLabel(/^Note for/).fill('Vegetables')
   await part(2).getByLabel(/^Amount of/).fill('20')
-  await part(2).getByLabel(/^Category of/).selectOption('Home')
+  await chooseCategory(part(2).getByLabel(/^Category of/), 'Home')
   await dialog.getByLabel('Note', { exact: true }).fill('Shared with a friend')
   await expect(dialog.getByRole('status')).toHaveText(/C\$10\.00 still unassigned/)
   await expect(save).toBeDisabled()
@@ -169,7 +170,7 @@ test('a transaction is split into parts, changed and joined again', async ({ pag
 test('two corrections of a merchant suggest a rule, which is added', async ({ page }) => {
   for (const description of ['Harbour Books 11', 'Harbour Books 12']) {
     await edit(page, description)
-    await page.getByRole('dialog').getByLabel('Category').selectOption('Home')
+    await chooseCategory(page.getByRole('dialog').getByLabel('Category'), 'Home')
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }

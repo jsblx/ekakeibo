@@ -106,7 +106,7 @@ test('Category rules shows the sample rules and the suggestion; saving, deleting
   fireEvent.click(screen.getByRole('button', { name: 'Edit rule: grocery' }))
   const dialog = screen.getByRole('dialog', { name: 'Edit rule' })
   // The category has to be among the choices before the form can be sent.
-  await vi.waitFor(() => expect(within(dialog).getByRole<HTMLSelectElement>('combobox').value).toBe('Groceries'))
+  await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: 'Category: Groceries' })).toBeTruthy())
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await noDialog()
 

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { symbolOf } from '../../app/data/money.ts'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
 import { rowAction, screenshot, signIn, startApp, type RunningApp } from './running-app.ts'
+import { chooseCategory } from './choose-category.ts'
 
 // Home next to the pages it draws from, in the signed-in app. Needs PostgreSQL. The browser has one
 // fixed day, on which next month's rent may be entered already.
@@ -72,7 +73,7 @@ async function addPayment(page: Page, payment: Payment) {
   await dialog.getByLabel('Date').fill(date)
   await dialog.getByLabel('What for').fill(description)
   await dialog.getByLabel('Account').selectOption({ label: account })
-  if (category) await dialog.getByLabel('Category').selectOption(category)
+  if (category) await chooseCategory(dialog.getByLabel('Category'), category)
   if (received) await dialog.getByRole('radio', { name: /^Received in/ }).check()
   await dialog.getByLabel(`Amount in ${account.slice(-4, -1)}`).fill(out)
   await dialog.getByRole('button', { name: 'Save' }).click()
@@ -231,7 +232,7 @@ test('the lines about pairs and category rules open their pages, which have the 
     const row = page.getByRole('row').filter({ hasText: description })
     await rowAction(page, row, new RegExp(`^Edit ${description},`), 'Edit')
     const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Category').selectOption('Groceries')
+    await chooseCategory(dialog.getByLabel('Category'), 'Groceries')
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toHaveCount(0)
   }
