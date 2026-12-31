@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createPool } from '../server/database.ts'
 import { normalizeEmail } from '../server/input.ts'
 import { settings as local } from './local-settings.ts'
-import { loadText, writeLoad } from './sheet-load.ts'
+import { LoadRefused, loadText, writeLoad } from './sheet-load.ts'
 import { parseSettings, planLoad, profileText } from './sheet-load-plan.ts'
 import { readSnapshot } from './sheet-snapshot.ts'
 
@@ -62,7 +62,8 @@ try {
       console.log(loadText(plan, result))
       if (!result.committed) process.exitCode = 1
     } catch (error) {
-      console.error('The load failed and was undone: nothing was written.')
+      // A refusal comes before anything is written; any other error undoes what was.
+      console.error(error instanceof LoadRefused ? 'The load did not start: nothing was written.' : 'The load failed and was undone: nothing was written.')
       if ((error as { code?: string }).code === 'ENOENT') throw new Stop('The local database is not running. Start "pnpm dev" first, or set DATABASE_URL.')
       throw error
     } finally {

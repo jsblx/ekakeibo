@@ -159,6 +159,7 @@ test('a second run is refused, and runs with the flag', async () => {
 
   const refused = await run('--write', '--as', ME)
   expect(refused.code).not.toBe(0)
+  expect(refused.err).toContain('The load did not start: nothing was written.')
   expect(refused.err).toContain('The database already holds transactions. To load beside them, add --into-existing.')
   expect(await rowCounts()).toEqual(before)
 

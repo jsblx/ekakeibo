@@ -155,6 +155,7 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | `pnpm db:roles` | Makes the two database roles of production, from settings outside git. Not for local development. See [docs/production-roles.md](docs/production-roles.md) |
 | `pnpm db:seed` | Fills the running local database with made-up data, never `DATABASE_URL`. Stops if `alex@example.com` or `sam@example.com` already has records; `pnpm db:seed --replace` deletes everything of these two first |
 | `pnpm db:stop` | Stops the local database if it was left running |
+| `pnpm load:sheet` | Profiles a snapshot of the Google Sheet and, with `--write`, loads it into the database once. See [docs/load-from-sheet.md](docs/load-from-sheet.md) |
 | `pnpm people` | Lists who may sign in. Also `allow <address>`, `remove <address>` (ends their sessions at once) and `log` (the last 50 sign-ins). Uses the local database, or `DATABASE_URL` as the owner of the tables |
 | `pnpm check` | Lint, type check and unit tests: `pnpm lint`, `pnpm typecheck` and `pnpm test`, which also run alone |
 | `pnpm test:db` | Database tests, in a new database that is removed afterwards. Needs `pnpm dev` running, or `TEST_DATABASE_URL` |
