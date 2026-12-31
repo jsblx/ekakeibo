@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { devices, expect, test, type BrowserContext, type Page } from '@playwright/test'
+import type { Pool } from 'pg'
 import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, MEMBER, OWNER } from '../../scripts/made-up-books.ts'
 import {
@@ -15,17 +16,24 @@ import {
 // Importing bank files in the built app. All files are made up.
 
 let app: RunningApp
+let database: Pool
 let session: Awaited<ReturnType<BrowserContext['cookies']>> = []
 const problems: string[] = []
 
 test.beforeAll(async () => {
   session = []
-  app = await startApp((owner) => addMadeUpBooks(owner, { today: today() }))
+  app = await startApp((owner) => {
+    database = owner
+    return addMadeUpBooks(owner, { today: today() })
+  })
 })
 test.afterAll(() => app?.stop())
 
 test.beforeEach(async ({ page }) => {
   problems.length = 0
+  // The server allows one address 600 requests a minute, and every test here comes from the same one.
+  // A page loaded on a phone asks some 30 times, so four tests in a row would be refused as one person.
+  await database.query(`delete from ekakeibo.rate_limits where key like 'api %'`)
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
   page.on('pageerror', (error) => problems.push(error.message))
   if (session.length === 0) {
@@ -306,7 +314,8 @@ test.describe('in a wide window', () => {
   test('thousands of rows stay quick to scroll, tick and filter, at every width', async ({ page }) => {
     const lines = Array.from(
       { length: 6000 },
-      (_, i) => `2031-${String(12 - Math.floor(i / 500)).padStart(2, '0')}-10,Imaginary shop ${i % 50} with a rather long name in the town,-${i}.25`,
+      // Every word and amount only once: rows of one day with the same words would be flagged as possible duplicates.
+      (_, i) => `2031-${String(12 - Math.floor(i / 500)).padStart(2, '0')}-10,Imaginary${i} shop${i} with${i} rather${i} long${i} name${i} town${i},-${i}.25`,
     )
     await openImport(page)
     await choose(page, { name: 'long.csv', text: `Date,Description,Amount\n${lines.join('\n')}\n` })
@@ -543,11 +552,12 @@ test.describe('at the size of a phone', () => {
       await page.setViewportSize(WIDE)
     }
 
-    // Nothing imported: the other person has not imported anything.
+    // No account of one's own: the other person only has a shared one, and a bank file needs an account.
     await page.context().clearCookies()
     await signIn(page, app.origin, MEMBER)
     await openImport(page)
-    await expect(page.getByText('Nothing imported yet.')).toBeVisible()
+    await expect(page.getByText('A bank file belongs to an account, and you have none yet.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Go to accounts' })).toBeVisible()
     await expectGoodLayout(page)
     await screenshot(page, 'import-empty-phone', { fullPage: false })
     await page.context().clearCookies()
@@ -607,12 +617,14 @@ for (const [name, size] of [
     await expect(step(page)).toHaveText('1Import')
 
     await page.getByRole('button', { name: 'Try a made-up file' }).click()
-    await expect(page.getByText(/everyday-chequing-.+\.csv: 15 rows staged/)).toBeVisible()
+    await expect(page.getByText(/everyday-chequing-.+\.csv: 17 rows staged/)).toBeVisible()
     await detect(page)
-    // Six sample transactions as they are, three a day off with a word more, and one new row twice.
-    await expect(page.getByText(/^10 of 15 staged rows are flagged/)).toBeVisible()
+    // Six sample transactions as they are, three a day off with a word more, one new row twice, and
+    // two rows that note placeholders wait for.
+    await expect(page.getByText(/^12 of 17 staged rows are flagged/)).toBeVisible()
     await expect(flagged(page).getByText('Recommended: Skip')).toHaveCount(7)
     await expect(flagged(page).getByText('Recommended: Import')).toHaveCount(3)
+    await expect(flagged(page).getByText('Recommended: merge into the note')).toHaveCount(2)
     await expect(flaggedRow(page, 'Parking meter')).toContainText('another row of this file')
     await settled(page)
     await expectGoodLayout(page)
@@ -622,22 +634,29 @@ for (const [name, size] of [
     await decide(page, 'Parking meter', 'Import')
     await expect(flagged(page).getByText('Overridden')).toHaveCount(2)
     await page.getByRole('button', { name: 'Go on to confirm' }).click()
-    await expectSummary(page, { 'Rows staged': 15, 'To add': 8, 'Skipped as duplicates': 7, 'Recommendations overridden': 2 })
+    await expectSummary(page, {
+      'Rows staged': 17,
+      'To add': 8,
+      'Merged into your notes': 2,
+      'Skipped as duplicates': 7,
+      'Recommendations overridden': 2,
+    })
     await settled(page)
     await expectGoodLayout(page)
     await screenshot(page, `import-sample-confirm-${size.width}`, { fullPage: false })
-    await page.getByRole('button', { name: 'Save 8 transactions' }).click()
-    await expect(page.getByText(/^8 transactions saved to Everyday Chequing/)).toBeVisible()
+    await page.getByRole('button', { name: 'Save 8 transactions and merge 2' }).click()
+    await expect(page.getByText(/^8 transactions saved to Everyday Chequing\. 2 merged into your notes\./)).toBeVisible()
     await expect(row(page, /everyday-chequing-/)).toContainText('8')
 
-    // The same file again: what was added is on the account now. The near match that was skipped is
-    // still only near, and importing it is recommended again.
+    // The same file again: what was added or merged is on the account now. The near match that was
+    // skipped is still only near, and importing it is recommended again.
     await page.getByRole('button', { name: 'Try a made-up file' }).click()
     await detect(page)
-    await expect(page.getByText(/^15 of 15 staged rows are flagged/)).toBeVisible()
-    await expect(flagged(page).getByText('Recommended: Import')).toHaveCount(1)
+    await expect(page.getByText(/^17 of 17 staged rows are flagged/)).toBeVisible()
+    // The one row to import is far down the list of a phone, which only draws the rows near the screen:
+    // the sum of step 3 counts it.
     await page.getByRole('button', { name: 'Go on to confirm' }).click()
-    await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 14 })
+    await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 16, 'Recommendations overridden': 0 })
     expect(asked).toEqual([])
   })
 }

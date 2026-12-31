@@ -284,7 +284,7 @@ function ReviewList({
       <p className={styles.text}>
         {flagged.length === 0
           ? `No rows are flagged: none of the ${number(items.length)} staged ${items.length === 1 ? 'row resembles' : 'rows resemble'} a transaction on this account or another row of the file.`
-          : `${number(flagged.length)} of ${number(items.length)} staged ${items.length === 1 ? 'row is' : 'rows are'} flagged: ${flagged.length === 1 ? 'it resembles' : 'they resemble'} a transaction on this account or another row of the file. Each has a recommendation, which you can change.`}
+          : `${number(flagged.length)} of ${number(items.length)} staged ${items.length === 1 ? 'row' : 'rows'} ${flagged.length === 1 ? 'is flagged: it resembles' : 'are flagged: they resemble'} a transaction on this account or another row of the file. Each has a recommendation, which you can change.`}
       </p>
       {flagged.some((item) => item.duplicate!.kind === 'note') && (
         <p className={styles.text}>
