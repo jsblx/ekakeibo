@@ -91,7 +91,9 @@ export async function rehearse(
       }
     } finally {
       await owner?.end()
-      if (!options.keep) await server.query(`drop database ${database} with (force)`)
+      // Without "force": it would end the sessions of others, which a user who is no superuser may
+      // not always do. A plain drop waits a few seconds for the session that was just closed.
+      if (!options.keep) await server.query(`drop database ${database}`)
     }
   } finally {
     await server.end()

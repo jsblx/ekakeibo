@@ -86,13 +86,28 @@ test.each([
   expect(readFileSync(output, 'utf8')).toBe(`v2=${expected}\n`)
 })
 
-test.each([
-  ['v2-checks.yml', 'database'],
-  ['v2-e2e.yml', 'e2e'],
-])('%s gives the tests a PostgreSQL', (file, job) => {
-  const content = section(section(read(file), 'jobs', 0), job, 2)
+test('v2-e2e.yml gives the tests a PostgreSQL', () => {
+  const content = section(section(read('v2-e2e.yml'), 'jobs', 0), 'e2e', 2)
   expect(section(content, 'services', 4)).toContain('image: postgres:18-alpine')
   expect(section(content, 'env', 4)).toContain(
     'TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres',
   )
+})
+
+test('v2-checks.yml runs the database tests on PostgreSQL 18 and 17, in the one job with the required name', () => {
+  const content = section(section(read('v2-checks.yml'), 'jobs', 0), 'database', 2)
+  expect(content).toContain('    name: V2 Database Tests\n')
+  expect(content).not.toContain('strategy:')
+  const services = section(content, 'services', 4)
+  expect(section(services, 'postgres18', 6)).toContain("ports: ['5432:5432']")
+  expect(section(services, 'postgres18', 6)).toContain('image: postgres:18-alpine')
+  expect(section(services, 'postgres17', 6)).toContain("ports: ['5417:5432']")
+  expect(section(services, 'postgres17', 6)).toContain('image: postgres:17-alpine')
+  const steps = section(content, 'steps', 4)
+  for (const [version, port] of [[18, 5432], [17, 5417]]) {
+    expect(steps).toContain(
+      `      - name: Database tests on PostgreSQL ${version}\n        run: pnpm test:db\n        env:\n` +
+        `          TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:${port}/postgres\n`,
+    )
+  }
 })

@@ -173,7 +173,7 @@ To delete the local database and its data: `pnpm db:stop`, then `container delet
 
 The security tests block a merge only while these two checks are set as required for `main` in the branch settings on GitHub (Settings, then Rules or Branches):
 
-- `V2 Database Tests` (`v2-checks.yml`): row level security, access, sessions and sharing, against a real PostgreSQL
+- `V2 Database Tests` (`v2-checks.yml`): row level security, access, sessions and sharing, backup and restore, and all migrations, against a real PostgreSQL. One job runs them twice: on PostgreSQL 18, as in local development, and on 17, which the production host may run
 - `V2 Lint, Types & Unit Tests` (`v2-checks.yml`): among others, that no build contains the test-only sign-in
 
 Both report on every pull request; without changes to V2 they are skipped, which counts as passed. Do not set `V2 Playwright Tests` (`v2-e2e.yml`) as required: it does not run without changes to V2, so such a pull request would wait forever.
