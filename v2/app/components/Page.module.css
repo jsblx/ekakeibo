@@ -184,6 +184,9 @@
   flex: 1;
   min-width: 0;
   height: 44px;
+  /* Room between the text and the frame of the focused field; the margin keeps the text where the title stood. */
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
   background: none;
   border: 0;
   color: var(--color-on-field);
