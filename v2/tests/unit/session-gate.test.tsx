@@ -61,7 +61,7 @@ test('the page stays in place while the server is asked again and cannot be reac
   await open('/transactions')
   await settle(() => sessionRequests[0]!.fail())
   // The field takes the place of the header once search is asked for.
-  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Search and filter' }))
   const heading = screen.getByRole('heading', { name: 'Transactions' })
   expect(screen.getByRole('status').textContent).toContain('offline')
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search descriptions' })

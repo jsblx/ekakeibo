@@ -192,6 +192,7 @@ export default function Transactions() {
           onChange: setText,
           currency: account ? { currency: account.currency, currencies: [account.currency] } : undefined,
         }}
+        combine
         filter={{
           active: [
             ...categories.filter(({ id }) => categoryIds.includes(id)).map(({ label }) => label),
