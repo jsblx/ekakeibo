@@ -7,3 +7,8 @@ playwright-report/
 # Real bank files stay off the repository, which is public. Only made-up samples go in.
 *.[cC][sS][vV]
 !tests/samples/made-up-*.csv
+
+# The snapshot of the owner's Google Sheet and the settings of its loader hold real bank data: never in git.
+# The tests write their made-up snapshot into a temporary folder.
+*.[xX][lL][sS][xX]
+sheet-settings*.json

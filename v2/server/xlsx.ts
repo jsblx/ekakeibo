@@ -121,7 +121,8 @@ function bytes(...fields: [size: 2 | 4, value: number][]) {
   return buffer
 }
 
-async function zip(files: [name: string, content: string][]) {
+/** A ZIP of these files, in this order. */
+export async function zip(files: [name: string, content: string][]) {
   const body: Buffer[] = []
   const directory: Buffer[] = []
   let offset = 0
