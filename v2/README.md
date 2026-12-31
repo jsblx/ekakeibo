@@ -40,15 +40,26 @@ Open http://localhost:5273. The first start downloads PostgreSQL. Ctrl-C stops e
 
 ### Signing in
 
-Locally there is a test-only sign-in, in `local/`. It is part of the local server only: nothing in `server/` or `app/` imports that folder, so no build contains it.
+**Locally** (`pnpm dev`, `pnpm phone`, the tests) there is a test-only sign-in, in `local/`. No Google account and no setting is needed. It is part of the local server only: nothing in `server/` or `app/` imports that folder, so no build contains it, and a test on the build output proves that.
 
 - **Without asking:** with `pnpm dev`, a visitor without a session gets one as the made-up `alex@example.com` when the app opens.
 - **As someone else:** open http://localhost:5273/api/local-sign-in and give an address, such as `sam@example.com`. It takes your word for who you are, but only for addresses on the list: add others with `pnpm people allow <address>`.
 - **Sign out** is on the "More" page.
 
-Sign-in with Google is planned for the deploy step and is not there yet. Until then nobody can sign in to what `pnpm build` makes.
-
 Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure session cookie there.
+
+**In production** (`pnpm build`, then `pnpm start`) sign-in with Google is the only way in.
+
+- **How:** "Sign in" sends the browser to Google, which sends it back with a code. The server swaps the code for Google's signed answer and checks it itself: signature, issuer, audience, expiry and a verified email address. The browser loads nothing from Google, and its word for who signed in is never taken.
+- **Who:** only addresses on the list of allowed addresses: `pnpm people allow someone@example.com`, with `DATABASE_URL` naming the production database as the owner of the tables. Anyone else who signs in with Google gets nothing, lands on the sign-in screen again and is in `pnpm people log` as `not_listed`.
+- **Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN` (the public address, such as `https://money.example.com`), from the environment and never from git. The server refuses to start without all three. [`.env.example`](.env.example) lists them with placeholders.
+- **Setting it up:** [`docs/google-sign-in.md`](docs/google-sign-in.md) says step by step what to create in the Google Cloud console and which redirect URI to enter, and what has not been tried against the real Google yet.
+
+There is no staging environment: local development, then production.
+
+### Content-Security-Policy
+
+Wherever the server serves the built app (`pnpm start` and `pnpm phone`), every answer carries a Content-Security-Policy that allows this origin only: scripts, styles, images, fonts, requests, the service worker and the manifest all come from the app's own address, with no `'unsafe-inline'` and no `'unsafe-eval'`. The few inline scripts that the build writes into `index.html` are allowed by their sha256 hashes, which the server computes when it starts. No Google or Anthropic origin is in it, because sign-in with Google is a redirect done by the server and Ask goes through the server. It is not sent under `pnpm dev`, where Vite serves the app with inline scripts of its own.
 
 ### Sample mode
 
@@ -143,7 +154,7 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | `pnpm check` | Lint, type check and unit tests: `pnpm lint`, `pnpm typecheck` and `pnpm test`, which also run alone |
 | `pnpm test:db` | Database tests, in a new database that is removed afterwards. Needs `pnpm dev` running, or `TEST_DATABASE_URL` |
 | `pnpm test:e2e` | Builds the app and tests it in Chromium as phone and desktop. Screenshots go to `test-results/`. Needs the same database as `pnpm test:db` |
-| `pnpm build`, `pnpm start` | Builds the client and the server into `build/` and starts them, on http://127.0.0.1:4273. `DATABASE_URL` must name a login role that is only a member of `ekakeibo_server`; behind proxies, set `TRUSTED_PROXIES` to how many there are. Nobody can sign in to it until sign-in with Google is added at the deploy step |
+| `pnpm build`, `pnpm start` | Builds the client and the server into `build/` and starts them, on http://127.0.0.1:4273. `DATABASE_URL` must name a login role that is only a member of `ekakeibo_server`; behind proxies, set `TRUSTED_PROXIES` to how many there are. Sign-in is with Google only, and the server does not start without `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN`. See [Signing in](#signing-in) |
 | `pnpm build:sample` | The same build in sample mode, with the made-up sample data in it |
 
 If Playwright has no browser yet: `pnpm exec playwright install chromium`.

@@ -83,6 +83,7 @@ A transaction added by a member belongs to the account's owner and takes one of 
 - **(O)** Security tests block a merge: for every kind of data, a test that a stranger, a member without the share and a signed-out visitor get nothing.
 - **(O)** Local development uses a test-only sign-in that no deployed build can contain. It is left out of the build itself, not switched off by a setting, and a test on the build output proves it.
 - The test-only sign-in is in `local/`. Nothing in `server/` or `app/` may import from there; lint refuses it.
+- In the built server (`server/main.ts`) sign-in with Google is the only way in (`server/google-sign-in.ts`). The server does the exchange with Google and checks the answer itself: signature, issuer, audience, expiry, a verified email address. It does not start without `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN`, which come from the environment, never from git. An address that is not on the list gets nothing and is logged.
 - Every query for a person runs in `database.asPerson` and names that person in its conditions, as if there were no row level security. The tests check each of the two barriers without the other.
 - Wherever the server serves the built client (`pnpm start`, `pnpm phone`), every answer carries a Content-Security-Policy: this origin only, no `'unsafe-inline'` and no `'unsafe-eval'`. The inline scripts that the build writes into `index.html` are allowed by their hashes, computed when the server starts (`server/app.ts`). So no `<style>` block or `style` attribute in served HTML, and no other origin in the browser, without changing the policy and its tests. Not under `pnpm dev`, where Vite serves the client.
 - The server logs in with a role that is only a member of `ekakeibo_server`, and refuses to start as the owner of the tables. A migration grants that role only what it needs, and never access to the tables about signing in.
@@ -95,9 +96,11 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 **(O)** AWS is preferred for the owner, and Vercel must stay possible for others. Either is set up only at the deploy step; until then, add no deploy settings, and nothing that works on only one of them.
 
+There is no staging environment: local development, then production.
+
 ## Not built yet
 
-There is no sign-in with Google. Until it exists, the server listens only on this computer; phones reach it over Tailscale with `pnpm phone`, never through a public address. Remove an item here when it is built.
+Nothing is waiting here. The built server (`pnpm build`, `pnpm start`) still listens on 127.0.0.1 unless `HOST` says otherwise. Local development stays local-only, because it believes whoever signs in: phones reach it over Tailscale with `pnpm phone`, never through a public address. Add an item here when something is decided but not built, and remove it when it is.
 
 ## Before you finish
 
