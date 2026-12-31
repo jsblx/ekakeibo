@@ -13,6 +13,7 @@ import { addReportRoutes } from './reports.ts'
 import { addSplitRoutes } from './splits.ts'
 import { addTransferRoutes } from './transfers.ts'
 import { addWholeExportRoutes } from './whole-export.ts'
+import { addWholeImportRoutes } from './whole-import.ts'
 import { addressKey, addressOf, countHit, isSameOrigin, notFound, Refusal } from './request.ts'
 import { clearSessionCookie, sessionToken, type SignInContext } from './sign-in.ts'
 
@@ -38,9 +39,12 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   const limitBody = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'too_large' }, 413) })
   const [smallBody, paymentBody, importBody] = [limitBody(64 * 1024), limitBody(160 * 1024), limitBody(4 * 1024 * 1024)]
   const askBody = limitBody(512 * 1024)
+  const wholeBody = limitBody(64 * 1024 * 1024)
   const limitOf = (path: string) => {
     // A question comes with the books it is about.
     if (path === '/api/ask') return askBody
+    // The file with all books of a person, of many years.
+    if (/^\/api\/whole-import(\/|$)/.test(path)) return wholeBody
     // Only an import sends thousands of records at once.
     if (/^\/api\/imports(\/|$)/.test(path)) return importBody
     // A payment is sent twice, as it was seen and as it is to be, each with up to 50 parts and all notes.
@@ -341,4 +345,5 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
   addImportRoutes(app, routes)
   addExportRoutes(app, routes)
   addWholeExportRoutes(app, routes)
+  addWholeImportRoutes(app, routes)
 }
