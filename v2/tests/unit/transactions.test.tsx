@@ -608,3 +608,14 @@ test('on a phone the hint is said once: after it has faded it does not come back
   await list()
   expect(screen.queryByText('Hold + to import a file')).toBeNull()
 })
+
+test('the account stands below the title whether its name is short or long', async () => {
+  show()
+  // No layout is measured here, so nothing but the rule itself puts it there.
+  const all = await screen.findByRole('button', { name: 'Account: All accounts. Change' })
+  expect(all.closest('[class*="stack"]')).not.toBeNull()
+  fireEvent.click(all)
+  fireEvent.click(await within(screen.getByRole('dialog', { name: 'Which account?' })).findByRole('button', { name: /Daily/ }))
+  const one = await screen.findByRole('button', { name: 'Account: Daily. Change' })
+  expect(one.closest('[class*="stack"]')).not.toBeNull()
+})
