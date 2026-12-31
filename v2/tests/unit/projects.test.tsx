@@ -148,11 +148,11 @@ test('the budget line keeps its symbol in view, as each project has its own curr
   expect(words(line)).toBe('of C$100.00')
 })
 
-test('the amounts keep room for the words of projects only, so that they end at one place near the arrow', async () => {
+test('the amounts keep room for the words that the projects have only, so that they end at one place near the arrow', async () => {
   show([project({}), project({ id: 'two', budget: null })])
   await screen.findByRole('table', { name: 'Projects' })
   const rooms = screen.getAllByRole('row').slice(1).map((row) => row.querySelector(`.${money.room}`)!.getAttribute('data-units'))
-  expect(rooms).toEqual(['left\nover\nspent', 'left\nover\nspent'])
+  expect(rooms).toEqual(['left\nspent', 'left\nspent'])
 })
 
 test.each([

@@ -8,7 +8,7 @@ import { BudgetDialog } from './BookDialogs.tsx'
 import styles from './budgetRows.module.css'
 import { amountTone, progress, remainingWords } from './budgetState.ts'
 import type { Column, RowAction, RowDetails } from './DataList.tsx'
-import { LEFT_WORDS, LeftAmount } from './LeftAmount.tsx'
+import { LeftAmount } from './LeftAmount.tsx'
 import { Amount, Money } from './Money.tsx'
 
 /* A budget as a row of a list, for every page that lists them: its columns, details and actions. */
@@ -55,7 +55,12 @@ export const USED_COLUMN: Column<BudgetLine> = {
   ),
 }
 
-export const USAGE_COLUMN: Column<BudgetLine> = {
+/** The words beside what is left in these lines: a list keeps room for the widest of them, and no more. */
+export const leftWords = (lines: readonly BudgetLine[] = []) => [
+  ...new Set(lines.map((line) => remainingWords(line.kind, line.remaining))),
+]
+
+export const usageColumn = (words: readonly string[]): Column<BudgetLine> => ({
   header: 'Usage and remaining',
   width: '210px',
   phone: 'hidden',
@@ -71,18 +76,18 @@ export const USAGE_COLUMN: Column<BudgetLine> = {
             {percent}%{state && ` · ${state}`}
           </span>
         </span>
-        {/* At the right edge, with the room of every word: numbers and words stand under each other. */}
+        {/* At the right edge, with the room of the widest word: numbers and words stand under each other. */}
         <span className={`${styles.percent} ${styles.left}`}>
           <Amount
             money={{ amount: absolute(line.remaining), currency: line.currency }}
             unit={remainingWords(line.kind, line.remaining)}
-            units={LEFT_WORDS}
+            units={words}
           />
         </span>
       </div>
     )
   },
-}
+})
 
 export const STATE_COLUMN: Column<BudgetLine> = {
   header: 'State',
@@ -93,13 +98,13 @@ export const STATE_COLUMN: Column<BudgetLine> = {
   cell: (line) => (amountTone(line) === 'low' ? 'Running low' : ''),
 }
 
-export const LEFT_COLUMN: Column<BudgetLine> = {
+export const leftColumn = (words: readonly string[]): Column<BudgetLine> => ({
   header: 'Left',
   width: '0',
   phone: 'value',
   stackedOnly: true,
-  cell: (line) => <LeftAmount smallCode line={line} />,
-}
+  cell: (line) => <LeftAmount smallCode line={line} units={words} />,
+})
 
 const ordinal = (day: number) =>
   `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`

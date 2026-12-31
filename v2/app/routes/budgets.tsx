@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router'
 import { BudgetGraph, type BudgetView } from '../components/BudgetGraph.tsx'
 import {
   BUDGET_COLUMN,
-  LEFT_COLUMN,
+  leftColumn,
+  leftWords,
   STATE_COLUMN,
-  USAGE_COLUMN,
+  usageColumn,
   USED_COLUMN,
   useBudgetActions,
 } from '../components/budgetRows.tsx'
@@ -32,9 +33,6 @@ import { useBudgetMonths, useBudgets } from '../data/queries.ts'
 import { budgetTotals } from '../data/totals.ts'
 import type { BudgetLine, BudgetTotal } from '../data/types.ts'
 import styles from './budgets.module.css'
-
-/** The columns after the name. */
-const COLUMNS = [BUDGET_COLUMN, USED_COLUMN, USAGE_COLUMN, STATE_COLUMN, LEFT_COLUMN]
 
 /** In a heading of the table. */
 const totalText = ({ kind, currency, used, budgetToDate }: BudgetTotal) => (
@@ -114,6 +112,7 @@ export default function Budgets() {
   const favourites = useFavouriteLines({ list: 'budgets', lines, currencyOf, headingOf, summaryOf })
   const { buttons, actions, isFavourite, reordering } = favourites
 
+  const leftUnits = useMemo(() => leftWords(lines), [lines])
   const columns = useMemo(
     (): Column<BudgetLine>[] => [
       {
@@ -128,7 +127,11 @@ export default function Budgets() {
           </>
         ),
       },
-      ...COLUMNS,
+      BUDGET_COLUMN,
+      USED_COLUMN,
+      usageColumn(leftUnits),
+      STATE_COLUMN,
+      leftColumn(leftUnits),
       {
         header: 'Actions',
         hideHeader: true,
@@ -151,7 +154,7 @@ export default function Budgets() {
         ),
       },
     ],
-    [buttons, isFavourite, reordering, savesBooks, edit],
+    [leftUnits, buttons, isFavourite, reordering, savesBooks, edit],
   )
 
   // The figure is what there is left to spend, of all budgets in the currency. Income is not left to

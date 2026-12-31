@@ -3,19 +3,16 @@ import type { BudgetLine } from '../data/types.ts'
 import { amountTone, remainingWords } from './budgetState.ts'
 import { Amount } from './Money.tsx'
 
-/** Every word of `remainingWords`: what a column with such amounts keeps room for. */
-export const LEFT_WORDS = ['over', 'left', 'to come', 'extra']
-
 interface Props {
   line: Pick<BudgetLine, 'kind' | 'currency' | 'used' | 'budgetToDate' | 'remaining'>
   once?: boolean
   smallCode?: boolean
-  /** The words of the column, where it has others than these. */
-  units?: readonly string[]
+  /** The words that the rows of the list have: the column keeps the room of the widest. */
+  units: readonly string[]
 }
 
 /** What is left of a budget, with its colour and word: the same in Budgets and in Projects. */
-export function LeftAmount({ line, once, smallCode, units = LEFT_WORDS }: Props) {
+export function LeftAmount({ line, once, smallCode, units }: Props) {
   return (
     <Amount
       once={once}

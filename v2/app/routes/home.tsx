@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ComponentProps, type ReactNode } from 'r
 import { Link } from 'react-router'
 import { BalanceLine, balancePoints } from '../components/BalanceGraph.tsx'
 import graphNames from '../components/BudgetGraph.module.css'
-import { LEFT_COLUMN, STATE_COLUMN, USAGE_COLUMN, USED_COLUMN, useBudgetActions } from '../components/budgetRows.tsx'
+import { leftColumn, leftWords, STATE_COLUMN, usageColumn, USED_COLUMN, useBudgetActions } from '../components/budgetRows.tsx'
 import { keptOf, KeptBars } from '../components/CashFlowGraph.tsx'
 import { useCurrencyChoice } from '../components/currency.ts'
 import { DataList, type Column } from '../components/DataList.tsx'
@@ -82,6 +82,7 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
     fixedOrder: true,
   })
   const columns = useMemo((): Column<BudgetLine>[] => {
+    const words = leftWords(lines)
     const button = (label: string, line: BudgetLine, onClick: (line: BudgetLine) => void, icon: ReactNode) => (
       <button
         type="button"
@@ -106,9 +107,9 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
       },
       // Not the column "Budget": of a monthly one, the budget to date says the same.
       USED_COLUMN,
-      USAGE_COLUMN,
+      usageColumn(words),
       STATE_COLUMN,
-      LEFT_COLUMN,
+      leftColumn(words),
       {
         header: 'Actions',
         hideHeader: true,
@@ -128,7 +129,7 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
         ),
       },
     ]
-  }, [buttons, isFavourite, savesBooks, see, edit, remove])
+  }, [lines, buttons, isFavourite, savesBooks, see, edit, remove])
 
   // Always in the page: the favourites are then not asked for again and again, and a dialog that is
   // open stays when its budget is no longer low.
