@@ -12,3 +12,12 @@ playwright-report/
 # The tests write their made-up snapshot into a temporary folder.
 *.[xX][lL][sS][xX]
 sheet-settings*.json
+
+# A dump of the database holds all books in plain text: never in git. Only the migrations are SQL here.
+*.[sS][qQ][lL]
+!migrations/*.sql
+*.sql.*
+*.dump
+*.backup
+backups/
+dumps/
