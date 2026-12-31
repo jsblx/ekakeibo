@@ -146,6 +146,15 @@ describe('connection notice', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  test('reads the longer health answer, with commit and migration, as before', async () => {
+    const answer = (database: string, migration: string | null, status: number) => () =>
+      Promise.resolve(Response.json({ server: 'ok', database, commit: 'abc123', migration }, { status }))
+    vi.stubGlobal('fetch', answer('ok', '0495', 200))
+    expect(await fetchHealth()).toBe('ok')
+    vi.stubGlobal('fetch', answer('unreachable', null, 503))
+    expect(await fetchHealth()).toBe('database-unreachable')
+  })
+
   test('takes an answer that is not from the server as no connection', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>Hotel Wi-Fi</html>')))
     expect(await fetchHealth()).toBe('server-unreachable')

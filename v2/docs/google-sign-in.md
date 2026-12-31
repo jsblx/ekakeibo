@@ -50,7 +50,7 @@ node --env-file=.env build/server/main.js
 
 Then open http://localhost:4273 (not `127.0.0.1`: the redirect URI says `localhost`) in Chrome or Firefox. Safari may refuse the secure cookies on `http://localhost`.
 
-If one of the three is missing or empty, the server stops at once with a message that names it.
+If one of the three is missing or empty, the server stops at once with a message that names it. `PUBLIC_ORIGIN` must be `https`, without a path; `http` is taken for `localhost` only, for this try. [production-settings.md](production-settings.md) lists every setting of the server.
 
 ## 5. Who may sign in
 
