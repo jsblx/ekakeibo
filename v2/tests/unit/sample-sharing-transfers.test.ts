@@ -135,6 +135,8 @@ describe('transfers', () => {
       accountName: t!.accountName,
       money: t!.money,
       note: null,
+      isNote: false,
+      splitsToAdjust: false,
       parts: [{ id: t!.id, amount: t!.money.amount, categoryId: t!.categoryId, note: null, isTransfer: false }],
       version: 'sample',
     })

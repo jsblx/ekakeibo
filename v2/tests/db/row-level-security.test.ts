@@ -219,6 +219,8 @@ describe('changing without any condition', () => {
       `update ekakeibo.transactions set description = 'Taken'`,
       'update ekakeibo.transactions set transfer_id = gen_random_uuid()',
       'update ekakeibo.transactions set split_id = gen_random_uuid()',
+      'update ekakeibo.transactions set is_note = true',
+      'update ekakeibo.transactions set splits_to_adjust = true',
       'update ekakeibo.transactions set category_id = null',
       `update ekakeibo.transactions set note = 'Taken', note_author_id = ekakeibo.current_person()`,
       'update ekakeibo.transactions set part_note = null, part_note_author_id = null',
@@ -365,6 +367,32 @@ describe('changing without any condition', () => {
       'insert into ekakeibo.account_shares (account_id, owner_id, group_id, person_id) values ($1, $2, $3, $4)',
       [sharedAccount, owner.id, group, shared.id],
     )
+  })
+
+  test('somebody with the share can add a plain note placeholder, and take the tag from none', async () => {
+    const add = (visitor: Visitor, inSplit = false) =>
+      run(
+        visitor,
+        `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount, is_note, split_id)
+         values ($1, $2, $3, '2030-01-01', 'To come', 1, true, $4) returning id`,
+        [owner.id, sharedAccount, visitor.id, inSplit ? randomUUID() : null],
+      )
+    expect((await add(shared)).rowCount).toBe(1)
+    await expect(add(shared, true)).rejects.toThrow('row-level security')
+    for (const visitor of [member, stranger]) await expect(add(visitor)).rejects.toThrow('row-level security')
+    const { rows } = await t.owner.query<{ id: string }>(
+      `insert into ekakeibo.transactions (owner_id, account_id, author_id, date, description, amount, is_note)
+       values ($1, $2, $3, '2030-01-01', 'To come', 1, true) returning id`,
+      [owner.id, sharedAccount, shared.id],
+    )
+    const id = rows[0]!.id
+    for (const visitor of [shared, member, stranger]) {
+      expect((await run(visitor, 'update ekakeibo.transactions set is_note = false where id = $1', [id])).rowCount).toBe(0)
+    }
+    // The owner of the account can, and has the right to both columns.
+    const done = await run(owner, 'update ekakeibo.transactions set is_note = false, splits_to_adjust = true where id = $1', [id])
+    expect(done.rowCount).toBe(1)
+    await t.owner.query('delete from ekakeibo.transactions where id = $1', [id])
   })
 
   test('the function for the category works only on what the person sees, and only with a category of its owner', async () => {

@@ -1,4 +1,20 @@
-import type { Note } from './types.ts'
+import type { Money } from './money.ts'
+
+/**
+ * A note as it was before it became a transaction tagged as a placeholder. No server sends one any
+ * more; the list still knows how to show it until its pages are redone.
+ */
+export interface Note {
+  id: string
+  date: string
+  description: string
+  item: string | null
+  money: Money
+  accountId: string
+  accountName: string
+  authorName: string | null
+  canDelete: boolean
+}
 
 /**
  * Where old notes stand among the payments: on their day, after its payments. The server, the sample

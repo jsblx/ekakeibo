@@ -26,6 +26,10 @@ export interface PartRow extends Omit<SplitPart, 'transfer'> {
   /** The note of the whole payment. */
   paymentNote: string | null
   paymentNoteAuthor: string | null
+  /** A placeholder for what the bank has not sent yet: the same on all parts. */
+  isNote: boolean
+  /** The bank's amount was another, and the parts were not looked at since. */
+  splitsToAdjust: boolean
   transferId: string | null
   /** The other side of its transfer, if it is one. */
   other: { date: string; accountName: string; amount: string; currency: string } | null
@@ -41,7 +45,8 @@ export async function readRows(query: Query, me: string, transaction: string) {
        a.name as "accountName", a.currency, t.amount::text, t.category_id as "categoryId",
        t.import_id as "importId", t.transfer_id as "transferId", t.transfer_id is not null as "isTransfer",
        t.part_note as note, t.part_note_author_id as "noteAuthor",
-       t.note as "paymentNote", t.note_author_id as "paymentNoteAuthor", other.side as other
+       t.note as "paymentNote", t.note_author_id as "paymentNoteAuthor",
+       t.is_note as "isNote", t.splits_to_adjust as "splitsToAdjust", other.side as other
      from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
      left join lateral (
        select json_build_object('date', o.date, 'accountName', oa.name, 'amount', o.amount::text,
@@ -79,6 +84,8 @@ export const versionOf = (rows: PartRow[]) =>
           row.note,
           row.noteAuthor,
           row.transferId,
+          row.isNote,
+          row.splitsToAdjust,
         ]),
       ),
     )
@@ -177,7 +184,22 @@ export async function saveParts(
       saved = rows[0]!.id
     }
   }
+  // New parts are placeholders if the others are. Saved like this, the parts have been looked at.
+  await query(
+    'update ekakeibo.transactions set is_note = $3, splits_to_adjust = false where owner_id = $1 and split_id = $2',
+    [me, splitId, first.isNote],
+  )
   return saved
+}
+
+/** Says of the whole payment that this transaction is in whether it is a placeholder. */
+export async function setIsNote(query: Query, me: string, transaction: string, isNote: boolean) {
+  await query(
+    `update ekakeibo.transactions set is_note = $3
+     where owner_id = $1 and (id = $2 or split_id =
+       (select x.split_id from ekakeibo.transactions x where x.id = $2 and x.owner_id = $1))`,
+    [me, transaction, isNote],
+  )
 }
 
 /** The note that parts which become one have together: that of the payment, then their own. */
@@ -212,7 +234,7 @@ export async function joinParts(
   await query(
     `update ekakeibo.transactions
      set account_id = $3, date = $4, description = $5, amount = $6, category_id = $7, split_id = null,
-       note = $8, note_author_id = $9, part_note = null, part_note_author_id = null
+       note = $8, note_author_id = $9, part_note = null, part_note_author_id = null, splits_to_adjust = false
      where id = $2 and owner_id = $1`,
     [
       me,
@@ -233,7 +255,7 @@ export function addSplitRoutes(app: Hono, { asPerson }: PersonRoutes) {
     const transaction = requireId(c, 'transaction')
     const split = await asPerson(c, async ({ personId, query }): Promise<Split> => {
       const parts = await readRows(query, personId, transaction)
-      const { date, description, accountId, accountName, currency, paymentNote, other } = parts[0]!
+      const { date, description, accountId, accountName, currency, paymentNote, isNote, other } = parts[0]!
       return {
         version: versionOf(parts),
         // Of a payment that is not split. A part that is a side of a transfer only says that it is one.
@@ -247,6 +269,8 @@ export function addSplitRoutes(app: Hono, { asPerson }: PersonRoutes) {
         accountName,
         money: { amount: totalOf(parts), currency },
         note: paymentNote,
+        isNote,
+        splitsToAdjust: parts.some((part) => part.splitsToAdjust),
         parts: parts.map(({ id, amount, categoryId, note, isTransfer, other: side }) => ({
           id,
           amount,

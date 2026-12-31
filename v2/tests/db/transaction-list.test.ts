@@ -127,104 +127,119 @@ describe('split payments in the list', () => {
   })
 })
 
-describe('old notes on an account', () => {
-  const note = (more: Partial<Parameters<typeof addOldNote>[1]> = {}) =>
-    addOldNote(t.owner, {
+describe('note placeholders', () => {
+  const PARTS = () => [
+    { amount: '-60.00', categoryId: food },
+    { amount: '-40.00', categoryId: fun },
+  ]
+  const market = (more: object = {}) => ({
+    accountId: chequing,
+    date: '2030-06-10',
+    description: 'Market, to come',
+    amount: '-100.00',
+    ...more,
+  })
+  const tags = async () =>
+    (
+      await t.owner.query<{ amount: string; is_note: boolean; splits_to_adjust: boolean }>(
+        'select amount::text, is_note, splits_to_adjust from ekakeibo.transactions where account_id = $1 order by seq',
+        [chequing],
+      )
+    ).rows
+  const change = async (id: string, body: object) =>
+    me.request('PATCH', `transactions/${id}`, { ...body, version: await me.version(id) })
+
+  test('one added with its parts has the tag on every part, and counts in the balance', async () => {
+    const id = await me.make('POST', 'transactions', market({ isNote: true, parts: PARTS() }))
+    expect(await tags()).toEqual([
+      { amount: '-60.00', is_note: true, splits_to_adjust: false },
+      { amount: '-40.00', is_note: true, splits_to_adjust: false },
+    ])
+    const page = await list()
+    expect(page.items.map((item) => [item.money.amount, item.balance, item.isNote, item.splitsToAdjust])).toEqual([
+      ['-40.00', '900.00', true, false],
+      ['-60.00', '940.00', true, false],
+    ])
+    expect(page.totals).toEqual([{ amount: '-100.00', currency: 'CAD' }])
+    expect((await summary()).balances.find(({ accountId }) => accountId === chequing)!.balance).toBe('900.00')
+    expect(await me.get<Split>(`transactions/${id}/split`)).toMatchObject({ isNote: true, splitsToAdjust: false })
+    expect(await me.get(`transactions/${id}`)).toMatchObject({ isNote: true, splitsToAdjust: false })
+
+    // Without the tag, and with something that is none.
+    const plain = await add(chequing, '-5.00')
+    expect(await me.get(`transactions/${plain}`)).toMatchObject({ isNote: false, splitsToAdjust: false })
+    const refused = await me.request('POST', 'transactions', market({ isNote: 'yes' }))
+    expect([refused.status, await refused.json()]).toEqual([400, { error: 'invalid_body' }])
+  })
+
+  test('the tag is changed with the payment on all of its parts, and saving a split clears what was to adjust', async () => {
+    const id = await add(chequing, '-100.00', { description: 'Market, to come' })
+    const [first, second] = PARTS()
+    expect((await change(id, market({ isNote: true, parts: [{ ...first, id }, second] }))).status).toBe(204)
+    expect((await tags()).map((row) => row.is_note)).toEqual([true, true])
+
+    // As the merge at import leaves it when the bank's amount was another.
+    await t.owner.query('update ekakeibo.transactions set splits_to_adjust = true where account_id = $1', [chequing])
+    expect((await list()).items.map((item) => item.splitsToAdjust)).toEqual([true, true])
+    expect(await me.get<Split>(`transactions/${id}/split`)).toMatchObject({ isNote: true, splitsToAdjust: true })
+    // A part more is a placeholder as the others are.
+    await split(id, [
+      { id, amount: '-50.00', categoryId: food },
+      { amount: '-30.00', categoryId: fun },
+      { amount: '-20.00', categoryId: null },
+    ])
+    expect((await tags()).map((row) => [row.is_note, row.splits_to_adjust])).toEqual([
+      [true, false],
+      [true, false],
+      [true, false],
+    ])
+
+    // Saved without saying anything about it, the tag stays. Whole again and no placeholder any more.
+    expect((await change(id, market({ parts: [{ ...first, id }, second] }))).status).toBe(204)
+    expect((await tags()).map((row) => row.is_note)).toEqual([true, true])
+    expect((await change(id, market({ categoryId: food, parts: null, isNote: false }))).status).toBe(204)
+    expect(await tags()).toEqual([{ amount: '-100.00', is_note: false, splits_to_adjust: false }])
+  })
+
+  test('the filter lists only the open placeholders', async () => {
+    await add(chequing, '-5.00', { description: 'Coffee' })
+    const open = await me.make('POST', 'transactions', market({ description: 'To come', amount: '-3.00', isNote: true }))
+    await me.make('POST', 'transactions', {
+      ...market({ accountId: peso, description: 'Trip, to come', isNote: true }),
+      parts: [
+        { amount: '-60.00', categoryId: food },
+        { amount: '-40.00', categoryId: null },
+      ],
+    })
+    const found = async (query: string) => (await list(query)).items.map(({ description }) => description)
+    expect(await found('')).toHaveLength(4)
+    expect(await found('?notes=open')).toEqual(['Trip, to come', 'Trip, to come', 'To come'])
+    expect(await list('?notes=open')).toMatchObject({ total: 3, payments: 2 })
+    expect(await found(`?notes=open&account=${chequing}`)).toEqual(['To come'])
+    expect(await found('?notes=open&search=TRIP&category=none')).toEqual(['Trip, to come'])
+
+    expect((await change(open, market({ description: 'To come', amount: '-3.00', isNote: false }))).status).toBe(204)
+    expect(await found(`?notes=open&account=${chequing}`)).toEqual([])
+    expect((await me.request('GET', 'transactions?notes=all')).status).toBe(400)
+  })
+
+  test('the old notes on an account are not read any more', async () => {
+    await addOldNote(t.owner, {
       accountId: chequing,
       categoryId: food,
       date: '2030-06-10',
       description: 'Ask about this',
       amount: '-3.00',
       currency: 'CAD',
-      ...more,
     })
-  /** Every page to the end, each as what it has of both. */
-  async function allPages(query = '') {
-    const pages: TransactionPage[] = []
-    let cursor: string | null = null
-    do {
-      const page: TransactionPage = await list(`?${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
-      pages.push(page)
-      cursor = page.nextCursor
-    } while (cursor)
-    return pages
-  }
-
-  test('come with the transactions, and count in no sum, balance or number', async () => {
-    await add(chequing, '-5.00', { categoryId: food })
-    const before = [await list(), await summary()]
-    const id = await note()
     const page = await list()
-    expect(page.notes).toEqual([
-      {
-        id,
-        date: '2030-06-10',
-        description: 'Ask about this',
-        item: 'Food',
-        money: { amount: '-3.00', currency: 'CAD' },
-        accountId: chequing,
-        accountName: 'Chequing',
-        authorName: null,
-        canDelete: true,
-      },
-    ])
-    expect([{ ...page, notes: [], noteCount: 0 }, await summary()]).toEqual(before)
-  })
-
-  test('follow the search and every filter of the list', async () => {
-    await note()
-    await note({ accountId: peso, currency: 'PHP', categoryId: null, date: '2030-05-31', description: 'Whose is it?' })
-    const found = async (query: string) => {
-      const { notes, noteCount } = await list(query)
-      expect(noteCount).toBe(notes.length)
-      return notes.map(({ description }) => description)
-    }
-    expect(await found('')).toEqual(['Ask about this', 'Whose is it?'])
-    expect(await found('?search=WHOSE')).toEqual(['Whose is it?'])
-    expect(await found(`?account=${chequing}`)).toEqual(['Ask about this'])
-    expect(await found(`?account=${savings}`)).toEqual([])
-    expect(await found('?currency=PHP')).toEqual(['Whose is it?'])
-    expect(await found('?month=2030-05')).toEqual(['Whose is it?'])
-    expect(await found(`?category=${food}`)).toEqual(['Ask about this'])
-    expect(await found('?category=none')).toEqual(['Whose is it?'])
-  })
-
-  test('are each on exactly one page, wherever a page ends', async () => {
-    // Days with several of both, days with one kind alone, and more notes in a row than a page holds.
-    await t.owner.query(
-      `insert into ekakeibo.transactions (owner_id, account_id, date, description, amount)
-       select $1, $2, date '2030-01-01' + n / 7, 'Row ' || n, -1 from generate_series(1, 230) n where n / 7 % 5 <> 0`,
-      [me.id, chequing],
-    )
-    await t.owner.query(
-      `insert into ekakeibo.notes (author_id, owner_id, account_id, date, description, amount, currency)
-       select $1, $1, $2, d, 'Note ' || n, -1, 'CAD' from (
-         select n, date '2030-01-01' + n / 5 as d from generate_series(1, 170) n where n / 5 % 3 <> 0
-         union all select n, date '2029-06-01' from generate_series(1000, 1219) n
-       ) x`,
-      [me.id, chequing],
-    )
-    const pages = await allPages()
-    const items = pages.flatMap((page) => page.items)
-    const notes = pages.flatMap((page) => page.notes)
-    expect(new Set(items.map(({ id }) => id)).size).toBe(items.length)
-    expect(new Set(notes.map(({ id }) => id)).size).toBe(notes.length)
-    expect([items.length, notes.length]).toEqual([pages[0]!.total, pages[0]!.noteCount])
-    expect(notes.length).toBeGreaterThan(320)
-    for (const page of pages) expect(page.items.length + page.notes.length).toBeLessThanOrEqual(100)
-    // No page has anything newer than the page before had last.
-    const days = pages.map((page) => [...page.items, ...page.notes].map(({ date }) => date).sort())
-    for (let i = 1; i < days.length; i++) expect(days[i]!.at(-1)! <= days[i - 1]![0]!).toBe(true)
-    // Within a day, notes come after its transactions.
-    for (const [i, page] of pages.entries()) {
-      for (const { date } of page.notes) {
-        expect(pages.slice(i + 1).some((later) => later.items.some((item) => item.date === date))).toBe(false)
-      }
-    }
+    expect(page).toMatchObject({ items: [], total: 0, nextCursor: null })
+    expect(page).not.toHaveProperty('notes')
+    expect(page).not.toHaveProperty('noteCount')
   })
 
   test('a cursor that is none is refused', async () => {
-    for (const cursor of ['2030-02-30|note|1', '2030-02-01|note|x', '2030-02-01|other|1']) {
+    for (const cursor of ['2030-02-30|1', '2030-02-01|x', '2030-02-01|note|1']) {
       expect((await me.request('GET', `transactions?cursor=${encodeURIComponent(cursor)}`)).status, cursor).toBe(400)
     }
   })

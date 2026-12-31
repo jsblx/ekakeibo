@@ -8,19 +8,17 @@ test.beforeEach(({ page }) =>
 
 const rows = (page: Page) => page.getByRole('row')
 
-/** How many old notes the sample data has, and on how many days it has something. It depends on today, as in the app. */
-async function notesAndDays() {
+/** On how many days the sample data has something. It depends on today, as in the app. */
+async function daysWithSome() {
   const data = createSampleSource()
   const days = new Set<string>()
-  let notes = 0
   let cursor: string | undefined
   do {
     const page = await data.listTransactions({ cursor })
-    for (const { date } of [...page.items, ...page.notes]) days.add(date)
-    notes += page.notes.length
+    for (const { date } of page.items) days.add(date)
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return notes + days.size
+  return days.size
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -311,8 +309,8 @@ test('a long list keeps only the rows near the screen and loads further pages', 
       },
       { timeout: 30_000, intervals: [100] },
     )
-    // All transactions and notes and a heading for each day that has one, counted from 0.
-    .toBe(total + (await notesAndDays()) - 1)
+    // All transactions and a heading for each day that has one, counted from 0.
+    .toBe(total + (await daysWithSome()) - 1)
   expect(await rows(page).count()).toBeLessThan(60)
   await expectNoSidewaysScroll(page)
   expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([])
@@ -427,18 +425,8 @@ test('cash flow moves between months, not past this one', async ({ page, isMobil
   await expect(month).toHaveText(current)
 })
 
-test('what is in no account and old notes are in Transactions', async ({ page, isMobile }) => {
+test('what is in no account is in Transactions', async ({ page }) => {
   await page.goto('/transactions')
-  const rowOf = (text: string) => page.getByRole('row').filter({ hasText: text })
-  const old = rowOf('Was this for the whole family?')
-  await expect(old).toContainText('note only')
-  await old.scrollIntoViewIfNeeded()
-  if (isMobile) {
-    await old.getByRole('button', { name: 'Was this for the whole family?', exact: true }).click()
-    await expect(page.getByText('everybody on Pocket Wallet')).toBeVisible()
-  }
-  await screenshot(page, 'old-note')
-
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   await screenshot(page, 'account-choice-with-none')

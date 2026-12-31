@@ -40,6 +40,8 @@ const payment: Transaction = {
   money: { amount: '-10.00', currency: 'CAD' },
   balance: '0.00',
   isMine: true,
+  isNote: false,
+  splitsToAdjust: false,
 }
 const splitOf = (parts: Partial<Split['parts'][number]>[], more: Partial<Split> = {}): Split => ({
   version: 'v1',
@@ -49,6 +51,8 @@ const splitOf = (parts: Partial<Split['parts'][number]>[], more: Partial<Split> 
   accountName: 'daily',
   money: { amount: '-10.00', currency: 'CAD' },
   note: 'Saturday',
+  isNote: false,
+  splitsToAdjust: false,
   parts: parts.map((part, i) => ({
     id: ['one', 'two', 'three'][i]!,
     amount: '-5.00',
@@ -70,6 +74,8 @@ const savedOf = (t: Transaction): Saved =>
     accountName: t.accountName,
     money: t.money,
     note: t.note ?? null,
+    isNote: false,
+    splitsToAdjust: false,
     parts: [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: t.transfer !== undefined }],
   })
 

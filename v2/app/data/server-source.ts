@@ -45,10 +45,10 @@ export function createServerSource(): DataSource {
       api<CashFlow>('GET', withQuery('cash-flow', { month, search, category: categoryIds, hideZero })),
     listCashFlowMonths: ({ from, until, categoryIds }) =>
       api<CashFlowMonth[]>('GET', withQuery('cash-flow/months', { from, until, category: categoryIds })),
-    listTransactions: ({ search, accountIds, categoryIds, currency, month, cursor }) =>
+    listTransactions: ({ search, accountIds, categoryIds, currency, month, notes, cursor }) =>
       api<TransactionPage>(
         'GET',
-        withQuery('transactions', { search, account: accountIds, category: categoryIds, currency, month, cursor }),
+        withQuery('transactions', { search, account: accountIds, category: categoryIds, currency, month, notes, cursor }),
       ),
     getAccountSummary: ({ accountId, month }) =>
       api<AccountSummary>('GET', withQuery('account-summary', { account: accountId, month })),

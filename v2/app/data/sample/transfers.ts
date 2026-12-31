@@ -80,6 +80,8 @@ export function sampleTransfers(all: Transaction[], looseEntries: LooseEntry[]) 
         accountName: t.accountName,
         money: t.money,
         note: t.note ?? null,
+        isNote: false,
+        splitsToAdjust: false,
         parts: [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: false }],
         version: 'sample',
       }
@@ -89,7 +91,7 @@ export function sampleTransfers(all: Transaction[], looseEntries: LooseEntry[]) 
 
     sharedPayment(id: string): SharedPayment {
       const { date, description, categoryId, accountId, accountName, money, isMine, note, addedBy } = transactionOf(id)
-      return { id, date, description, categoryId, accountId, accountName, money, isMine, ...(note && { note }), ...(addedBy && { addedBy }) }
+      return { id, date, description, categoryId, accountId, accountName, money, isMine, isNote: false, splitsToAdjust: false, ...(note && { note }), ...(addedBy && { addedBy }) }
     },
   }
 }

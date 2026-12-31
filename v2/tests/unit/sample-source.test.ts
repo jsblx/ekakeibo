@@ -23,8 +23,7 @@ describe('transactions', () => {
   test('come in pages, newest first, each exactly once, none in the future', async () => {
     const data = source()
     const first = await data.listTransactions({})
-    // An old note takes the place of one.
-    expect(first.items.length + first.notes.length).toBe(PAGE_SIZE)
+    expect(first.items.length).toBe(PAGE_SIZE)
     const all = await allTransactions(data)
     expect(all).toHaveLength(first.total)
     expect(new Set(all.map((t) => t.id)).size).toBe(all.length)
@@ -173,22 +172,6 @@ describe('what is in no account, and old notes', () => {
     const pesos = await data.listLooseEntries({ currency: 'PHP', month: '2030-06' })
     expect(pesos.total).toBeLessThan(all.total)
     expect(pesos.items.every(({ money, date }) => money.currency === 'PHP' && date.startsWith('2030-06'))).toBe(true)
-  })
-
-  test('an old note is among the transactions of its account once, and in no sum of them', async () => {
-    const data = source()
-    const search = 'whole family'
-    const page = await data.listTransactions({ search })
-    expect(page).toMatchObject({ items: [], total: 0, totals: [], noteCount: 1, notes: [{ accountId: 'wallet', date: TODAY }] })
-    expect((await data.listTransactions({ search, accountIds: ['chequing'] })).notes).toEqual([])
-    let cursor: string | undefined
-    let seen = 0
-    do {
-      const next = await data.listTransactions({ cursor })
-      seen += next.notes.length
-      cursor = next.nextCursor ?? undefined
-    } while (cursor)
-    expect(seen).toBe(1)
   })
 })
 

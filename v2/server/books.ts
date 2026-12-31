@@ -3,7 +3,6 @@ import { budgetFigures, budgetOfMonth, budgetPeriod } from '../app/data/budget-f
 import type { CategoryDetails } from '../app/data/books-types.ts'
 import { isDate, monthEnd, monthsBetween } from '../app/data/dates.ts'
 import { addAmounts, decimalsOf, negate, scaleAmount } from '../app/data/money.ts'
-import { cursorAfterNote, firstPage } from '../app/data/note-places.ts'
 import { budgetTotals, cashFlowTotals } from '../app/data/totals.ts'
 import { MOST_NOTE, MOST_PART_NOTE } from '../app/data/types.ts'
 import { counterpart, MOST_PARTS, type SplitPart } from '../app/data/transfer-types.ts'
@@ -18,7 +17,6 @@ import type {
   Favourite,
   FavouriteList,
   Flow,
-  Note,
   Page,
   SharedPayment,
   Transaction,
@@ -46,7 +44,7 @@ import { readSeen, readWanted, requireNote, stateOf } from './payment-state.ts'
 import { addPayment, readParts, readPayment, requireOwnCategories, totalOf } from './payments.ts'
 import { notFound, Refusal } from './request.ts'
 import { isDone, KeySavedMeanwhile, lastArrived, once, readEarlier } from './saved-requests.ts'
-import { joinParts, lockPayment, lockRows, readRows, saveParts, type PartRow } from './splits.ts'
+import { joinParts, lockPayment, lockRows, readRows, saveParts, setIsNote, type PartRow } from './splits.ts'
 
 export const PAGE_SIZE = 100
 /** Categories are read all at once, to choose from. V1 read no more than 1000 rows of them. */
@@ -86,17 +84,6 @@ export function readCursor(c: Context): Cursor {
   const [, date = '', seq = ''] = /^(\d{4}-\d{2}-\d{2})\|(\d{1,18})$/.exec(cursor) ?? []
   if (!isDate(date)) throw new Refusal(400, 'invalid_cursor')
   return { date: requireDate(date), seq }
-}
-
-/**
- * As above, in the list of transactions, which has the old notes on accounts too. A page can end after
- * either of them, and the cursor says after which.
- */
-function readListCursor(c: Context): Cursor & { afterNote: boolean } {
-  const [, date, seq] = /^(\d{4}-\d{2}-\d{2})\|note\|(\d{1,18})$/.exec(c.req.query('cursor') ?? '') ?? []
-  if (!date || !seq) return { ...readCursor(c), afterNote: false }
-  if (!isDate(date)) throw new Refusal(400, 'invalid_cursor')
-  return { date: requireDate(date), seq, afterNote: true }
 }
 
 /** Of one record more than a page, which only shows that there is a next page. */
@@ -427,7 +414,10 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     const currency = asked === undefined ? null : requireCurrency(asked)
     const inMonth = c.req.query('month')
     const month = inMonth === undefined ? null : `${requireMonth(inMonth)}-01`
-    const cursor = readListCursor(c)
+    // Only the placeholders that the bank's record has not replaced yet.
+    const askedNotes = c.req.query('notes')
+    const onlyNotes = askedNotes !== undefined && requireOneOf(askedNotes, ['open'], 'invalid_filter') === 'open'
+    const cursor = readCursor(c)
     const page = await asPerson(c, async ({ personId, query }): Promise<TransactionPage> => {
       const matching = `
         from ekakeibo.transactions t join ekakeibo.accounts a on a.id = t.account_id
@@ -440,8 +430,9 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             or (t.transfer_id is null
               and (t.category_id = any ($4::uuid[]) or ($5::boolean and t.category_id is null))))
           and ($6::text is null or a.currency = $6::text)
-          and ($7::date is null or (t.date >= $7::date and t.date < $7::date + interval '1 month'))`
-      const filter = [personId, search, accounts, categories.ids, categories.none, currency, month]
+          and ($7::date is null or (t.date >= $7::date and t.date < $7::date + interval '1 month'))
+          and (not $8::boolean or t.is_note)`
+      const filter = [personId, search, accounts, categories.ids, categories.none, currency, month, onlyNotes]
       const { rows: sums } = await query<
         Omit<Flow, 'moved'> & { count: number; payments: number; net: string; moved: string | null }
       >(
@@ -481,7 +472,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
         // a split stand where the first of them was saved, so that nothing of that day comes between.
         `with page as materialized (
            select t.*, a.name as account_name, a.currency, ${placeOf('t')} as place ${matching}
-             and ($8::date is null or (t.date, ${placeOf('t')}) < ($8::date, $9::bigint))
+             and ($9::date is null or (t.date, ${placeOf('t')}) < ($9::date, $10::bigint))
            -- So many more than a page that the split at its end is read whole.
            order by t.date desc, place desc, t.seq desc limit ${PAGE_SIZE + MOST_PARTS}
          ), balances as (
@@ -497,6 +488,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            page.currency, page.amount::text, b.balance::text, page.owner_id = $1 as "isMine",
            page.split_id as "splitId", page.transfer_id is not null as "isTransfer", other.side as other,
            page.note, page.part_note as "partNote",
+           page.is_note as "isNote", page.splits_to_adjust as "splitsToAdjust",
            -- Who added it, if not the owner of the account.
            case when page.author_id <> page.owner_id then added_by.display_name end as "addedBy",
            -- Who wrote it, if it was somebody else.
@@ -538,44 +530,13 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
            where x.split_id = page.split_id and x.owner_id = $1
          ) own on page.split_id is not null and page.owner_id = $1
          order by page.date desc, page.place desc, page.seq desc`,
-        // The notes of a day stand after its transactions, so after a note only earlier days are left.
-        [...filter, cursor.date, cursor.afterNote ? '0' : cursor.seq],
+        [...filter, cursor.date, cursor.seq],
       )
-
-      // The notes that were written for an account before notes were on payments. Whoever sees the
-      // account sees them; its owner and who wrote one can delete it. They are in no sum here.
-      const matchingNotes = `
-        from ekakeibo.notes n join ekakeibo.accounts a on a.id = n.account_id
-        where n.account_id = any (array(${VISIBLE_ACCOUNTS}))
-          and ($2 = '' or position(lower($2) in lower(n.description)) > 0)
-          and (cardinality($3::uuid[]) = 0 or n.account_id = any ($3::uuid[]))
-          and ((cardinality($4::uuid[]) = 0 and not $5::boolean)
-            or n.category_id = any ($4::uuid[]) or ($5::boolean and n.category_id is null))
-          and ($6::text is null or n.currency = $6::text)
-          and ($7::date is null or (n.date >= $7::date and n.date < $7::date + interval '1 month'))`
-      const { rows: counted } = await query<{ count: number }>(`select count(*)::int as count ${matchingNotes}`, filter)
-      const noteCount = counted[0]!.count
-      type NoteRow = Omit<Note, 'money'> & { seq: string; amount: string; currency: string }
-      // Most people have none.
-      const { rows: noteRows } = noteCount === 0 ? { rows: [] } : await query<NoteRow>(
-        `with page as materialized (
-           select n.*, a.name as account_name ${matchingNotes}
-             and ($8::date is null or n.date < $8::date
-               or (n.date = $8::date and ($9::bigint is null or n.seq < $9::bigint)))
-           order by n.date desc, n.seq desc limit ${PAGE_SIZE + 1}
-         )
-         select page.id, page.seq::text, page.date::text, page.description, c.item, page.amount::text,
-           page.currency, page.account_id as "accountId", page.account_name as "accountName",
-           case when page.author_id <> $1 then coalesce(p.display_name, 'Somebody who left') end as "authorName",
-           $1 in (page.owner_id, page.author_id) as "canDelete"
-         from page
-         left join ekakeibo.categories c on c.id = page.category_id
-         left join ekakeibo.people p on p.id = page.author_id
-         order by page.date desc, page.seq desc`,
-        // After a transaction, all notes of its day are still to come.
-        [...filter, cursor.date, cursor.afterNote ? cursor.seq : null],
-      )
-      const { rows: shown, notes, last } = firstPage(rows, noteRows, PAGE_SIZE)
+      // A page, and a few more where that would end between the parts of a split.
+      let size = Math.min(PAGE_SIZE, rows.length)
+      while (size > 0 && size < rows.length && rows[size]!.splitId && rows[size]!.splitId === rows[size - 1]!.splitId) size++
+      const shown = rows.slice(0, size)
+      const last = size < rows.length ? shown.at(-1) : undefined
       const { rows: days } = await query<{ date: string; currency: string; amount: string }>(
         // One account counts everything that changed it. Several leave out what only moved between them.
         `select t.date::text, a.currency, sum(t.amount)::text as amount
@@ -631,14 +592,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             ...(isTransfer ? { transfer: { other: other && toOtherSide(other) } } : {}),
           }),
         ),
-        notes: notes.map(({ amount, currency: of, ...note }) => ({
-          ...note,
-          seq: undefined,
-          money: { amount, currency: of },
-        })),
-        noteCount,
-        nextCursor:
-          last && ('row' in last ? `${last.row.date}|${last.row.place}` : cursorAfterNote(last.note.date, last.note.seq)),
+        nextCursor: last ? `${last.date}|${last.place}` : null,
         total: sums.reduce((count, sum) => count + sum.count, 0),
         payments: sums.reduce((count, sum) => count + sum.payments, 0),
         days: [...new Set(days.map((day) => day.date))].map((date) => ({
@@ -694,7 +648,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     body: Record<string, unknown>,
     added: string[] = [],
   ) {
-    const { account, currency, date, description, amount, note } = await readPayment(query, me, body)
+    const { account, currency, date, description, amount, note, isNote } = await readPayment(query, me, body)
 
     if (body.parts !== undefined && body.parts !== null) {
       const ids = [...known.map((part) => part.id), ...added]
@@ -702,6 +656,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       await requireOwnCategories(query, me, wanted.map((part) => part.categoryId))
       const saved = await saveParts(query, me, known, wanted, { account, date, description })
       if (note !== undefined) await setNote(query, saved, note, false)
+      if (isNote !== undefined) await setIsNote(query, me, saved, isNote)
       return
     }
 
@@ -709,6 +664,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     await requireOwnCategories(query, me, [category])
     if (known[0]!.splitId !== null) {
       await joinParts(query, me, known, { account, date, description, amount, category }, note)
+      if (isNote !== undefined) await setIsNote(query, me, known[0]!.id, isNote)
       return
     }
     const id = known[0]!.id
@@ -720,6 +676,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
     )
     if (!rowCount) throw notFound()
     if (note !== undefined) await setNote(query, id, note, false)
+    if (isNote !== undefined) await setIsNote(query, me, id, isNote)
   }
 
   /**
@@ -780,7 +737,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
 
   /** Makes the rows of a payment what `to` has. A note that stays is not written: it may be somebody else's. */
   async function writeState(query: Query, me: string, known: PartRow[], to: State) {
-    const { accountId, date, description, rows } = to
+    const { accountId, date, description, isNote, rows } = to
     const amount = totalOf(rows)
     const notes = new Map(known.map((row) => [row.id, row.note]))
     const unlessSame = (note: string | null, saved: string | null) => (note === saved ? undefined : note)
@@ -795,6 +752,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
             date,
             description,
             amount,
+            isNote,
             note: unlessSame(to.note, known[0]!.paymentNote),
             parts: rows.map((row) => ({ ...row, note: unlessSame(row.note, notes.get(row.id) ?? null) })),
           },
@@ -815,7 +773,7 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       }
       // Parts that are joined get exactly this note. The same text as theirs together stays with its writer.
       const note = from[0]!.splitId !== null ? to.note : unlessSame(to.note, from[0]!.paymentNote)
-      await savePayment(query, me, from, { accountId, date, description, amount, categoryId, note })
+      await savePayment(query, me, from, { accountId, date, description, amount, categoryId, note, isNote })
     } catch (error) {
       // The id of a new part, or of one that comes back, is taken.
       if ((error as { code?: string }).code === '23505') throw changed()
@@ -899,11 +857,13 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       partNote: string | null
       partNoteBy: string | null
       addedBy: string | null
+      isNote: boolean
+      splitsToAdjust: boolean
     }>(
       `select t.id, t.date::text, t.description, t.category_id as "categoryId", t.account_id as "accountId",
          a.name as "accountName", a.currency, t.amount::text, t.owner_id = $1 as "isMine",
          t.split_id as "splitId", t.transfer_id is not null as "isTransfer",
-         t.note, t.part_note as "partNote",
+         t.note, t.part_note as "partNote", t.is_note as "isNote", t.splits_to_adjust as "splitsToAdjust",
          case when t.author_id <> t.owner_id then added_by.display_name end as "addedBy",
          case when t.note is not null and t.note_author_id is distinct from $1
            then coalesce(author.display_name, 'Somebody who left') end as "noteBy",
@@ -1197,19 +1157,6 @@ export function addBookRoutes(app: Hono, { asPerson, changeOne }: PersonRoutes) 
       return { lines, totals: cashFlowTotals(lines), firstMonth: first[0]?.month ?? month }
     })
     return c.json(flow)
-  })
-
-  // --- Old notes on an account ---
-
-  // They are read with the transactions, and none can be added: a new note goes on a payment.
-  app.delete('/api/notes/:note', (c) => {
-    const note = requireId(c, 'note')
-    return changeOne(
-      c,
-      `delete from ekakeibo.notes where id = $2
-         and (owner_id = $1 or (author_id = $1 and account_id in (${VISIBLE_ACCOUNTS})))`,
-      (me) => [me, note],
-    )
   })
 
   // --- Favourites ---

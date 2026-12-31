@@ -157,8 +157,6 @@ const forecast = (name: string, cashAtYearEnd: string, basedOn = 12) =>
 /** As the server answers. With its type, so that nothing the page needs can be missing here. */
 const transactionPage = (payments: number): TransactionPage => ({
   items: [],
-  notes: [],
-  noteCount: 0,
   total: payments,
   payments,
   nextCursor: null,

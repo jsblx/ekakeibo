@@ -766,34 +766,22 @@ test('a member sees the shared account only, and may set a category and add a no
     await expect(dialog).toHaveCount(0)
     await expect(first).toContainText('Gifts')
 
-    // The note that they wrote on the account before notes were on payments.
-    const old = row(page, 'Was this for the whole family?')
-    await expect(old).toContainText('note only')
-    await old.scrollIntoViewIfNeeded()
-    await screenshot(page, 'old-note', { fullPage: false })
-    await rowAction(page, old, /^Delete note/, 'Delete note…')
-    const question = page.getByRole('dialog', { name: 'Delete note?' })
-    await expect(question).toContainText(/-₱450\.00/)
-    await question.getByRole('button', { name: 'Cancel' }).click()
-    await expect(old).toBeVisible()
   } finally {
     await own.stop()
   }
 })
 
-/** How many days have a transaction or an old note, asked page by page, and how many such notes there are. */
+/** How many days have a transaction, asked page by page. */
 async function daysOnServer(page: Page, origin: string) {
   const days = new Set<string>()
-  let notes = 0
   let cursor: string | null = null
   do {
     const answer = await page.request.get(`${origin}/api/transactions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
-    const found = (await answer.json()) as { days: { date: string }[]; notes: { date: string }[]; nextCursor: string | null }
-    for (const { date } of [...found.days, ...found.notes]) days.add(date)
-    notes += found.notes.length
+    const found = (await answer.json()) as { days: { date: string }[]; nextCursor: string | null }
+    for (const { date } of found.days) days.add(date)
     cursor = found.nextCursor
   } while (cursor)
-  return { days: days.size, notes }
+  return days.size
 }
 
 test('five years of transactions scroll to the end, and stay quick to scroll and type in', async ({ page }) => {
@@ -805,8 +793,7 @@ test('five years of transactions scroll to the end, and stay quick to scroll and
     await open(page, 'Transactions')
     const total = Number((await page.getByText(/^[\d,]+ transactions$/).innerText()).replace(/\D/g, ''))
     expect(total).toBeGreaterThan(5000)
-    const { days, notes } = await daysOnServer(page, own.origin)
-    expect(notes).toBe(1)
+    const days = await daysOnServer(page, own.origin)
 
     // The time between two frames while the page moves on by most of a screen again and again.
     const frames = await page.evaluate(async () => {
@@ -847,8 +834,8 @@ test('five years of transactions scroll to the end, and stay quick to scroll and
         },
         { timeout: 60_000, intervals: [50] },
       )
-      // All of them, the old note, and a heading for each day that has one, counted from 0.
-      .toBe(total + notes + days - 1)
+      // All of them, and a heading for each day that has one, counted from 0.
+      .toBe(total + days - 1)
     expect(await page.getByRole('row').count()).toBeLessThan(60)
   } finally {
     await own.stop()

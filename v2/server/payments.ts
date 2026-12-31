@@ -3,7 +3,7 @@ import { addAmounts, signOf, subtract } from '../app/data/money.ts'
 import { MOST_PARTS } from '../app/data/transfer-types.ts'
 import { MOST_NOTE, MOST_PART_NOTE } from '../app/data/types.ts'
 import type { Query } from './database.ts'
-import { optionalUuid, readNote, requireAmount, requireDate, requireDescription, requireUuid } from './input.ts'
+import { optionalUuid, readFlag, readNote, requireAmount, requireDate, requireDescription, requireUuid } from './input.ts'
 import { notFound, Refusal } from './request.ts'
 
 /** What adding, changing and splitting a payment, and moving an entry into an account, have in common. */
@@ -73,6 +73,8 @@ export async function readPayment(query: Query, me: string, body: Record<string,
     amount: requireAmount(body.amount, currency),
     /** Undefined if nothing was sent, which leaves a note as it is. */
     note: readNote(body.note, MOST_NOTE),
+    /** A placeholder for what the bank has not sent yet. Undefined if nothing was sent, which leaves it as it is. */
+    isNote: readFlag(body.isNote),
   }
 }
 
@@ -108,7 +110,7 @@ export function readParts(value: unknown, { total, currency, known }: { total: s
  * category and that of the payment is not looked at. Returns its id, or that of its first part.
  */
 export async function addPayment(query: Query, me: string, body: Record<string, unknown>): Promise<string> {
-  const { account, currency, owner, date, description, amount, note = null } = await readPayment(query, me, body, true)
+  const { account, currency, owner, date, description, amount, note = null, isNote = false } = await readPayment(query, me, body, true)
   const isSplit = body.parts !== undefined && body.parts !== null
   // On an account of somebody else, a plain payment only.
   if (isSplit && owner !== me) throw new Refusal(403, 'not_the_owner')
@@ -122,10 +124,10 @@ export async function addPayment(query: Query, me: string, body: Record<string, 
     // account, named again with the person $1 so that nobody adds to an account they do not see.
     `insert into ekakeibo.transactions
        (owner_id, author_id, account_id, date, description, note, note_author_id, split_id,
-        category_id, amount, part_note, part_note_author_id)
+        category_id, amount, part_note, part_note_author_id, is_note)
      select a.owner_id, case when a.owner_id <> $1::uuid then $1::uuid end, a.id, $3::date, $4::text, $5::text,
        case when $5::text is not null then $1::uuid end, $6::uuid,
-       p.category_id, p.amount, p.note, case when p.note is not null then $1::uuid end
+       p.category_id, p.amount, p.note, case when p.note is not null then $1::uuid end, $11::boolean
      from unnest($7::uuid[], $8::numeric[], $9::text[]) with ordinality as p (category_id, amount, note, n)
      join ekakeibo.accounts a on a.id = $2::uuid and a.owner_id = $10::uuid
        and (a.owner_id = $1::uuid or exists (
@@ -143,6 +145,7 @@ export async function addPayment(query: Query, me: string, body: Record<string, 
       parts.map((part) => part.amount),
       parts.map((part) => part.note ?? null),
       owner,
+      isNote,
     ],
   )
   if (!rows[0]) throw notFound()

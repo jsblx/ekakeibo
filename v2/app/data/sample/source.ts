@@ -2,7 +2,7 @@ import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
 import { XLSX_TYPE } from '../export-file.ts'
 import { addMonths, monthEnd, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
 import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
-import { cursorAfterNote, firstPage } from '../note-places.ts'
+import { firstPage } from '../note-places.ts'
 import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { NewImport, SavedImport } from '../import-types.ts'
@@ -85,7 +85,6 @@ function withBalances(newestFirst: Omit<Transaction, 'balance'>[]): Transaction[
 export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const records = makeRecords(today)
   const transactions = withBalances(records.transactions.sort(newestFirst))
-  const { notes } = records
   const looseEntries = records.looseEntries.sort(newestFirst)
   const currencyOf = new Map(ACCOUNTS.map((account) => [account.id, account.currency]))
   // The name of the item is also its id here.
@@ -150,6 +149,8 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
         categoryId: category?.id ?? null,
         item: category?.item ?? null,
         isMine: account.isMine,
+        isNote: false,
+        splitsToAdjust: false,
         accountId: account.id,
         accountName: account.name,
         money: { amount, currency: account.currency },
@@ -170,6 +171,8 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
       categoryId: row.categoryId,
       item: row.categoryId,
       isMine: true,
+      isNote: false,
+      splitsToAdjust: false,
       accountId,
       accountName: account.name,
       money: { amount: row.amount, currency: account.currency },
@@ -318,29 +321,16 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
           )
         return { currency: total.currency, in: sumOf(1), out: sumOf(-1) }
       })
-      const foundNotes = notes.filter(
-        (note) =>
-          matches(note.description, search) &&
-          (!accountIds?.length || accountIds.includes(note.accountId)) &&
-          chosen(categoryIds, note.item) &&
-          (!currency || note.money.currency === currency) &&
-          (!month || note.date.startsWith(month)),
-      )
-      const [date = '', ...place] = cursor?.split('|') ?? []
-      const id = place.at(-1) ?? ''
-      const afterNote = place.length > 1
-      const { rows, notes: shownNotes, last } = firstPage(
-        found.filter((t) => !cursor || (afterNote ? t.date < date : newestFirst(t, { date, id }) > 0)),
-        foundNotes.filter((note) => !cursor || (afterNote ? newestFirst(note, { date, id }) > 0 : note.date <= date)),
+      const [date = '', id = ''] = cursor?.split('|') ?? []
+      const { rows, last } = firstPage(
+        found.filter((t) => !cursor || newestFirst(t, { date, id }) > 0),
+        [],
         PAGE_SIZE,
       )
       const page = {
         items: rows,
-        notes: shownNotes,
         total: found.length,
-        noteCount: foundNotes.length,
-        nextCursor:
-          last && ('row' in last ? `${last.row.date}|${last.row.id}` : cursorAfterNote(last.note.date, last.note.id)),
+        nextCursor: last && 'row' in last ? `${last.row.date}|${last.row.id}` : null,
       }
       // Nothing here is split or a transfer, so a day is the sum of what is on the chosen accounts.
       const days = [...new Set(page.items.map((t) => t.date))].map((date) => ({

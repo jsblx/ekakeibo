@@ -4,7 +4,7 @@
  */
 import { addMonths } from '../dates.ts'
 import { fromMinorUnits, negate } from '../money.ts'
-import type { Account, Item, Kind, LooseEntry, Note, Transaction } from '../types.ts'
+import type { Account, Item, Kind, LooseEntry, Transaction } from '../types.ts'
 
 const mine = { ownerId: 'me', isMine: true }
 
@@ -152,7 +152,6 @@ type SampleTransaction = Omit<Transaction, 'balance'>
 export function makeRecords(today: string, monthCount = MONTHS): {
   transactions: SampleTransaction[]
   looseEntries: LooseEntry[]
-  notes: Note[]
 } {
   const random = randomNumbers(20)
   const upTo = (count: number) => Math.floor(random() * count)
@@ -178,6 +177,8 @@ export function makeRecords(today: string, monthCount = MONTHS): {
           categoryId: item,
           item,
           isMine: true,
+          isNote: false,
+          splitsToAdjust: false,
           accountId,
           accountName: account.name,
           money: { amount: kind === 'income' ? amount : negate(amount), currency: account.currency },
@@ -217,6 +218,8 @@ export function makeRecords(today: string, monthCount = MONTHS): {
       categoryId: null,
       item: null,
       isMine: true,
+      isNote: false,
+      splitsToAdjust: false,
       accountId: chequing.id,
       accountName: chequing.name,
       money: { amount, currency: chequing.currency },
@@ -239,6 +242,8 @@ export function makeRecords(today: string, monthCount = MONTHS): {
           categoryId: jointCategory(item),
           item,
           isMine: false,
+          isNote: false,
+          splitsToAdjust: false,
           accountId: joint.id,
           accountName: joint.name,
           money: { amount: negate(fromMinorUnits(BigInt(low + jointUpTo(high - low + 1)), 2)), currency: joint.currency },
@@ -246,20 +251,5 @@ export function makeRecords(today: string, monthCount = MONTHS): {
       }
     }
   }
-  // From the time when a note was written for an account and not on a payment.
-  const wallet = accounts.get('wallet')!
-  const notes: Note[] = [
-    {
-      id: 'o000000',
-      date: today,
-      description: 'Was this for the whole family?',
-      item: 'Dining out',
-      money: { amount: '-450.00', currency: wallet.currency },
-      accountId: wallet.id,
-      accountName: wallet.name,
-      authorName: 'Sam',
-      canDelete: true,
-    },
-  ]
-  return { transactions, looseEntries, notes }
+  return { transactions, looseEntries }
 }

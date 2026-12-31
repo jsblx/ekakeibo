@@ -10,7 +10,7 @@ import type { BudgetList, CashFlow, LooseEntry, LooseEntryPage, TransactionPage 
 import { prepareDatabase } from '../../scripts/prepare-database.ts'
 import { migrate, migrationsDir } from '../../server/migrate.ts'
 import { readWorkbook } from '../read-xlsx.ts'
-import { addOldNote, createTestApp, type TestApp, type Visitor } from './test-app.ts'
+import { createTestApp, type TestApp, type Visitor } from './test-app.ts'
 import { createThrowawayDatabase } from './throwaway-database.ts'
 
 // Notes on payments, payments saved already split, and entries that are not in an account. Who may
@@ -513,15 +513,15 @@ describe('entries that are not in an account', () => {
     await me.make('DELETE', `loose-entries/${id}`, { version: await version(id) })
   })
 
-  test('are in the export, in one order with the old notes on accounts', async () => {
+  test('are in the export, after the open placeholders of their day', async () => {
     await addEntry({ description: 'First' })
-    await addOldNote(t.owner, { ...entry({ description: 'On the account' }), accountId: cad })
+    await me.make('POST', 'transactions', { ...entry({ description: 'On the account' }), accountId: cad, isNote: true })
     await addEntry({ description: 'Third' })
     expect((await entries()).items.map(({ description }) => description)).toEqual(['Third', 'First'])
-    expect((await list()).notes.map(({ description }) => description)).toEqual(['On the account'])
+    expect((await list('?notes=open')).items.map(({ description }) => description)).toEqual(['On the account'])
     const file = await me.request('GET', 'export?currency=CAD&today=2030-06-15')
     const book = readWorkbook(Buffer.from(await file.arrayBuffer()))
-    expect(book.Notes!.slice(1).map((row) => row[1])).toEqual(['First', 'On the account', 'Third'])
+    expect(book.Notes!.slice(1).map((row) => row[1])).toEqual(['On the account', 'First', 'Third'])
   })
 })
 

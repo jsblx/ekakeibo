@@ -8,7 +8,8 @@ import { balanceFigures } from '../../app/components/AccountMore.tsx'
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { totalsByCurrency } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
-import type { AccountSummary, DataSource, LooseEntry, LooseEntryFilter, Note, Transaction, TransactionFilter } from '../../app/data/types.ts'
+import type { Note } from '../../app/data/note-places.ts'
+import type { AccountSummary, DataSource, LooseEntry, LooseEntryFilter, Transaction, TransactionFilter } from '../../app/data/types.ts'
 import Transactions from '../../app/routes/transactions.tsx'
 
 // jsdom has no layout, so every row is given a height and the list is narrow, as on a phone.
@@ -48,6 +49,8 @@ const transaction = (values: Partial<Transaction> & { id: string }): Transaction
   money: { amount: '-12.50', currency: 'CAD' },
   balance: '987.50',
   isMine: true,
+  isNote: false,
+  splitsToAdjust: false,
   ...values,
 })
 
@@ -105,7 +108,7 @@ const ENTRIES = [
 let asked: TransactionFilter = {}
 let askedLoose: LooseEntryFilter = {}
 
-function show(at = '/', { notes = [], savesBooks = false, entries = ENTRIES, accounts = ACCOUNTS }: { notes?: Note[]; savesBooks?: boolean; entries?: LooseEntry[]; accounts?: typeof ACCOUNTS } = {}) {
+function show(at = '/', { savesBooks = false, entries = ENTRIES, accounts = ACCOUNTS }: { savesBooks?: boolean; entries?: LooseEntry[]; accounts?: typeof ACCOUNTS } = {}) {
   const source = {
     savesBooks,
     listAccounts: () => Promise.resolve(accounts),
@@ -123,8 +126,6 @@ function show(at = '/', { notes = [], savesBooks = false, entries = ENTRIES, acc
       )
       return Promise.resolve({
         items,
-        notes: notes.filter((note) => !accountIds?.length || accountIds.includes(note.accountId)),
-        noteCount: notes.length,
         nextCursor: null,
         total: items.length,
         payments: new Set(items.map((item) => item.splitId ?? item.id)).size,
@@ -375,30 +376,6 @@ test('without accounts and entries, "Not in an account" can still be opened', as
 
   fireEvent.click(screen.getByRole('button', { name: 'Add transaction' }))
   expect((await screen.findByLabelText<HTMLSelectElement>('Account')).value).toBe('none:CAD')
-})
-
-test('an old note stands on its day after the payments, marked, and in no sum', async () => {
-  show('/', { notes: [NOTE] })
-  const rows = texts(await list())
-  // After the four rows of that day, and the sum of the day is as without it.
-  expect(rows[1]).toBe('Mon, Jun 17-C$112.50')
-  expect(rows[6]).toContain('Was this for us?Food, note only')
-  expect(rows[7]).toContain('Sun, Jun 16')
-  expect(screen.getByText(/Also 1 old note, in no sum\.$/).textContent).toBe('3 transactions. Also 1 old note, in no sum.')
-
-  fireEvent.click(screen.getByRole('button', { name: 'Was this for us?' }))
-  for (const text of ['Sam', 'no balance and no budget', 'everybody on Daily']) expect(screen.getByText(text)).toBeTruthy()
-})
-
-test('with one account, an old note says that it is not in the balance', async () => {
-  show('/', { notes: [NOTE] })
-  await list()
-  fireEvent.click(screen.getByRole('button', { name: 'Account: All accounts. Change' }))
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Which account?' })).getByRole('button', { name: /^Daily/ }))
-  await waitFor(() => {
-    const note = texts(screen.getByRole('table', { name: 'Transactions' })).find((text) => text!.includes('Was this for us?'))
-    expect(note).toContain('Not in the balance')
-  })
 })
 
 test('an old note can only be deleted, and only by who may', () => {

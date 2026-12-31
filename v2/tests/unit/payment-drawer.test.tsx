@@ -71,6 +71,8 @@ const saved: Transaction = {
   money: { amount: '-180.35', currency: 'CAD' },
   balance: '1000.00',
   isMine: true,
+  isNote: false,
+  splitsToAdjust: false,
 }
 
 const splitParts: Split = {
@@ -81,6 +83,8 @@ const splitParts: Split = {
   accountName: 'Everyday Chequing',
   money: { amount: '-180.35', currency: 'CAD' },
   note: 'Saturday',
+  isNote: false,
+  splitsToAdjust: false,
   parts: [
     { id: 'one', amount: '-100.00', categoryId: 'Groceries', note: 'Rice', isTransfer: false },
     { id: 'two', amount: '-80.35', categoryId: 'Gifts', note: null, isTransfer: false },
@@ -96,6 +100,8 @@ const readOf = (t: Transaction): Split => ({
   accountName: t.accountName,
   money: t.money,
   note: t.note ?? null,
+  isNote: false,
+  splitsToAdjust: false,
   other: t.transfer?.other ?? null,
   parts: [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: t.transfer !== undefined }],
 })

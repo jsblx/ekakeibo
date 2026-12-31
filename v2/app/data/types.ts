@@ -51,6 +51,10 @@ export interface Transaction {
   balance: string
   /** Whether everything about it may be changed. On an account of somebody else only the category may. */
   isMine: boolean
+  /** A placeholder entered by hand before the bank's record arrives. It counts like any other. */
+  isNote: boolean
+  /** The bank's amount was another than the placeholder's, and the parts were not saved since. */
+  splitsToAdjust: boolean
   /** Only on the parts of a split transaction, which all have the same. */
   splitId?: string
   /**
@@ -99,6 +103,8 @@ export type SharedPayment = Pick<
   | 'partNote'
   | 'partNoteBy'
   | 'addedBy'
+  | 'isNote'
+  | 'splitsToAdjust'
 > & {
   /** There if it is a side of a transfer. */
   transfer?: object
@@ -205,23 +211,6 @@ export interface Favourite {
   currency: Currency
 }
 
-/**
- * Written for an account before notes were on payments. It stays on its day among the payments of that
- * account, and counts in no balance and no budget. None can be added any more.
- */
-export interface Note {
-  id: string
-  date: string
-  description: string
-  item: string | null
-  money: Money
-  accountId: string
-  accountName: string
-  /** Who wrote it, if it was somebody else. */
-  authorName: string | null
-  canDelete: boolean
-}
-
 /** The longest note on a payment or an entry, and on one part of a split. */
 export const MOST_NOTE = 5000
 export const MOST_PART_NOTE = 80
@@ -256,6 +245,8 @@ export interface TransactionFilter {
   currency?: Currency
   /** "YYYY-MM". */
   month?: string
+  /** Only the placeholders that the bank's record has not replaced yet. */
+  notes?: 'open'
 }
 
 /** Money in and money out, for one currency. */
@@ -274,13 +265,6 @@ export interface DayTotals {
 }
 
 export interface TransactionPage extends Page<Transaction> {
-  /**
-   * The old notes that stand between or after the transactions of this page, newest first. Within a
-   * day, they come after its transactions. They are in none of the sums and counts here.
-   */
-  notes: Note[]
-  /** How many of them match, on all pages. */
-  noteCount: number
   /** Sum of all that match, on all pages, for each currency. */
   totals: Money[]
   flows: Flow[]
