@@ -147,6 +147,8 @@ const SAMPLE_SESSION = {
 
 function SampleApp() {
   const [source] = useState(() => createSampleSource())
+  // The sign-in screen stands alone, as on the built server: no bar, no frame.
+  if (useLocation().pathname === '/sign-in-preview') return <Page />
   return (
     <PersonContext value={SAMPLE_SESSION}>
       <DataContext value={source}>

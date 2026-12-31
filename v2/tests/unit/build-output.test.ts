@@ -67,6 +67,9 @@ test('the build has the app and the server, and no test-only sign-in', () => {
   for (const mark of [...MARKS, ...SAMPLE_MARKS]) expect(client + server, mark).not.toContain(mark)
   // Net worth is only in the build with sample data: neither its entry nor its page is here.
   expect(client).not.toContain('Net worth')
+  // The preview of the sign-in page too: no address, no entry under More, no page.
+  for (const mark of ['sign-in-preview', 'Sign-in page (preview)', 'Sign-in works only in production'])
+    expect(client + server, mark).not.toContain(mark)
 })
 
 test('this search would find the test-only sign-in', async () => {
