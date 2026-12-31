@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. Placeholders only here.
+region            = "us-east-1"
+domain_name       = "money.example.com"
+github_repository = "YOUR-GITHUB-NAME/ekakeibo"
+alarm_email       = "you@example.com"
+
+# Only if the domain's zone is at Route 53. Left empty, the output "address" is what you enter
+# as an A record at your DNS host.
+# hosted_zone_id = "Z0000000000000000000"
+
+# Defaults, shown for reference.
+# machine_size       = "t4g.small"
+# database_size      = "db.t4g.micro"
+# postgresql_version = "18"

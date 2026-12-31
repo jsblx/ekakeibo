@@ -1,0 +1,6 @@
+# Copy to backend.hcl (ignored by git), fill in, then: terraform init -backend-config=backend.hcl
+# The owner creates this bucket once, by hand, before the first init. Locking is built in
+# (use_lockfile in versions.tf): no DynamoDB table.
+bucket = "YOUR-STATE-BUCKET"
+key    = "ekakeibo/production/terraform.tfstate"
+region = "us-east-1"

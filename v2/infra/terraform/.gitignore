@@ -1,0 +1,10 @@
+# State, real variables and backend settings never go to git: the repository is public.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+backend.hcl
+*.tfplan
+crash.log
