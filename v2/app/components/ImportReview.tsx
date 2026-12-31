@@ -3,18 +3,20 @@ import { formatDay, formatMonth } from '../data/dates.ts'
 import type { BankRow, DuplicateFlag, ReviewedRow } from '../data/import-types.ts'
 import { useImportReview } from '../data/imports.ts'
 import { addAmounts, formatMoney, signOf } from '../data/money.ts'
+import { Amount } from './Money.tsx'
 import { useCategories } from '../data/queries.ts'
 import type { AccountDetails } from '../data/sharing-types.ts'
 import { useChange } from '../data/sharing.ts'
 import type { Category } from '../data/types.ts'
-import { SelectField, TickField, Toolbar } from './Controls.tsx'
+import { SelectField, TickField } from './Controls.tsx'
 import controls from './Controls.module.css'
 import { DataList, toEntries, type Column } from './DataList.tsx'
 import { Dialog } from './Dialog.tsx'
 import { CategoryField } from './Fields.tsx'
 import styles from './ImportReview.module.css'
 import form from './NoteDialogs.module.css'
-import { Figure, Hero, Problem } from './Page.tsx'
+import { Figure, Hero } from './Page.tsx'
+import { ProblemPopup } from './ProblemPopup.tsx'
 import list from './PagedList.module.css'
 
 /** A row of the file with what the server knows about it and what the person chose. */
@@ -50,8 +52,8 @@ interface Props {
   /** Another one whenever the file is read in another way. */
   fileKey: string
   rows: BankRow[]
-  /** 2 is detect and flag, 3 is confirm. What was chosen in one stays in the other. */
-  step: 2 | 3
+  /** 1 shows nothing of it, 2 is detect and flag, 3 is confirm. What was chosen in one stays in the others. */
+  step: 1 | 2 | 3
   onStep: (step: 2 | 3) => void
   onSaved: (message: string) => void
   onClose: () => void
@@ -61,13 +63,34 @@ interface Props {
 export function ImportReview(props: Props) {
   const { data, error, refetch } = useImportReview(props.account.id, props.fileKey, props.rows)
   if (data) return <ReviewList {...props} reviewed={data} />
-  if (!error) return <p role="status">Looking for duplicates and categories…</p>
+  if (props.step === 1) return null
+  const close = (
+    <button type="button" className={controls.quietButton} onClick={props.onClose}>
+      Close without saving
+    </button>
+  )
+  if (!error) {
+    return (
+      <>
+        <p className={styles.state} role="status">
+          Looking for duplicates and categories…
+        </p>
+        <div className={styles.bar}>{close}</div>
+      </>
+    )
+  }
   return (
     <>
-      <Problem error={error} />
-      <button type="button" className={controls.button} onClick={() => void refetch()}>
-        Try again
-      </button>
+      <div className={styles.state} role="alert">
+        <p className={controls.error}>{error.message}</p>
+        <p>The rows could not be compared with the account. Nothing was saved.</p>
+      </div>
+      <div className={styles.bar}>
+        {close}
+        <button type="button" className={controls.button} onClick={() => void refetch()}>
+          Try again
+        </button>
+      </div>
     </>
   )
 }
@@ -155,6 +178,7 @@ function ReviewList({
   const overridden = flagged.filter(isOverridden).length
   const leftOut = items.length - flagged.length - (included.length - (flagged.length - skipped))
   const money = (amount: string) => formatMoney({ amount, currency }, { signed: true })
+  if (step === 1) return null
 
   function submit() {
     save.mutate(
@@ -209,10 +233,11 @@ function ReviewList({
             ? 'No row is chosen, so there is nothing to save.'
             : `${rowsText(included.length)} will be added to ${account.name}. Nothing is saved until you use the button.`}
         </p>
-        <Problem error={save.error} />
-        <div className={`${form.actions} ${styles.text}`}>
+        {/* Over the top of the page: the button that is tried again stays where it is. */}
+        <ProblemPopup error={save.error} />
+        <div className={styles.bar}>
           <button type="button" className={controls.quietButton} disabled={save.isPending} onClick={() => onStep(2)}>
-            Back to flagged rows
+            Back
           </button>
           <button
             type="button"
@@ -221,7 +246,7 @@ function ReviewList({
             disabled={save.isPending || included.length === 0 || !categories.data}
             onClick={submit}
           >
-            Save {rowsText(included.length)}
+            {save.isPending ? 'Saving…' : `Save ${rowsText(included.length)}`}
           </button>
         </div>
       </>
@@ -235,14 +260,6 @@ function ReviewList({
           ? `No rows are flagged: none of the ${number(items.length)} staged ${items.length === 1 ? 'row resembles' : 'rows resemble'} a transaction on this account or another row of the file.`
           : `${number(flagged.length)} of ${number(items.length)} staged ${items.length === 1 ? 'row is' : 'rows are'} flagged: ${flagged.length === 1 ? 'it resembles' : 'they resemble'} a transaction on this account or another row of the file. Each has a recommendation, which you can change.`}
       </p>
-      <div className={`${form.actions} ${styles.text}`}>
-        <button type="button" className={controls.quietButton} onClick={onClose}>
-          Close without saving
-        </button>
-        <button type="button" className={controls.button} onClick={() => onStep(3)}>
-          Go on to confirm
-        </button>
-      </div>
       {flagged.length > 0 && (
         <>
           <h2 className={styles.heading}>Flagged rows</h2>
@@ -251,12 +268,12 @@ function ReviewList({
             columns={flaggedColumns}
             entries={flaggedEntries}
             emptyText="No rows are flagged."
-            classOf={(item) => (isOverridden(item) ? styles.overridden : undefined)}
+            classOf={(item) => `${styles.flagged} ${isOverridden(item) ? styles.overridden : ''}`}
           />
         </>
       )}
       <h2 className={styles.heading}>{flagged.length > 0 ? 'Other rows' : 'Rows of the file'}</h2>
-      <Toolbar>
+      <div className={styles.fields}>
         <SelectField label="Show" value={shown} onChange={(value) => setShown(value as Shown)}>
           {Object.entries(SHOWN).map(([value, { label }]) => (
             <option key={value} value={value}>
@@ -264,8 +281,22 @@ function ReviewList({
             </option>
           ))}
         </SelectField>
-      </Toolbar>
-      <DataList label="Rows of the file" columns={columns} entries={entries} emptyText="No rows like that." />
+      </div>
+      <DataList
+        label="Rows of the file"
+        columns={columns}
+        entries={entries}
+        emptyText={flagged.length === items.length ? 'Every row of the file is flagged.' : 'No rows like that.'}
+      />
+      {/* Stays at the lower edge, over the rows, so that the way on needs no scrolling back. */}
+      <div className={styles.bar}>
+        <button type="button" className={controls.quietButton} onClick={onClose}>
+          Close without saving
+        </button>
+        <button type="button" className={controls.button} onClick={() => onStep(3)}>
+          Go on to confirm
+        </button>
+      </div>
       {open && (
         <ReviewCategoryDialog
           item={open}
@@ -296,7 +327,7 @@ function categoryColumn(categories: Map<string, Category>, onCategory: (item: Re
           onClick={() => onCategory(item)}
         >
           <span className={styles.name}>{name ?? 'Choose category'}</span>
-          {name && item.because && <span className={list.small}>{REASONS[item.because]}</span>}
+          {name && item.because && <span className={`${list.small} ${styles.because}`}>{REASONS[item.because]}</span>}
         </button>
       )
     },
@@ -309,7 +340,12 @@ function amountColumn(currency: string): Column<ReviewItem> {
     width: '120px',
     phone: 'value',
     end: true,
-    cell: (item) => <span className={list.amount}>{formatMoney({ amount: item.amount, currency }, { signed: true })}</span>,
+    // As among the transactions: a plus and the accent for money coming in, a minus for money going out.
+    cell: (item) => (
+      <span className={styles.amount}>
+        <Amount money={{ amount: item.amount, currency }} signed tone={signOf(item.amount) > 0 ? 'in' : undefined} />
+      </span>
+    ),
   }
 }
 
@@ -331,16 +367,18 @@ function flaggedRowColumns(
   // Only flagged rows are in this list.
   const flag = (item: ReviewItem) => item.duplicate!
   return [
-    { header: 'Date', width: '96px', phone: 'detail', cell: (item) => formatDay(item.date) },
+    // Stacked, the day stands under the description, in the same cell.
+    { header: 'Date', width: '96px', phone: 'hidden', cell: (item) => formatDay(item.date) },
     {
       header: 'Staged row',
       width: 'minmax(0, 1fr)',
       phone: 'title',
       cell: (item) => (
         <>
-          {item.description}
+          <span className={styles.description}>{item.description}</span>
+          <span className={`${list.small} ${styles.stackedOnly}`}>{formatDay(item.date)}</span>
           <span className={list.small}>
-            <strong>{flag(item).kind === 'duplicate' ? 'Duplicate' : 'Possible duplicate'}</strong>
+            <strong className={styles.kind}>{flag(item).kind === 'duplicate' ? 'Duplicate' : 'Possible duplicate'}</strong>
             {`. Matched: ${signalsText(flag(item))}`}
           </span>
         </>
@@ -350,38 +388,49 @@ function flaggedRowColumns(
     {
       header: 'Resembles',
       width: 'minmax(0, 1fr)',
-      phone: 'detail',
+      phone: 'wide',
       cell: (item) => {
         const { match } = flag(item)
         return (
-          <>
-            <span className={list.phoneOnly}>Resembles </span>“{match.description}”
+          <span className={styles.match}>
+            <span className={`${list.small} ${styles.stackedOnly}`}>Resembles </span>
+            <span className={styles.description}>“{match.description}”</span>
             <span className={list.small}>
               {`${formatDay(match.date)}, ${formatMoney({ amount: match.amount, currency }, { signed: true })}, ${
                 match.where === 'file' ? 'another row of this file' : 'on this account'
               }`}
             </span>
-          </>
+          </span>
         )
       },
     },
     {
       header: 'Decision',
-      width: '150px',
+      width: '176px',
       phone: 'wide',
       cell: (item) => {
         const { recommendation } = flag(item)
         return (
           <span className={styles.decision}>
-            <select
-              className={`${controls.input} ${styles.choice}`}
+            {/* Two buttons side by side: one tap decides, and both choices are seen at once. */}
+            <span
+              className={styles.segments}
+              role="radiogroup"
               aria-label={`Decision for ${item.description}, ${formatDay(item.date)}`}
-              value={item.included ? 'import' : 'skip'}
-              onChange={(event) => onInclude(item, event.target.value === 'import')}
             >
-              <option value="skip">Skip</option>
-              <option value="import">Import</option>
-            </select>
+              {(['skip', 'import'] as const).map((value) => (
+                <label key={value} className={styles.segment}>
+                  <input
+                    type="radio"
+                    name={`decision ${item.id}`}
+                    value={value}
+                    checked={item.included === (value === 'import')}
+                    onChange={() => onInclude(item, value === 'import')}
+                  />
+                  <span>{DECISIONS[value]}</span>
+                </label>
+              ))}
+            </span>
             <span className={list.small}>
               Recommended: {DECISIONS[recommendation]}
               {isOverridden(item) && <strong className={styles.changed}> Overridden</strong>}
@@ -417,7 +466,12 @@ function reviewColumns(
       ),
     },
     { header: 'Date', width: '100px', phone: 'detail', cell: (item) => formatDay(item.date) },
-    { header: 'Description', width: 'minmax(0, 1fr)', phone: 'title', cell: (item) => item.description },
+    {
+      header: 'Description',
+      width: 'minmax(0, 1fr)',
+      phone: 'title',
+      cell: (item) => <span className={styles.description}>{item.description}</span>,
+    },
     { ...categoryColumn(categories, onCategory), width: '180px' },
     { ...amountColumn(currency), width: '140px' },
   ]

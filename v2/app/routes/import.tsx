@@ -1,12 +1,13 @@
 import { useIsMutating } from '@tanstack/react-query'
-import { useMemo, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { SelectField, TickField, Toolbar } from '../components/Controls.tsx'
+import { SelectField, TickField } from '../components/Controls.tsx'
 import controls from '../components/Controls.module.css'
 import { DataList, ON_WIDE_SCREENS, toEntries, type Column, type RowDetails } from '../components/DataList.tsx'
 import { ImportReview } from '../components/ImportReview.tsx'
 import styles from '../components/ImportReview.module.css'
 import form from '../components/NoteDialogs.module.css'
+import { leaves } from '../components/leave.ts'
 import notice from '../components/Notice.module.css'
 import { headerLink, LoadState, PageHeader } from '../components/Page.tsx'
 import { PagedList, useNextPage } from '../components/PagedList.tsx'
@@ -29,16 +30,55 @@ const LARGEST_FILE = 5 * 1024 * 1024
 /** Import: read and staged in the browser. Detect and flag: compared with the account and itself. Confirm: saved. */
 const STEPS = ['Import', 'Detect and flag', 'Confirm']
 
-function Steps({ step }: { step: 1 | 2 | 3 }) {
+type Step = 1 | 2 | 3
+
+/** The step that is shown is marked. With `onStep`, the steps before it are buttons that lead back. */
+function Steps({ step, onStep }: { step: Step; onStep?: (step: Step) => void }) {
   return (
     <ol className={styles.steps} aria-label="Steps of an import">
-      {STEPS.map((name, index) => (
-        <li key={name} className={index + 1 === step ? styles.current : undefined} aria-current={index + 1 === step ? 'step' : undefined}>
-          <span className={styles.number}>{index + 1}</span>
-          {name}
-        </li>
-      ))}
+      {STEPS.map((name, index) => {
+        const number = (index + 1) as Step
+        const inner = (
+          <>
+            <span className={styles.number}>{number}</span>
+            {name}
+          </>
+        )
+        return (
+          <li
+            key={name}
+            className={number === step ? styles.current : undefined}
+            aria-current={number === step ? 'step' : undefined}
+          >
+            {onStep && number < step ? (
+              <button type="button" className={styles.stepBack} aria-label={`Back to step ${number}: ${name}`} onClick={() => onStep(number)}>
+                {inner}
+              </button>
+            ) : (
+              inner
+            )}
+          </li>
+        )
+      })}
     </ol>
+  )
+}
+
+const fades = leaves(notice.leaving)
+const TOAST_MS = 8_000
+
+/** Said over the top of the page, so that nothing below moves. It goes away by itself. */
+function Toast({ role = 'status', onGone, children }: { role?: 'status' | 'alert'; onGone: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const timer = setTimeout(onGone, TOAST_MS)
+    return () => clearTimeout(timer)
+  }, [onGone])
+  return (
+    <div className={notice.toasts} data-popup>
+      <div ref={fades} className={notice.notice} role={role}>
+        {children}
+      </div>
+    </div>
   )
 }
 
@@ -74,13 +114,15 @@ export default function Import() {
     setFile({ number: ++opened.current, name: made.fileName, text: made.text })
   }
   const sampleButton = sample && (
-    <p className={styles.text}>
-      No bank file at hand?{' '}
+    <div className={styles.sample}>
+      <p>No bank file at hand?</p>
       <button type="button" className={controls.quietButton} onClick={openSample}>
         Try a made-up file
       </button>
-    </p>
+    </div>
   )
+  const forget = useCallback(() => setProblem(''), [])
+  const told = useCallback(() => setSaved(''), [])
 
   async function open(chosen: File | undefined) {
     if (!chosen) return
@@ -130,56 +172,56 @@ export default function Import() {
         </div>
       ) : (
         <>
-          {!file && (
-            <>
-              <Steps step={1} />
-              <p className={styles.text}>
-                Download a CSV file from your bank and choose it here. Its rows are then compared with what is on the
-                account, and you confirm before anything is saved. The file itself is not kept.
-              </p>
-            </>
-          )}
-          <Toolbar>
-            <SelectField label="Into account" value={account.id} onChange={(id) => !saving && setAccountId(id)}>
-              {mine.map(({ id, name, currency }) => (
-                <option key={id} value={id}>
-                  {name} ({currency})
-                </option>
-              ))}
-            </SelectField>
-            {!file && (
-              <label className={controls.field}>
-                CSV file from your bank
-                <input
-                  className={`${controls.input} ${styles.file}`}
-                  type="file"
-                  accept=".csv,.txt,.tsv,text/csv,text/plain"
-                  onChange={(event) => {
-                    void open(event.target.files?.[0])
-                    // So that choosing the same file again is a change.
-                    event.target.value = ''
-                  }}
-                />
-              </label>
-            )}
-          </Toolbar>
-          {!file && sampleButton}
           {problem && (
-            <p className={`${controls.error} ${styles.text}`} role="alert">
-              {problem}
-            </p>
+            <Toast role="alert" onGone={forget}>
+              <p>{problem}</p>
+            </Toast>
           )}
           {file ? (
             <FileReview
               key={file.number}
               account={account}
+              accountField={accountField(mine, account, (id) => !saving && setAccountId(id))}
               file={file}
               saving={saving}
               onClose={close}
             />
           ) : (
             <>
-              <SavedNotice message={saved} />
+              <Steps step={1} />
+              <p className={styles.text}>
+                Download a CSV file from your bank and choose it here. Its rows are then compared with what is on the
+                account, and you confirm before anything is saved. The file itself is not kept.
+              </p>
+              <div className={styles.fields}>
+                {accountField(mine, account, setAccountId)}
+                <div className={controls.field}>
+                  <span aria-hidden="true">CSV file from your bank</span>
+                  {/* The browser's own field lies unseen over the whole button, so a tap anywhere opens it. */}
+                  <label className={`${controls.button} ${styles.file}`}>
+                    Choose a file
+                    <input
+                      type="file"
+                      aria-label="CSV file from your bank"
+                      accept=".csv,.txt,.tsv,text/csv,text/plain"
+                      onChange={(event) => {
+                        void open(event.target.files?.[0])
+                        // So that choosing the same file again is a change.
+                        event.target.value = ''
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              {sampleButton}
+              {saved && (
+                <Toast onGone={told}>
+                  <p>{saved}</p>
+                  <Link to="/transactions" className={`${controls.quietButton} ${form.link}`}>
+                    See transactions
+                  </Link>
+                </Toast>
+              )}
               <EarlierImports phone={phone} onUndo={setUndoing} />
             </>
           )}
@@ -199,32 +241,38 @@ export default function Import() {
   )
 }
 
-function SavedNotice({ message }: { message: string }) {
-  if (!message) return null
+function accountField(mine: AccountDetails[], account: AccountDetails, onChange: (id: string) => void) {
   return (
-    <div className={notice.notice} role="status">
-      <p>{message}</p>
-      <Link to="/transactions" className={`${controls.quietButton} ${form.link}`}>
-        See transactions
-      </Link>
-    </div>
+    <SelectField label="Into account" value={account.id} onChange={onChange}>
+      {mine.map(({ id, name, currency }) => (
+        <option key={id} value={id}>
+          {name} ({currency})
+        </option>
+      ))}
+    </SelectField>
   )
 }
 
 function FileReview({
   account,
+  accountField,
   file,
   saving,
   onClose,
 }: {
   account: AccountDetails
+  accountField: ReactNode
   file: OpenFile
   saving: boolean
   onClose: (message?: string) => void
 }) {
   const [dateOrder, setDateOrder] = useState<DateOrder>()
   const [swap, setSwap] = useState(false)
-  const [step, setStep] = useState<1 | 2 | 3>(1)
+  const [step, setStep] = useState<Step>(1)
+  // Once the rows were compared, the review stays while step 1 is looked at again, with every choice.
+  const [reviewed, setReviewed] = useState('')
+  const [leftOutTold, setLeftOutTold] = useState(false)
+  const toldLeftOut = useCallback(() => setLeftOutTold(true), [])
   const read = useMemo(
     () => readBankFile(file.text, { currency: account.currency, dateOrder, swap }),
     [file, account.currency, dateOrder, swap],
@@ -239,10 +287,13 @@ function FileReview({
     return (
       <>
         <Steps step={1} />
-        <p className={`${controls.error} ${styles.text}`} role="alert">
-          {file.name}: {read.reason}
-        </p>
-        {closeButton}
+        <div className={styles.state} role="alert">
+          <p className={controls.error}>
+            {file.name}: {read.reason}
+          </p>
+          <p>Nothing was staged or saved.</p>
+        </div>
+        <div className={styles.bar}>{closeButton}</div>
       </>
     )
   }
@@ -250,7 +301,8 @@ function FileReview({
     return (
       <>
         <Steps step={1} />
-        <Toolbar>
+        <p className={styles.text}>{file.name}: one more thing is needed before its rows can be staged.</p>
+        <div className={styles.fields}>
           <SelectField
             label={`Which day is ${read.example} in this file?`}
             value=""
@@ -263,8 +315,8 @@ function FileReview({
               </option>
             ))}
           </SelectField>
-        </Toolbar>
-        {closeButton}
+        </div>
+        <div className={styles.bar}>{closeButton}</div>
       </>
     )
   }
@@ -274,55 +326,80 @@ function FileReview({
     return (
       <>
         <Steps step={1} />
-        <p className={`${controls.error} ${styles.text}`} role="alert">
-          This file has {rows.length.toLocaleString('en-CA')} rows. At most {MOST_ROWS.toLocaleString('en-CA')} can be
-          imported at once. Export fewer months.
-        </p>
-        {closeButton}
+        <div className={styles.state} role="alert">
+          <p className={controls.error}>
+            This file has {rows.length.toLocaleString('en-CA')} rows. At most {MOST_ROWS.toLocaleString('en-CA')} can be
+            imported at once. Export fewer months.
+          </p>
+        </div>
+        <div className={styles.bar}>{closeButton}</div>
       </>
     )
   }
   const fileKey = `${file.number} ${dateOrder ?? ''} ${swap}`
+  // Read in another way or for another account, it is another review.
+  const reviewKey = `${account.id} ${fileKey}`
   const staged = `${rows.length.toLocaleString('en-CA')} ${rows.length === 1 ? 'row' : 'rows'} staged`
+  const leftOut = problems.length === 1 ? '1 line is' : `${problems.length.toLocaleString('en-CA')} lines are`
   return (
     <>
-      <Steps step={step} />
-      <p className={styles.text}>
-        {file.name}: {staged}, read as: {format}.{step === 1 && ' Nothing is saved yet.'}
-      </p>
-      {step === 1 && problems.length > 0 && (
-        <div className={notice.notice} role="status">
-          <div>
-            <strong>
-              {problems.length === 1 ? '1 line is' : `${problems.length.toLocaleString('en-CA')} lines are`} left out:
-            </strong>
-            <ul className={styles.problems}>
-              {problems.slice(0, 5).map(({ line, reason }) => (
-                <li key={line}>
-                  Line {line}: {reason}
-                </li>
-              ))}
-              {problems.length > 5 && <li>and {(problems.length - 5).toLocaleString('en-CA')} more</li>}
-            </ul>
-          </div>
-        </div>
-      )}
-      {step < 3 && (
-        <Toolbar>
-          <TickField label="Swap in and out: this file shows what was spent as a plus" value={swap} onChange={(on) => !saving && setSwap(on)} />
-        </Toolbar>
-      )}
+      <Steps step={step} onStep={saving ? undefined : setStep} />
       {step === 1 ? (
-        <div className={`${form.actions} ${styles.text}`}>
-          {closeButton}
-          <button type="button" className={controls.button} disabled={rows.length === 0} onClick={() => setStep(2)}>
-            Detect duplicates
-          </button>
-        </div>
+        <>
+          <p className={`${styles.text} ${styles.fileLine}`}>
+            {file.name}: {staged}, read as: {format}.{problems.length > 0 && ` ${leftOut} left out.`} Nothing is saved yet.
+          </p>
+          {problems.length > 0 && !leftOutTold && (
+            <Toast onGone={toldLeftOut}>
+              <div>
+                <strong>{leftOut} left out:</strong>
+                <ul className={styles.problems}>
+                  {problems.slice(0, 5).map(({ line, reason }) => (
+                    <li key={line}>
+                      Line {line}: {reason}
+                    </li>
+                  ))}
+                  {problems.length > 5 && <li>and {(problems.length - 5).toLocaleString('en-CA')} more</li>}
+                </ul>
+              </div>
+            </Toast>
+          )}
+          <div className={styles.fields}>
+            {accountField}
+            <TickField
+              label="Swap in and out: this file shows what was spent as a plus"
+              value={swap}
+              onChange={(on) => !saving && setSwap(on)}
+            />
+          </div>
+          {rows.length === 0 && (
+            <p className={styles.state} role="status">
+              No row of this file can be imported.
+            </p>
+          )}
+          <div className={styles.bar}>
+            {closeButton}
+            <button
+              type="button"
+              className={controls.button}
+              disabled={rows.length === 0}
+              onClick={() => {
+                setReviewed(reviewKey)
+                setStep(2)
+              }}
+            >
+              Detect duplicates
+            </button>
+          </div>
+        </>
       ) : (
-        // Read in another way or for another account, it is another review.
+        <p className={`${styles.text} ${styles.fileLine}`}>
+          {file.name}, {staged}, into {account.name}.
+        </p>
+      )}
+      {(step > 1 || reviewed === reviewKey) && (
         <ImportReview
-          key={`${account.id} ${fileKey}`}
+          key={reviewKey}
           account={account}
           fileName={file.name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 200) || 'Bank file'}
           fileKey={fileKey}

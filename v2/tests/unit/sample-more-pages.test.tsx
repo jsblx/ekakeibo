@@ -152,7 +152,7 @@ test('on a phone, Import shows the earlier sample imports, and a chosen file goe
   fireEvent.change(screen.getByLabelText('CSV file from your bank'), { target: { files: [file] } })
   fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
   const flagged = within(await screen.findByRole('table', { name: 'Flagged rows' }))
-  fireEvent.change(flagged.getByRole('combobox'), { target: { value: 'skip' } })
+  fireEvent.click(flagged.getByRole('radio', { name: 'Skip' }))
   expect(flagged.getByText('Overridden')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
   expect(document.body.textContent).toContain('Recommendations overridden1')
@@ -178,7 +178,7 @@ test('Import reviews a chosen file with categories from the sample rules; saving
   // New rows are ticked. The other one resembles a sample transaction, and importing it is recommended.
   expect(ticks.map((tick) => tick.checked)).toEqual([true])
   const flagged = within(screen.getByRole('table', { name: 'Flagged rows' }))
-  expect(flagged.getAllByRole<HTMLSelectElement>('combobox').map((decision) => decision.value)).toEqual(['import'])
+  expect(flagged.getAllByRole<HTMLInputElement>('radio', { checked: true }).map((decision) => decision.value)).toEqual(['import'])
   await flagged.findByText('From a rule')
   expect(flagged.getByRole('button', { name: /^Category of Corner grocery.*Groceries$/ })).toBeTruthy()
 

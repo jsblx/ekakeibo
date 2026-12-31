@@ -88,7 +88,9 @@ async function confirmAndSave(page: Page, count: number) {
 const flagged = (page: Page) => page.getByRole('table', { name: 'Flagged rows' })
 const flaggedRow = (page: Page, text: string) => flagged(page).getByRole('row').filter({ hasText: text })
 const decision = (page: Page, description: string) =>
-  flagged(page).getByRole('combobox', { name: new RegExp(`^Decision for ${description},`) })
+  flagged(page).getByRole('radiogroup', { name: new RegExp(`^Decision for ${description},`) })
+const decide = (page: Page, description: string, choice: 'Skip' | 'Import') =>
+  decision(page, description).getByRole('radio', { name: choice }).check()
 /** The lines under the sum of step 3. */
 const expectSummary = async (page: Page, lines: Record<string, number>) => {
   for (const [name, count] of Object.entries(lines)) {
@@ -147,7 +149,7 @@ test.describe('in a wide window', () => {
     await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('Duplicate. Matched: date, amount, description')
     await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('another row of this file')
     await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('Recommended: Skip')
-    await expect(decision(page, 'KITE CAFE 77')).toHaveValue('skip')
+    await expect(decision(page, 'KITE CAFE 77').getByRole('radio', { name: 'Skip' })).toBeChecked()
     await expect(row(page, 'MADE-UP GROCER')).toContainText('From a rule')
     await expect(row(page, 'KITE CAFE 77')).toHaveCount(2)
     // One category for both rows of a merchant.
@@ -160,7 +162,7 @@ test.describe('in a wide window', () => {
     await expect(row(page, 'KITE CAFE 77').filter({ hasText: 'Dining out' })).toHaveCount(2)
     await page.getByRole('checkbox', { name: /Save BICYCLE REPAIR/ }).uncheck()
     // There were two coffees that day: the recommended skip is overridden.
-    await decision(page, 'KITE CAFE 77').selectOption('Import')
+    await decide(page, 'KITE CAFE 77', 'Import')
     await expect(flaggedRow(page, 'KITE CAFE 77')).toContainText('Overridden')
     await expectGoodLayout(page)
     await screenshot(page, 'import-review', { fullPage: false })
@@ -170,8 +172,8 @@ test.describe('in a wide window', () => {
     await expectSummary(page, { 'Rows staged': 6, 'To add': 5, 'Skipped as duplicates': 0, 'Recommendations overridden': 1 })
     await expectGoodLayout(page)
     await screenshot(page, 'import-confirm', { fullPage: false })
-    await page.getByRole('button', { name: 'Back to flagged rows' }).click()
-    await expect(decision(page, 'KITE CAFE 77')).toHaveValue('import')
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(decision(page, 'KITE CAFE 77').getByRole('radio', { name: 'Import' })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: /Save BICYCLE REPAIR/ })).not.toBeChecked()
     expect(posted).toEqual(['/api/imports/review'])
     await confirmAndSave(page, 5)
@@ -195,7 +197,7 @@ test.describe('in a wide window', () => {
     await page.getByRole('button', { name: 'Go on to confirm' }).click()
     await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 5, 'Recommendations overridden': 0 })
     await expect(page.getByRole('button', { name: 'Save 1 transaction' })).toBeVisible()
-    await page.getByRole('button', { name: 'Back to flagged rows' }).click()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
     await page.getByRole('button', { name: 'Close without saving' }).click()
 
     await page.goto(`${app.origin}/transactions`)
@@ -234,17 +236,17 @@ test.describe('in a wide window', () => {
     await expect(page.getByText(/^2 of 3 staged rows are flagged/)).toBeVisible()
     await expect(flaggedRow(page, 'Quartz Lamp Store')).toContainText('Duplicate. Matched: date, amount, description')
     await expect(flaggedRow(page, 'Quartz Lamp Store')).toContainText(/“Quartz Lamp Store”.*Aug\.? 1, 2031.*40\.00, on this account/)
-    await expect(decision(page, 'Quartz Lamp Store')).toHaveValue('skip')
+    await expect(decision(page, 'Quartz Lamp Store').getByRole('radio', { name: 'Skip' })).toBeChecked()
     const near = flaggedRow(page, 'Violet Ink Supply Online')
     await expect(near).toContainText('Possible duplicate. Matched: date (closely), amount, description (closely)')
     await expect(near).toContainText(/“Violet Ink Supply”.*Aug\.? 2, 2031.*9\.00, on this account/)
     await expect(near).toContainText('Recommended: Import')
-    await expect(decision(page, 'Violet Ink Supply Online')).toHaveValue('import')
+    await expect(decision(page, 'Violet Ink Supply Online').getByRole('radio', { name: 'Import' })).toBeChecked()
     await expect(flaggedRow(page, 'Amber Kiosk')).toHaveCount(0)
 
     // Both ways: the recommended import is skipped, the recommended skip is imported.
-    await decision(page, 'Violet Ink Supply Online').selectOption('Skip')
-    await decision(page, 'Quartz Lamp Store').selectOption('Import')
+    await decide(page, 'Violet Ink Supply Online', 'Skip')
+    await decide(page, 'Quartz Lamp Store', 'Import')
     await expect(flagged(page).getByText('Overridden')).toHaveCount(2)
     await expectGoodLayout(page)
     await screenshot(page, 'import-overridden', { fullPage: false })
@@ -276,7 +278,10 @@ test.describe('in a wide window', () => {
     await detect(page)
     await expect(row(page, 'Paper Lantern')).toContainText(/\+₱1,250\.50/)
     await expect(row(page, 'Paper Lantern')).toContainText(/Apr\.? 3, 2031/)
+    // How the file is read is chosen in step 1, which the steps lead back to.
+    await page.getByRole('button', { name: 'Back to step 1: Import' }).click()
     await page.getByRole('checkbox', { name: /^Swap in and out/ }).check()
+    await detect(page)
     await expect(row(page, 'Paper Lantern')).toContainText(/-₱1,250\.50/)
     await expect(row(page, 'Refund')).toContainText(/\+₱20\.00/)
 
@@ -293,7 +298,7 @@ test.describe('in a wide window', () => {
     await page.getByRole('button', { name: 'Save 2 transactions' }).click()
     await expect(page.getByRole('alert')).toContainText('saved already')
     problems.length = 0 // The browser logs both failures by itself.
-    await page.getByRole('button', { name: 'Back to flagged rows' }).click()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
     await page.getByRole('button', { name: 'Close without saving' }).click()
     await expect(row(page, 'card.csv')).toContainText('2')
   })
@@ -406,7 +411,7 @@ test.describe('at the size of a phone', () => {
     await expect(page.getByText(/^2 of 3 staged rows are flagged/)).toBeVisible()
     await expect(flaggedRow(page, 'Paper Boat')).toContainText('Recommended: Skip')
     await expect(flaggedRow(page, 'Paper Boat')).toContainText('-C$12.00')
-    await decision(page, 'Paper Boat').selectOption('Import')
+    await decide(page, 'Paper Boat', 'Import')
     await expect(flaggedRow(page, 'Paper Boat')).toContainText('Overridden')
     await page.getByRole('button', { name: /^Category of Glass Pier/ }).click()
     await page.getByRole('dialog').getByLabel('Category').selectOption('Dining out')
@@ -575,7 +580,7 @@ test.describe('at the size of a phone', () => {
     await narrowed('import-duplicates-phone')
     // On the phone's width, the skip is overridden and the row is among those to save.
     await page.setViewportSize(viewport)
-    await decision(page, 'Copper Kettle').selectOption('Import')
+    await decide(page, 'Copper Kettle', 'Import')
     await expect(flaggedRow(page, 'Copper Kettle')).toContainText('Overridden')
     await page.getByRole('button', { name: 'Go on to confirm' }).click()
     await expectSummary(page, { 'To add': 1, 'Skipped as duplicates': 0, 'Recommendations overridden': 1 })
@@ -613,8 +618,8 @@ for (const [name, size] of [
     await expectGoodLayout(page)
     await screenshot(page, `import-sample-flagged-${size.width}`)
     // One of each is overridden.
-    await flagged(page).getByRole('combobox').filter({ has: page.locator('option:checked', { hasText: 'Import' }) }).first().selectOption('Skip')
-    await decision(page, 'Parking meter').selectOption('Import')
+    await flagged(page).getByRole('radiogroup').filter({ has: page.getByRole('radio', { name: 'Import', checked: true }) }).first().getByRole('radio', { name: 'Skip' }).check()
+    await decide(page, 'Parking meter', 'Import')
     await expect(flagged(page).getByText('Overridden')).toHaveCount(2)
     await page.getByRole('button', { name: 'Go on to confirm' }).click()
     await expectSummary(page, { 'Rows staged': 15, 'To add': 8, 'Skipped as duplicates': 7, 'Recommendations overridden': 2 })

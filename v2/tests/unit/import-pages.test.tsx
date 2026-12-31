@@ -171,8 +171,11 @@ test('a file that is being looked through stays, with every choice, when the wid
   fireEvent.change(fileInput()!, { target: { files: [file] } })
   fireEvent.click(await screen.findByRole('button', { name: 'Detect duplicates' }))
   const tick = await screen.findByRole<HTMLInputElement>('checkbox', { name: /Save Kite Cafe/ })
+  // How the file is read is chosen in step 1, which the steps lead back to.
+  fireEvent.click(screen.getByRole('button', { name: 'Back to step 1: Import' }))
   fireEvent.click(screen.getByRole('checkbox', { name: /^Swap in and out/ }))
   // Read in the other way, it is another review.
+  fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
   fireEvent.click(await screen.findByRole('checkbox', { name: /Save Kite Cafe/ }))
   fireEvent.change(screen.getByRole('combobox', { name: 'Show' }), { target: { value: 'uncategorized' } })
   expect(tick).toBeTruthy()
@@ -180,9 +183,13 @@ test('a file that is being looked through stays, with every choice, when the wid
   for (const narrow of [true, false]) {
     resize(narrow)
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Save Kite Cafe/ }).checked).toBe(false)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^Swap in and out/ }).checked).toBe(true)
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Show' }).value).toBe('uncategorized')
     expect(screen.getByRole('button', { name: 'Close without saving' })).toBeTruthy()
+    // Step 1 and back: the way the file is read and the choices of the review are both kept.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to step 1: Import' }))
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^Swap in and out/ }).checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Save Kite Cafe/ }).checked).toBe(false)
     expect(screen.queryByText(/on a computer/)).toBeNull()
   }
   expect(asked.filter((request) => request === 'POST imports/review')).toHaveLength(2)
@@ -322,7 +329,7 @@ test('the chosen account, the date order and a category set by hand stay when th
   const before = reviews()
   for (const narrow of [true, false]) {
     resize(narrow)
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Into account' }).value).toBe('b')
+    expect(screen.getByText(/into Made-up Wallet\./)).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Category of Kite Cafe.*Dining out$/ })).toBeTruthy()
     expect(screen.queryByRole('combobox', { name: /Which day is/ })).toBeNull()
     expect(screen.getByRole('table', { name: 'Rows of the file' }).textContent).toContain(day)
@@ -608,10 +615,11 @@ test.each([false, true])(
     expect(twice).toContain('Duplicate. Matched: date, amount, description')
     expect(twice).toContain('another row of this file')
     expect(twice).toContain('Recommended: Skip')
-    const decision = (name: RegExp) => flagged.getByRole<HTMLSelectElement>('combobox', { name })
-    expect(decision(/^Decision for Kite Cafe,/).value).toBe('skip')
-    expect(decision(/^Decision for Kite Cafe Market,/).value).toBe('import')
-    expect(decision(/^Decision for Paper Boat,/).value).toBe('skip')
+    const decision = (name: RegExp) => within(flagged.getByRole('radiogroup', { name }))
+    const chosen = (name: RegExp) => decision(name).getByRole<HTMLInputElement>('radio', { checked: true }).value
+    expect(chosen(/^Decision for Kite Cafe,/)).toBe('skip')
+    expect(chosen(/^Decision for Kite Cafe Market,/)).toBe('import')
+    expect(chosen(/^Decision for Paper Boat,/)).toBe('skip')
     // The row that is not flagged keeps its tick, in the other list.
     const others = within(screen.getByRole('table', { name: 'Rows of the file' }))
     expect(others.getAllByRole('row')).toHaveLength(3) // the header, the month and the row
@@ -619,8 +627,8 @@ test.each([false, true])(
     expect(screen.queryByText('Overridden')).toBeNull()
 
     // Overridden both ways: import a recommended skip, skip a recommended import.
-    fireEvent.change(decision(/^Decision for Kite Cafe,/), { target: { value: 'import' } })
-    fireEvent.change(decision(/^Decision for Kite Cafe Market,/), { target: { value: 'skip' } })
+    fireEvent.click(decision(/^Decision for Kite Cafe,/).getByRole('radio', { name: 'Import' }))
+    fireEvent.click(decision(/^Decision for Kite Cafe Market,/).getByRole('radio', { name: 'Skip' }))
     expect(flagged.getAllByText('Overridden')).toHaveLength(2)
     expect(flagged.getAllByRole('row').filter((row) => row.textContent.includes('Overridden'))).toHaveLength(2)
 
@@ -632,7 +640,7 @@ test.each([false, true])(
       expect(summary()).toContain(line)
     }
     expect(summary()).toContain('-C$32.00')
-    fireEvent.click(screen.getByRole('button', { name: 'Back to flagged rows' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(step()).toBe('2Detect and flag')
     expect(screen.getAllByText('Overridden')).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Go on to confirm' }))
