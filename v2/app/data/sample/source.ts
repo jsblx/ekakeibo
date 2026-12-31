@@ -15,6 +15,8 @@ import { ACCOUNTS, budgetSteps, jointCategory, JOINT_RULES, makeRecords, OPENING
 import { sampleReport } from './reports.ts'
 import { SAMPLE_PERSON, sampleSharing } from './sharing.ts'
 import { sampleTransfers } from './transfers.ts'
+import { readWhole, sampleWholeFile } from './whole.ts'
+import { WHOLE_FILE_TYPE } from '../whole-file.ts'
 
 export const PAGE_SIZE = 100
 
@@ -28,6 +30,15 @@ interface NewPayment {
   note?: string
   isNote?: boolean
   parts?: { amount: string; categoryId: string | null; note?: string | null }[] | null
+}
+
+/** What `work` gives, or why it failed, as an answer that is waited for. */
+function attempt<T>(work: () => T): Promise<T> {
+  try {
+    return Promise.resolve(work())
+  } catch (error) {
+    return Promise.reject(error as Error)
+  }
 }
 
 /** Whose the joint account is. */
@@ -128,6 +139,17 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
   const sharing = sampleSharing(transactions)
   const transfers = sampleTransfers(transactions, looseEntries)
   const holdings = sampleHoldings(today)
+  /** Every entry of a project, page after page. */
+  function allEntries(id: string) {
+    const all = []
+    let cursor: string | undefined
+    do {
+      const page = projects.entries(id, cursor)
+      all.push(...page.items)
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    return all
+  }
   /** The imports saved in this session, newest first. */
   const savedImports: SavedImport[] = []
 
@@ -563,6 +585,39 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     },
     signOut: () => Promise.resolve(),
     exportFile: () => Promise.resolve(new Blob([], { type: XLSX_TYPE })),
+    // The sample books in the format of the real file. Holdings stay out, as in the real app.
+    exportWhole: () => {
+      const file = sampleWholeFile({
+        today,
+        transactions,
+        looseEntries,
+        categories,
+        favourites,
+        projects: projects.list.map((project) => ({ project, entries: allEntries(project.id) })),
+        sharing,
+        imports: earlierImports(today, transactions, savedImports).items,
+        rules: categoryRules(),
+      })
+      return Promise.resolve(new Blob([JSON.stringify(file)], { type: WHOLE_FILE_TYPE }))
+    },
+    // A rehearsal: read and checked as the server does it, with the books taken as blank. Nothing is kept.
+    rehearsesWholeImport: true,
+    checkWholeImport: (text) =>
+      attempt(() => {
+        const { summary, unplaced } = readWhole(text)
+        return {
+          summary: { ...summary, people: summary.people.map((named, index) => ({ ...named, exists: index === 0 })) },
+          blank: true,
+          cannotPlace: unplaced,
+        }
+      }),
+    importWhole: (text) =>
+      attempt(() => {
+        const { summary, unplaced } = readWhole(text)
+        if (unplaced.length) throw new Error('Some of this file cannot be placed, so nothing was imported.')
+        const figures = { counts: summary.counts, accountTotals: summary.accountTotals }
+        return { file: figures, database: figures }
+      }),
 
     savesHoldings: true,
     sampleBankFile: () => {

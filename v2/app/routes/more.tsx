@@ -8,8 +8,7 @@ import { PageHeader, Problem } from '../components/Page.tsx'
 import { TextDialog } from '../components/SharingDialogs.tsx'
 import buttons from '../components/TransferDialogs.module.css'
 import { useCategoryDetails, useProjects } from '../data/books.ts'
-import { formatDay, today } from '../data/dates.ts'
-import { useCategoryRules, useImports, useRuleSuggestions } from '../data/imports.ts'
+import { useCategoryRules, useRuleSuggestions } from '../data/imports.ts'
 import type { Group, Person } from '../data/sharing-types.ts'
 import { useAccountDetails, useGroups, usePerson, useSignOut } from '../data/sharing.ts'
 import styles from './more.module.css'
@@ -26,11 +25,9 @@ export default function More() {
   const categories = useCategoryDetails().data
   const accounts = useAccountDetails().data
   const groups = useGroups().data
-  const imports = useImports().data
   const rules = useCategoryRules().data
   const suggested = useRuleSuggestions().data
 
-  const lastImport = imports?.pages[0]?.items[0]
   // Each word is left out until its figure is known.
   const words: Record<string, string | undefined> = {
     '/reports': 'How the year is going',
@@ -41,12 +38,9 @@ export default function More() {
     '/net-worth': 'Investments, loans, assets',
     '/sharing':
       accounts && groups && `${count(accounts.length, 'account', 'accounts')}, ${count(groups.length, 'group', 'groups')}`,
-    '/export': 'A copy as a spreadsheet',
+    '/import-export': 'All your books as one file',
     ...(isSample && { '/sign-in-preview': 'As the built server shows it' }),
     '/ask': 'A question about your books, answered by Claude',
-    // The day by the clock of the device, as in Import itself.
-    '/import':
-      imports && (lastImport ? `Last file: ${formatDay(today(new Date(lastImport.savedAt)))}` : 'Nothing imported yet'),
     '/category-rules':
       rules &&
       suggested &&
@@ -55,10 +49,9 @@ export default function More() {
 
   const page = (to: string) => ({ to, label: MORE_ITEMS.find((item) => item.to === to)!.label })
   const pages = [
-    ...MORE_ITEMS.filter(({ to }) => to !== '/import' && to !== '/export'),
+    ...MORE_ITEMS.filter(({ to }) => to !== '/import-export'),
     { to: '/sharing', label: 'Accounts and sharing' },
-    page('/import'),
-    page('/export'),
+    page('/import-export'),
     { to: '/ask', label: 'Ask' },
   ]
   const bigger = [{ to: '/category-rules', label: 'Category rules' }]

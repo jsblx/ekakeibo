@@ -13,7 +13,7 @@ const PAGES = [
   ['/net-worth', 'Net worth'],
   ['/projects', 'Projects'],
   ['/import', 'Import'],
-  ['/export', 'Export'],
+  ['/import-export', 'Import and export'],
   ['/ask', 'Ask'],
 ] as const
 
@@ -76,14 +76,13 @@ test('a question on the Ask page goes to our own server and its answer is shown'
 
 test('a download and a chosen file work under the policy', async ({ page }) => {
   const refused = await watchPolicy(page)
-  await page.goto('/export')
-  await expect(page.getByRole('heading', { level: 1, name: 'Export' })).toBeVisible()
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: /^Download/ }).first().click(),
-  ])
-  expect(download.suggestedFilename()).toMatch(/\.xlsx$/)
-  expect(await download.failure()).toBeNull()
+  await page.goto('/import-export')
+  await expect(page.getByRole('heading', { level: 1, name: 'Import and export' })).toBeVisible()
+  for (const [button, name] of [['Download everything', /\.json$/], [/^Download \w+ file$/, /\.xlsx$/]] as const) {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).click()])
+    expect(download.suggestedFilename()).toMatch(name)
+    expect(await download.failure()).toBeNull()
+  }
 
   await page.goto('/import')
   await page.locator('input[type=file]').first().setInputFiles({

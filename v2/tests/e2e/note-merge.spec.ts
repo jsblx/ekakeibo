@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { today } from '../../app/data/dates.ts'
 import { addMadeUpBooks, OWNER } from '../../scripts/made-up-books.ts'
-import { expectGoodLayout, screenshot, searchField, signIn, startApp, type RunningApp } from './running-app.ts'
+import { expectGoodLayout, hold, screenshot, searchField, signIn, startApp, type RunningApp } from './running-app.ts'
 
 // A note placeholder from the payment drawer to the import that replaces it: entered with an amount and
 // two parts, matched by a row of the bank, and merged or, if the person says so, left beside a new
@@ -27,6 +27,24 @@ const summary = (page: Page, name: string) =>
  * was after a reload.
  */
 async function go(page: Page, name: 'Transactions' | 'Import') {
+  if (name === 'Import') {
+    // From the plus of Transactions: its small button on a wide screen, holding it on a phone.
+    await go(page, 'Transactions')
+    // While something is searched for, the header has only the search field.
+    const search = page.getByRole('searchbox', { name: 'Search descriptions' })
+    if (await search.isVisible()) {
+      await search.fill('')
+      await search.press('Escape')
+    }
+    const plus = page.getByRole('button', { name: 'Add transaction', exact: true })
+    await expect(plus).toBeVisible()
+    const menu = page.getByRole('button', { name: 'More ways to add' })
+    if (await menu.isVisible()) await menu.click()
+    else await hold(plus)
+    await page.getByRole('dialog', { name: 'More ways to add' }).getByRole('button', { name: 'Import transactions' }).click()
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    return
+  }
   const link = page.getByRole('link', { name, exact: true }).filter({ visible: true }).first()
   const more = page.getByRole('link', { name: 'More', exact: true })
   await expect(link.or(more).first()).toBeVisible()

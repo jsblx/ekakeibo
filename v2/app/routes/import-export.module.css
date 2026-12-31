@@ -65,3 +65,66 @@
   gap: var(--space-3);
   padding: 0 var(--space-4);
 }
+
+/* The band over each of the three parts, as on More. */
+.band {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  background-color: var(--color-band);
+  font-size: var(--text-group);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .band {
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}
+
+/* What a chosen file holds, and what the books hold after it. */
+.found {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 60ch;
+  margin-top: var(--space-4);
+}
+
+.found p {
+  margin: 0;
+}
+
+.sub {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plain {
+  margin: 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare th,
+.compare td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--color-band);
+  text-align: left;
+  font-weight: 400;
+}
+
+.compare thead th {
+  font-weight: 600;
+}

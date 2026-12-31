@@ -1,4 +1,4 @@
-import { api, ApiError, apiFile } from './api.ts'
+import { api, ApiError, apiFile, apiSendFile } from './api.ts'
 import type { CategoryDetails } from './books-types.ts'
 import { today } from './dates.ts'
 import { XLSX_TYPE } from './export-file.ts'
@@ -7,6 +7,7 @@ import type { Project, ProjectEntryPage } from './project-types.ts'
 import type { ForecastReport, ReportFrame } from './report-types.ts'
 import type { AccountDetails, Group, Invitation } from './sharing-types.ts'
 import type { Split, TransferSide, TransferSuggestion } from './transfer-types.ts'
+import { WHOLE_FILE_TYPE, type WholeImportCheck, type WholeImportResult } from './whole-file.ts'
 import type {
   AccountSummary,
   BudgetList,
@@ -93,6 +94,9 @@ export function createServerSource(): DataSource {
     change: ({ method, path, body }, headers) => api(method, path, body, undefined, headers),
     signOut: (path) => api('POST', path),
     exportFile: (currency, day) => apiFile(withQuery('export', { currency, today: day }), XLSX_TYPE),
+    exportWhole: (day) => apiFile(withQuery('whole-export', { today: day }), WHOLE_FILE_TYPE),
+    checkWholeImport: (text) => apiSendFile<WholeImportCheck>('whole-import/check', text),
+    importWhole: (text) => apiSendFile<WholeImportResult>('whole-import', text),
 
     // Holdings are not on the server yet.
     savesHoldings: false,
@@ -139,6 +143,9 @@ export function createUnavailableSource(): DataSource {
     change: fail,
     signOut: fail,
     exportFile: fail,
+    exportWhole: fail,
+    checkWholeImport: fail,
+    importWhole: fail,
     savesHoldings: false,
     getNetWorth: fail,
     saveHolding: fail,

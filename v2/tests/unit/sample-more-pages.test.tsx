@@ -8,8 +8,8 @@ import { createSampleSource } from '../../app/data/sample/source.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
 import Categories from '../../app/routes/categories.tsx'
 import CategoryRules from '../../app/routes/category-rules.tsx'
-import Export from '../../app/routes/export.tsx'
 import Import from '../../app/routes/import.tsx'
+import ImportExport from '../../app/routes/import-export.tsx'
 
 /** The pages behind More with the sample data alone: nothing here may ask a server. */
 
@@ -198,8 +198,8 @@ test('Import reviews a chosen file with categories from the sample rules; saving
   noError()
 })
 
-test('Export opens with the currencies of the sample accounts and downloads a file without an error', async () => {
-  show(<Export />)
+test('Import and export: the spreadsheet of a currency is downloaded from the sample books without an error', async () => {
+  show(<ImportExport />)
   const download = await screen.findByRole('button', { name: 'Download CAD file' })
   const currencies = within(screen.getByRole('group', { name: 'Currency' })).getAllByRole('button')
   expect(currencies.map((one) => one.textContent)).toEqual(expect.arrayContaining(['CAD', 'PHP', 'USD']))
@@ -209,4 +209,52 @@ test('Export opens with the currencies of the sample accounts and downloads a fi
   expect(saved[0]!.type).toContain('spreadsheetml')
   await vi.waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download CAD file' }).disabled).toBe(false))
   noError()
+})
+
+const chooseBooks = (text: string) =>
+  fireEvent.change(screen.getByLabelText('File with all books'), {
+    target: { files: [new File([text], 'sample-books.json', { type: 'application/json' })] },
+  })
+
+test('Import and export: the sample books go out as one file, and importing it is a rehearsal that keeps nothing', async () => {
+  show(<ImportExport />)
+  expect(screen.getByRole('note').textContent).toBe('Sample books: this is a rehearsal, nothing is kept')
+  expect(screen.getByText(/holdings of net worth stay out, as in the real app/)).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Download everything' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Your books were downloaded as one file.')
+  expect(saved).toHaveLength(1)
+  const text = await saved[0]!.text()
+
+  // What it holds, before anything: the books count as blank.
+  chooseBooks(text)
+  const found = within(await screen.findByRole('region', { name: 'What the file holds' }))
+  expect(found.getByText('5 accounts')).toBeTruthy()
+  expect(found.getByText(/^[\d,]+ transactions$/)).toBeTruthy()
+  expect(found.getByText(/^Transactions from .* to .*\.$/)).toBeTruthy()
+  expect(found.getByText('Sample Person, sample.person@example.com (exported the file; becomes you)')).toBeTruthy()
+  expect(found.getByText('Robin Sample, robin.sample@example.com (has not signed in here yet)')).toBeTruthy()
+  expect(found.queryByRole('alert')).toBeNull()
+
+  fireEvent.click(found.getByRole('button', { name: 'Confirm' }))
+  const after = within(await screen.findByRole('region', { name: 'After the import' }))
+  expect(after.getByText('Rehearsed. The file would load as below; nothing was kept.')).toBeTruthy()
+  const rows = after.getAllByRole('row').slice(1)
+  expect(rows.length).toBeGreaterThan(10)
+  for (const row of rows) expect(row.textContent).toMatch(/Matches$/)
+  expect(after.getByRole('row', { name: /^Total of Everyday Chequing -?C\$[\d,]+\.\d\d / })).toBeTruthy()
+  expect(after.getByRole('row', { name: /^Total of Peso Savings -?₱/ })).toBeTruthy()
+  noError()
+})
+
+test.each([
+  ['damaged', '{"format": "ekakeibo-books", ', 'This file cannot be read. It is damaged or not an eKakeibo books file.'],
+  ['wrong-version', JSON.stringify({ format: 'ekakeibo-books', version: 0 }), 'This file has format version 0, which this app does not know.'],
+  ['newer', JSON.stringify({ format: 'ekakeibo-books', version: 2 }), 'This file is from a newer version of the app. Update the app, then import it again.'],
+])('Import and export: a %s file shows the plain message, read with the sample books as in the real app', async (_kind, text, message) => {
+  show(<ImportExport />)
+  chooseBooks(text)
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+  expect(screen.queryByRole('region', { name: 'What the file holds' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
 })

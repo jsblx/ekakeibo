@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Nav } from '../../app/components/Nav.tsx'
-import { formatDay } from '../../app/data/dates.ts'
 import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
@@ -100,7 +99,10 @@ test('More lists each page with a word on what is behind it, and who is signed i
   expect(described('Categories')).toBe('2 items')
   expect(described('Projects')).toBe('2 projects')
   await screen.findByText('1 rule')
-  expect(described('Import')).toBe('Nothing imported yet')
+  // One entry for the whole app; the import of bank files is on Transactions.
+  expect(described('Import and export')).toBe('All your books as one file')
+  expect(screen.queryByRole('link', { name: 'Import' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Export' })).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Alex' }), { detail: 1 })
   expect(screen.getByText('Household, with Sam')).toBeTruthy()
@@ -143,18 +145,6 @@ test('on a bigger screen, category rules are written and changed', async () => {
   expect(screen.getByRole('button', { name: 'Add rule' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Actions for corner grocery' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Back to Import' })).toBeTruthy()
-})
-
-test('More names the day of the last file as Import does, by the clock of the device', async () => {
-  vi.stubEnv('TZ', 'Asia/Manila')
-  // The evening of 1 December in London is already 2 December there.
-  vi.stubGlobal('fetch', (url: string) => {
-    const path = new URL(url, 'http://app').pathname.replace('/api/', '')
-    const imports = { items: [{ id: 'i', savedAt: '2026-12-01T18:00:00.000Z' }], nextCursor: null }
-    return Promise.resolve(Response.json(path === 'imports' ? imports : (ANSWERS[path] ?? [])))
-  })
-  show(<More />)
-  await screen.findByText(`Last file: ${formatDay('2026-12-02')}`)
 })
 
 test('More says all pages are here once it is scrolled', async () => {

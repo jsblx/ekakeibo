@@ -88,11 +88,30 @@ export async function api<T = void>(
   return answer as T
 }
 
+/** Sends a file as its text. Where the server refuses it in words of its own, those are the message. */
+export async function apiSendFile<T>(path: string, text: string): Promise<T> {
+  const response = await request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Today': today() },
+    body: text,
+  })
+  const answer = (await response.json().catch(() => null)) as T | { error?: string; message?: unknown } | null
+  if (!response.ok) {
+    const error = refusal(response.status, answer)
+    const said = (answer as { message?: unknown } | null)?.message
+    if (typeof said === 'string') error.message = said
+    throw error
+  }
+  if (answer === null) throw new ApiError(0)
+  return answer as T
+}
+
 /** A file from our server, of this type and no other. */
 export async function apiFile(path: string, type: string): Promise<Blob> {
   const response = await request(path, {})
   if (!response.ok) throw refusal(response.status, await response.json().catch(() => null))
-  if (response.headers.get('Content-Type') !== type) throw new ApiError(0)
+  // Without what may follow the type, such as the character set.
+  if (response.headers.get('Content-Type')?.split(';')[0] !== type) throw new ApiError(0)
   // The connection can also break half way through the file.
   return response.blob().catch(() => Promise.reject(new ApiError(0)))
 }
