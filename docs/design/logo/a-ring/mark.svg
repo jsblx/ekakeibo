@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ring of two, mark for light grounds">
+  <path d="M374.6 191.5A135 135 0 0 1 191.5 374.6" stroke="#3b4a22" fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M137.4 320.5A135 135 0 0 1 320.5 137.4" stroke="#8fa266" fill="none" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="34" fill="#3b4a22"/>
+</svg>
