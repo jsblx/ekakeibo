@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import Export from '../../app/routes/export.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 const api = vi.hoisted(() => ({ apiFile: vi.fn() }))
 const accounts = vi.hoisted(() => ({
@@ -38,9 +40,11 @@ function page() {
   const client = new QueryClient()
   const tree = () => (
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <Export />
-      </MemoryRouter>
+      <DataContext value={moreFromServer()}>
+        <MemoryRouter>
+          <Export />
+        </MemoryRouter>
+      </DataContext>
     </QueryClientProvider>
   )
   const view = render(tree())

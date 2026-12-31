@@ -12,7 +12,7 @@ const onEdit = vi.fn<(id: string) => void>()
 const onStar = vi.fn<(id: string) => void>()
 const columns: Column<Line>[] = [
   { header: 'Name', width: '1fr', phone: 'title', cell: (line) => line.id },
-  { header: 'Amount', width: '100px', phone: 'value', cell: () => 'CAD 1.00' },
+  { header: 'Amount', width: '100px', phone: 'value', cell: () => 'C$1.00' },
 ]
 const entries = toEntries([{ id: 'Coffee' }, { id: 'Rent' }])
 
@@ -25,7 +25,7 @@ const list = () =>
       emptyText="Nothing"
       rowOf={(line) => ({
         name: line.id,
-        about: 'CAD 1.00',
+        about: 'C$1.00',
         facts: [['Spent', `${line.id} money`]],
         actions: [
           { label: 'Edit', onSelect: () => onEdit(line.id) },
@@ -143,7 +143,7 @@ test('a screen reader finds a button for the actions, which needs no holding', (
   fireEvent.click(within(menu('Rent')!).getByRole('button', { name: 'Add to favourites' }))
   expect(onStar).toHaveBeenCalledWith('Rent')
   // The row says what it amounts to.
-  expect(document.getElementById(row('Rent').getAttribute('aria-describedby')!)!.textContent).toBe('CAD 1.00')
+  expect(document.getElementById(row('Rent').getAttribute('aria-describedby')!)!.textContent).toBe('C$1.00')
 })
 
 test('a list that is answered one row at a time has its first row open, and then the next one', () => {

@@ -1,17 +1,42 @@
 import { addMonths, formatShortMonth, monthsFrom } from '../data/dates.ts'
-import { absolute, larger, negate, percentOf, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
-import type { CashFlowMonth, CashFlowTotal } from '../data/types.ts'
+import { barPlaces } from '../data/graph-scale.ts'
+import {
+  absolute,
+  addAmounts,
+  larger,
+  negate,
+  percentOf,
+  signOf,
+  splitMoney,
+  subtract,
+  type Currency,
+} from '../data/money.ts'
+import type { CashFlowLine, CashFlowMonth, CashFlowTotal } from '../data/types.ts'
 import styles from './CashFlowGraph.module.css'
+import { CashFlowYear } from './CashFlowYear.tsx'
 import { Money } from './Money.tsx'
+import { GraphSwitch, HeroMore } from './Page.tsx'
+import { cutSaid, ScaleCut } from './ScaleCut.tsx'
 
-/** What is under the figure of Cash Flow: what came in and went out, or what was kept month by month. */
-export type GraphView = 'flow' | 'month'
+/**
+ * What is under the figure of Cash Flow: what came in and went out, what was kept month by month, or
+ * the spending by category as a waffle.
+ */
+const GRAPH_VIEWS = ['flow', 'month', 'waffle'] as const
+export type GraphView = (typeof GRAPH_VIEWS)[number]
+
+const NAMES: Record<GraphView, string> = { flow: 'In and Out', month: 'Monthly', waffle: 'Breakdown' }
+
+/** The one that a tap goes to. */
+export const nextView = (view: GraphView) => GRAPH_VIEWS[(GRAPH_VIEWS.indexOf(view) + 1) % GRAPH_VIEWS.length]!
 
 interface Props {
   view: GraphView
   onView: (view: GraphView) => void
   /** The sums of the month that is shown. */
   total: CashFlowTotal
+  /** The lines of the month in the currency of `total`. */
+  lines: CashFlowLine[]
   month: string
   thisMonth: string
   firstMonth: string
@@ -19,21 +44,129 @@ interface Props {
   months: CashFlowMonth[] | undefined
 }
 
-export function CashFlowGraph({ view, onView, ...shown }: Props) {
+export function CashFlowGraph({ view, onView, lines, ...shown }: Props) {
   return (
     <>
       {/* Of one height, so that nothing below moves when the graph changes. */}
-      <div className={styles.view}>{view === 'flow' ? <InAndOut total={shown.total} /> : <ByMonth {...shown} />}</div>
-      <div className={styles.switch} role="group" aria-label="Graph">
-        <button type="button" aria-pressed={view === 'flow'} onClick={() => onView('flow')}>
-          In and out
-        </button>
-        <button type="button" aria-pressed={view === 'month'} onClick={() => onView('month')}>
-          Month by month
-        </button>
-        <span aria-hidden="true">Tap to switch</span>
+      <div className={styles.view}>
+        {view === 'flow' ? <InAndOut total={shown.total} /> : view === 'month' ? <ByMonth {...shown} /> : <Breakdown lines={lines} />}
       </div>
+      {/* One name, and a dot for each graph: a tap goes to the next. */}
+      <div className={styles.switch}>
+        <GraphSwitch views={GRAPH_VIEWS.map((one) => [one, NAMES[one]] as const)} view={view} onView={onView} />
+      </div>
+      {/* Under the graph while it fills the page. */}
+      <HeroMore>
+        {shown.months && (
+          <CashFlowYear
+            currency={shown.total.currency}
+            month={shown.month}
+            thisMonth={shown.thisMonth}
+            firstMonth={shown.firstMonth}
+            months={shown.months}
+          />
+        )}
+        <Categories lines={lines} currency={shown.total.currency} />
+      </HeroMore>
     </>
+  )
+}
+
+/**
+ * The categories of one kind with the sum of their lines, the largest first: the most spent, or the
+ * most that came in. Spending that got more back than it cost comes last.
+ */
+export function categoriesOf(lines: CashFlowLine[], kind: CashFlowLine['kind']) {
+  const of = lines.filter((line) => line.kind === kind)
+  return [...new Set(of.map((line) => line.category))]
+    .map((category) => ({
+      name: category === 'Uncategorized' ? 'No category' : category,
+      amount: addAmounts('0.00', ...of.filter((line) => line.category === category).map((line) => line.money.amount)),
+    }))
+    .sort((a, b) => signOf(subtract(a.amount, b.amount)) * (kind === 'spending' ? 1 : -1))
+}
+
+/** Every category of the month, under the graph while it fills the page. */
+function Categories({ lines, currency }: { lines: CashFlowLine[]; currency: Currency }) {
+  const spending = categoriesOf(lines, 'spending')
+  const income = categoriesOf(lines, 'income')
+  const spent = spending.filter((one) => signOf(one.amount) < 0)
+  const all = negate(addAmounts('0.00', ...spent.map((one) => one.amount)))
+  return (
+    <div className={styles.categories}>
+      <h3>Spending</h3>
+      {spending.length ? (
+        <ul>
+          {spending.map((one, i) => (
+            <li key={one.name}>
+              <i className={COLOURS[Math.min(i, SLICES - 1)]} aria-hidden="true" />
+              <span>{one.name}</span>
+              <b>
+                <Money once money={{ amount: one.amount, currency }} />
+              </b>
+              <small>{signOf(one.amount) < 0 && `${percentOf(negate(one.amount), all)}%`}</small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No spending</p>
+      )}
+      <h3>Income</h3>
+      {income.length ? (
+        <ul>
+          {income.map((one) => (
+            <li key={one.name}>
+              <span>{one.name}</span>
+              <b>
+                <Money once money={{ amount: one.amount, currency }} />
+              </b>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No income</p>
+      )}
+    </div>
+  )
+}
+
+/** The colours of the categories, the largest first. There are no more parts than these; the last is the rest. */
+const COLOURS = [styles.slice0, styles.slice1, styles.slice2, styles.slice3]
+const SLICES = COLOURS.length
+
+/** The spending by category as a hundred squares, the largest first, with the share of each. */
+function Breakdown({ lines }: { lines: CashFlowLine[] }) {
+  const spent = categoriesOf(lines, 'spending')
+    .map((one) => ({ ...one, amount: negate(one.amount) }))
+    // A category that got more back than it cost has no squares.
+    .filter((one) => signOf(one.amount) > 0)
+  if (!spent.length) return <p className={styles.compared}>No spending</p>
+
+  const rest = spent.slice(SLICES - 1)
+  const parts =
+    spent.length > SLICES
+      ? [...spent.slice(0, SLICES - 1), { name: 'Other', amount: addAmounts(...rest.map((one) => one.amount)) }]
+      : spent
+  const all = addAmounts(...spent.map((one) => one.amount))
+  const shares = parts.map((one) => percentOf(one.amount, all))
+  // A square for each percent. Every part has at least one, and the largest takes what rounding left over.
+  const squares = shares.map((one) => Math.max(one, 1))
+  squares[0]! += 100 - squares.reduce((sum, one) => sum + one, 0)
+  return (
+    <div className={styles.waffle}>
+      <div className={styles.squares} role="img" aria-label="Spending by category">
+        {squares.flatMap((count, i) => Array.from({ length: count }, (_, n) => <i key={`${i}-${n}`} className={COLOURS[i]} />))}
+      </div>
+      <ul>
+        {parts.map((one, i) => (
+          <li key={i}>
+            <i className={COLOURS[i]} aria-hidden="true" />
+            <span>{one.name}</span>
+            <b>{shares[i]}%</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -47,14 +180,15 @@ function InAndOut({ total: { income, spending, currency } }: { total: CashFlowTo
     <dl className={styles.flow}>
       {(
         [
-          ['In', income, styles.in],
-          ['Out', out, styles.out],
+          ['In', income, income, styles.in],
+          // What went out is shown with its minus; the bar is as long as the amount is large.
+          ['Out', spending, out, styles.out],
         ] as const
-      ).map(([label, amount, colour]) => (
+      ).map(([label, shown, amount, colour]) => (
         <div key={label}>
           <dt>{label}</dt>
           <dd>
-            <Money once money={{ amount, currency }} />
+            <Money once money={{ amount: shown, currency }} />
             <i className={colour} style={{ width: `${share(amount, most)}%` }} aria-hidden="true" />
           </dd>
         </div>
@@ -93,12 +227,10 @@ export function KeptBars({
   const year = month.slice(0, 4)
   const all = monthsFrom(`${year}-01`, 12)
   const keptIn = keptOf(months, currency)
-  const kept = all.map(keptIn)
-  const high = kept.reduce(larger, '0')
-  const low = negate(kept.map(negate).reduce(larger, '0'))
-  const range = subtract(high, low)
-  const zero = percentOf(high, range)
   const past = all.filter((one) => one >= firstMonth && one <= thisMonth)
+  // Only the months that there are: with all of them above zero, the bars rise from a cut base.
+  const places = barPlaces(past.map(keptIn))
+  const from = { amount: places.low, currency }
 
   return (
     <>
@@ -107,21 +239,18 @@ export function KeptBars({
         role="img"
         aria-label={`Kept in each month of ${year}, in ${currency}: ${past
           .map((one) => `${formatShortMonth(one)} ${signed(keptIn(one), currency)}`)
-          .join(', ')}`}
+          .join(', ')}${places.cut ? `; ${cutSaid(from)}` : ''}`}
+        data-cut={places.cut || undefined}
       >
-        {all.map((one, i) => {
-          const height = percentOf(absolute(kept[i]!), range)
-          const below = signOf(kept[i]!) < 0
+        {all.map((one) => {
+          const { top, height, below } = past.includes(one) ? places.bar(keptIn(one)) : { top: 0, height: 0, below: false }
           return (
-            <span key={one} className={one === month ? styles.on : undefined}>
-              <i
-                className={below ? styles.below : undefined}
-                style={{ top: `${below ? zero : zero - height}%`, height: `${height}%` }}
-              />
+            <span key={one} className={one === month ? styles.on : undefined} data-month={one}>
+              <i className={below ? styles.below : undefined} style={{ top: `${top}%`, height: `${height}%` }} />
             </span>
           )
         })}
-        <b style={{ top: `${zero}%` }} />
+        {places.cut ? <ScaleCut from={from} /> : <b data-zero style={{ top: `${places.zero}%` }} />}
       </div>
       <div className={styles.names} aria-hidden="true">
         {all.map((one) => (
@@ -135,7 +264,7 @@ export function KeptBars({
 }
 
 /** The bars of the year of `month`, with the step from the month before. */
-function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: Omit<Props, 'view' | 'onView'>) {
+function ByMonth({ total: { currency }, month, thisMonth, firstMonth, months }: Omit<Props, 'view' | 'onView' | 'lines'>) {
   if (!months) return <p className={styles.compared}>Loading…</p>
   return (
     <>

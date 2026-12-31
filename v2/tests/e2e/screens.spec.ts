@@ -8,19 +8,27 @@ test.beforeEach(({ page }) =>
 
 const rows = (page: Page) => page.getByRole('row')
 
-/** How many old notes the sample data has, and on how many days it has something. It depends on today, as in the app. */
-async function notesAndDays() {
+/**
+ * How many lines the list of all sample transactions has: a heading for each day that has something,
+ * and under it each payment, where a split one (the note placeholders) is a line for the bank and one
+ * for each part. It depends on today, as in the app.
+ */
+async function linesOfAll() {
   const data = createSampleSource()
   const days = new Set<string>()
-  let notes = 0
+  const splits = new Set<string>()
+  let rows = 0
   let cursor: string | undefined
   do {
     const page = await data.listTransactions({ cursor })
-    for (const { date } of [...page.items, ...page.notes]) days.add(date)
-    notes += page.notes.length
+    for (const { date, splitId } of page.items) {
+      days.add(date)
+      if (splitId) splits.add(splitId)
+      rows++
+    }
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return notes + days.size
+  return days.size + rows + splits.size
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -64,9 +72,12 @@ for (const [name, url, table] of [
     await page.goto(url)
     const list = page.getByRole('table', { name: table })
     await expect(list.getByRole('cell').first()).toBeVisible()
-    await expect(page.getByText('Made-up sample data.')).toBeVisible()
-    await expect(page.locator('main')).toContainText(/CAD\s[\d,]+\.\d\d/)
-    await expect(page.locator('main')).not.toContainText('$')
+    // Nothing is said about sample data, nor about the server, which the sample data does not need.
+    await expect(page.getByText('Made-up sample data.')).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.locator('main')).toContainText(/C\$[\d,]+\.\d\d/)
+    // Symbols, not codes.
+    await expect(page.locator('main')).not.toContainText('CAD')
 
     // The column names are on the screen on desktop only, but are there for screen readers on both.
     await expect(list.getByRole('columnheader').first()).toBeAttached()
@@ -134,6 +145,67 @@ for (const [name, url, table, title] of [
   })
 }
 
+test('with sample data, Home has the four lines about the year and what to look at, and each opens its page', async ({
+  page,
+}) => {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/api/') && pathname !== '/api/health') asked.push(pathname)
+  })
+  const main = page.getByRole('main')
+  const year = new Date().getFullYear()
+  const lines = [
+    {
+      group: 'Where this is going',
+      line: new RegExp(`^CAD at the end of ${year}.*C\\$[\\d,]+\\.\\d\\d$`),
+      address: '/reports/forecast?currency=CAD',
+      heading: 'Reports',
+      content: `at the end of ${year}`,
+    },
+    {
+      group: 'To look at',
+      line: '2 transactions without a category',
+      address: '/transactions?category=none',
+      heading: 'Transactions',
+      content: 'Card payment taken back',
+    },
+    {
+      group: 'To look at',
+      line: '1 pair that looks like a transfer',
+      address: '/transfers',
+      heading: 'Transfers',
+      content: 'Rainy Day Savings',
+    },
+    {
+      group: 'To look at',
+      line: '1 category rule suggested',
+      address: '/category-rules',
+      heading: 'Category rules',
+      content: 'pizza night',
+    },
+  ]
+
+  await page.goto('/')
+  for (const { group, line } of lines) {
+    await expect(page.getByRole('region', { name: group }).getByRole('link', { name: line })).toBeVisible()
+  }
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('region', { name: 'To look at' }).scrollIntoViewIfNeeded()
+  await screenshot(page, 'home-sample-lines')
+
+  for (const { group, line, address, heading, content } of lines) {
+    await page.goto('/')
+    await page.getByRole('region', { name: group }).getByRole('link', { name: line }).click()
+    await expect(page).toHaveURL(new RegExp(`${address.replace(/[?.]/g, '\\$&')}$`))
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
+    // Some of it is there twice, for a table and for stacked rows, and one of the two is hidden.
+    await expect(main).toContainText(content)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  }
+  expect(asked).toEqual([])
+})
+
 test('home leads with what there is in the accounts, on a phone and on a desktop', async ({ page, isMobile }) => {
   const problems: string[] = []
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()))
@@ -142,8 +214,9 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await page.goto('/')
   const hero = page.locator('[data-hero]')
   const figure = hero.locator('dd')
-  await expect(figure).toContainText(/CAD\s[\d,]+\.\d\d/)
-  await expect(hero).toContainText('in 2 accounts')
+  await expect(figure).toContainText(/C\$[\d,]+\.\d\d/)
+  // Two of the sample person's own, and the joint one that is shared with them.
+  await expect(hero).toContainText('in 3 accounts')
   await expect(hero.getByRole('list', { name: 'In other currencies' }).getByRole('listitem')).toHaveCount(2)
   await expect(hero).toContainText(/this month/)
   // The line of what was in the accounts, named in words.
@@ -152,9 +225,9 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
     / so far$/,
     'Budgets low or over',
     'Where this is going',
+    'To look at',
   ])
-  // Only the server suggests pairs and rules, and the sample payments all have a category: nothing to look at.
-  await expect(page.locator('main')).not.toContainText('$')
+  await expect(page.locator('main')).not.toContainText('CA$')
   // Which budgets these are depends on the day. Where there are some, a tap or buttons show more.
   const budgets = page.getByRole('region', { name: 'Budgets low or over' })
   const table = budgets.getByRole('table')
@@ -173,14 +246,17 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
       await expect(row.getByRole('button', { name: /^See transactions: / })).toBeVisible()
     }
   }
-  // Sample data saves no books, so there is nothing to add, edit or delete.
-  await expect(page.getByRole('main').getByRole('button', { name: /^(add|edit|delete) /i })).toHaveCount(0)
+  // Sample data saves no books, so there is nothing to add, edit or delete, but a payment.
+  await expect(
+    page.getByRole('main').getByRole('button', { name: /^(add(?! transaction)|edit|delete) /i }),
+  ).toHaveCount(0)
   await expectNoSidewaysScroll(page)
   await expectTouchTargets(page)
   await screenshot(page, 'home')
 
   // A slide across the line reads a month, by the mouse as by a finger.
-  const reading = hero.locator('[data-reads]')
+  // Not the copy of the graph before, which fades away over the new one after a tap.
+  const reading = hero.locator(':scope > :not([aria-hidden]) [data-reads]')
   const box = (await reading.boundingBox())!
   await page.mouse.move(box.x + 2, box.y + 30)
   await expect(hero).toContainText(/at the end of Jan|when the year began/)
@@ -192,22 +268,23 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await expect(hero.getByRole('img', { name: /^Kept in each month of \d{4}, in CAD/ })).toBeVisible()
   expect((await rows.boundingBox())!.y).toBe(top)
   await screenshot(page, 'home-month-by-month')
-  await hero.getByRole('button', { name: 'In the accounts' }).click()
+  await hero.getByRole('button', { name: 'Monthly' }).click()
   await expect(reading).toBeVisible()
   expect((await rows.boundingBox())!.y).toBe(top)
-  // The currency and the two names.
-  await expect(hero.getByRole('button')).toHaveCount(3)
+  // The currency and the name of the graph, and on a phone the handle that opens the full page.
+  await expect(hero.getByRole('button')).toHaveCount(isMobile ? 3 : 2)
 
   await hero.getByRole('button', { name: 'Currency: CAD. Change' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'USD' }).click()
-  await expect(figure).toContainText(/USD\s[\d,]+\.\d\d/)
+  await expect(figure).toContainText(/\$[\d,]+\.\d\d/)
   await expect(hero).toContainText('in 1 account')
-  await expect(page.getByRole('button', { name: /add transaction/i })).toHaveCount(0)
+  // A payment can be added in the sample books, and is kept until the page is read again.
+  await expect(page.getByRole('button', { name: /add transaction/i }).first()).toBeVisible()
 
   // Scrolled, the header names the figure, where the page is high enough to get that far.
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-  const short = page.getByRole('button', { name: /What we have\s*USD/ })
+  const short = page.getByRole('button', { name: /What we have\s*\$/ })
   await expect(short).toBeVisible()
   // The same amount as the figure.
   const shown = /[\d,]+\.\d\d/.exec(await figure.innerText())![0]
@@ -217,7 +294,7 @@ test('home leads with what there is in the accounts, on a phone and on a desktop
   await page.getByRole('link', { name: /Kept/ }).click()
   await expect(page).toHaveURL('/cash-flow?currency=USD')
   await expect(page.getByRole('heading', { level: 1, name: 'Cash Flow' })).toBeVisible()
-  await expect(page.locator('[data-hero] dd').first()).toContainText('USD')
+  await expect(page.locator('[data-hero] dd').first()).toContainText('$')
   expect(problems).toEqual([])
 })
 
@@ -244,12 +321,54 @@ test('a long list keeps only the rows near the screen and loads further pages', 
       },
       { timeout: 30_000, intervals: [100] },
     )
-    // All transactions and notes and a heading for each day that has one, counted from 0.
-    .toBe(total + (await notesAndDays()) - 1)
+    // Every line, counted from 0.
+    .toBe((await linesOfAll()) - 1)
   expect(await rows(page).count()).toBeLessThan(60)
   await expectNoSidewaysScroll(page)
   expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([])
   await screenshot(page, 'transactions-end')
+})
+
+test('a finger held on a transaction opens its actions, and one that moves sideways changes the tab', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only on a phone, with a touch screen.')
+  await page.goto('/transactions')
+  const rows = page.getByRole('main').getByRole('row').filter({ has: page.locator('[data-row-button]') })
+  await expect(rows.first()).toBeVisible()
+  const touch = await page.context().newCDPSession(page)
+  /** A real finger: down on the row, there for `ms` while it moves by `dx`, then up. */
+  const press = async (index: number, ms: number, dx = 0) => {
+    const box = (await rows.nth(index).boundingBox())!
+    const y = box.y + box.height / 2
+    const at = (x: number) => [{ x: Math.round(box.x + box.width * 0.6 + x), y: Math.round(y), id: 1 }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    for (let step = 1; step <= ms / 50; step++) {
+      await page.waitForTimeout(50)
+      if (dx) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at((dx * step * 50) / ms) })
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const menu = page.getByRole('dialog', { name: /^Actions for / })
+
+  // Also a row low on the screen, where the menu rises under the finger: lifting it chooses nothing.
+  const boxes = await rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().bottom))
+  const low = boxes.findLastIndex((bottom) => bottom < page.viewportSize()!.height * 0.8)
+  expect(low).toBeGreaterThan(0)
+  for (const index of [0, low]) {
+    await press(index, 900)
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('button').first()).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+  }
+
+  // Slowly to the left from a row: the next tab, and no menu.
+  await press(0, 1500, -300)
+  await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('transactions can be searched and filtered', async ({ page }) => {
@@ -257,11 +376,11 @@ test('transactions can be searched and filtered', async ({ page }) => {
   await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   await screenshot(page, 'account-choice')
   // With the balance of each.
-  await page.getByRole('dialog').getByRole('button', { name: /^Pocket Wallet PHP\s[\d,]+\.\d\d$/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Pocket Wallet ₱[\d,]+\.\d\d$/ }).click()
   await expect(page.getByRole('button', { name: 'Account: Pocket Wallet. Change' })).toBeVisible()
   const summary = page.locator('dl')
   await expect(summary).toHaveCount(1)
-  await expect(summary).toContainText('PHP')
+  await expect(summary).toContainText('₱')
 
   const field = await searchField(page, 'Search descriptions')
   await field.fill('jeepney')
@@ -318,18 +437,8 @@ test('cash flow moves between months, not past this one', async ({ page, isMobil
   await expect(month).toHaveText(current)
 })
 
-test('what is in no account and old notes are in Transactions', async ({ page, isMobile }) => {
+test('what is in no account is in Transactions', async ({ page }) => {
   await page.goto('/transactions')
-  const rowOf = (text: string) => page.getByRole('row').filter({ hasText: text })
-  const old = rowOf('Was this for the whole family?')
-  await expect(old).toContainText('note only')
-  await old.scrollIntoViewIfNeeded()
-  if (isMobile) {
-    await old.getByRole('button').click()
-    await expect(page.getByText('everybody on Pocket Wallet')).toBeVisible()
-  }
-  await screenshot(page, 'old-note')
-
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.getByRole('button', { name: 'Account: All accounts. Change' }).click()
   await screenshot(page, 'account-choice-with-none')
@@ -423,8 +532,7 @@ test('budgets on a phone open with the graph of the months and six rows under it
   await expectTouchTargets(page)
   await expectNoSidewaysScroll(page)
 
-  // The goal of the design, without the notice about sample data, which the real app does not have.
-  await page.addStyleTag({ content: 'main > p:first-child { display: none }' })
+  // The goal of the design.
   const tabs = (await page.getByRole('navigation').boundingBox())!
   const rows = page.getByRole('table', { name: 'Budgets' }).locator('[data-row-button]')
   const seen = await rows.evaluateAll(
@@ -446,7 +554,7 @@ test('budgets on a phone open with the graph of the months and six rows under it
 
   await page.getByRole('heading', { level: 1, name: 'Budgets' }).scrollIntoViewIfNeeded()
   await page.locator('[data-hero] dt').first().click()
-  await expect(page.getByRole('button', { name: 'Used so far' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Used so far' })).toBeVisible()
   await screenshot(page, 'budgets-used')
 })
 
@@ -469,8 +577,11 @@ test('the graph of budgets moves nothing under it: not from month to month, nor 
       await expect(slider).toHaveValue(String(month))
       expect(await top(), `month ${month} at ${width}px`).toBe(start)
     }
-    await page.getByRole('button', { name: 'Used so far' }).click()
-    await expect(page.getByText('Yearly budgets count from January.')).toBeVisible()
+    await page.getByRole('button', { name: 'Monthly' }).click()
+    // Not in the copy of the graph before, which fades away over the new one.
+    await expect(
+      page.locator('[data-hero] > :not([aria-hidden])').getByText('Yearly budgets count from January.'),
+    ).toBeVisible()
     await expect(slider).toHaveCount(0)
     expect(await top(), `used so far at ${width}px`).toBe(start)
   }
@@ -651,7 +762,8 @@ test('a search in one account names its currency also once it is scrolled', asyn
   await page.getByRole('dialog').getByRole('button').nth(1).click()
   await (await searchField(page, 'Search descriptions')).fill('e')
   const currency = page.locator('[data-currency]')
-  await expect(currency).toHaveText(/^[A-Z]{3}$/)
+  // Its symbol, not its code.
+  await expect(currency).toHaveText(/^(C\$|\$|₱)$/)
   await page.evaluate(() => window.scrollTo(0, 300))
   await expect(currency).toBeInViewport()
   await expectNoSidewaysScroll(page)
@@ -663,7 +775,7 @@ test('the header stays and shrinks to one line with the figure', async ({ page }
   await page.goto('/budgets')
   await expect(page.getByRole('row').nth(1)).toBeVisible()
   const heading = page.getByRole('heading', { level: 1, name: 'Budgets' })
-  const short = page.getByRole('button', { name: /^Budgets\s*CAD/ })
+  const short = page.getByRole('button', { name: /^Budgets\s*C\$/ })
   await expect(short).toHaveCount(0)
 
   await page.evaluate(() => window.scrollTo(0, 700))

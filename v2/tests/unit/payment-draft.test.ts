@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  combined,
   endedTransfers,
   fillIn,
   isChanged,
@@ -9,6 +10,7 @@ import {
   newPayment,
   partsState,
   savedEntry,
+  savedFromList,
   savedSplit,
   startDraft,
   toRequest,
@@ -40,6 +42,8 @@ const payment: Transaction = {
   money: { amount: '-10.00', currency: 'CAD' },
   balance: '0.00',
   isMine: true,
+  isNote: false,
+  splitsToAdjust: false,
 }
 const splitOf = (parts: Partial<Split['parts'][number]>[], more: Partial<Split> = {}): Split => ({
   version: 'v1',
@@ -49,6 +53,8 @@ const splitOf = (parts: Partial<Split['parts'][number]>[], more: Partial<Split> 
   accountName: 'daily',
   money: { amount: '-10.00', currency: 'CAD' },
   note: 'Saturday',
+  isNote: false,
+  splitsToAdjust: false,
   parts: parts.map((part, i) => ({
     id: ['one', 'two', 'three'][i]!,
     amount: '-5.00',
@@ -70,6 +76,8 @@ const savedOf = (t: Transaction): Saved =>
     accountName: t.accountName,
     money: t.money,
     note: t.note ?? null,
+    isNote: false,
+    splitsToAdjust: false,
     parts: [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: t.transfer !== undefined }],
   })
 
@@ -117,6 +125,53 @@ describe('whether a transfer ends', () => {
   })
 })
 
+describe('a placeholder until the bank\'s record arrives', () => {
+  const draftOf = (saved: Saved, ...actions: DraftAction[]) => fillIn(saved, after(startDraft(saved), ...actions), mine, categories)
+
+  test('a new one is sent with its parts, and nothing about it when it is not ticked', () => {
+    const blank = newPayment('daily')
+    const typed = [edit({ amount: '10', description: 'Market hall' }), { type: 'split' } as const, part(0, { amount: '6', categoryId: 'food' }), part(1, { amount: '4', categoryId: 'fun' })]
+    expect(request(blank, after(startDraft(blank), ...typed)).body.isNote).toBeUndefined()
+    const { method, path, body } = request(blank, after(startDraft(blank), ...typed, edit({ isNote: true, note: 'Receipt in the drawer' })))
+    expect([method, path]).toEqual(['POST', 'transactions'])
+    expect(body).toMatchObject({
+      isNote: true,
+      amount: '-10',
+      note: 'Receipt in the drawer',
+      parts: [{ amount: '-6', categoryId: 'food' }, { amount: '-4', categoryId: 'fun' }],
+    })
+  })
+
+  test('a saved one opens ticked, and unticking it clears the tag by hand', () => {
+    const saved = savedSplit('one', splitOf([{}, {}], { isNote: true }))
+    expect(startDraft(saved).isNote).toBe(true)
+    expect(savedFromList({ ...payment, isNote: true })!.isNote).toBe(true)
+    expect(isChanged(saved, startDraft(saved))).toBe(false)
+    const cleared = after(startDraft(saved), edit({ isNote: false }))
+    expect(isChanged(saved, cleared)).toBe(true)
+    const draft = draftOf(saved, edit({ isNote: false }))
+    const { body } = combined(request(saved, cleared), saved, draft, String)
+    expect(body.seen.isNote).toBe(true)
+    expect(body.wanted.isNote).toBe(false)
+    expect(body.wanted.rows).toHaveLength(2)
+  })
+
+  test('what leaves it alone says nothing about it, so that the server keeps it as it is saved', () => {
+    const saved = savedSplit('one', splitOf([{}, {}], { isNote: true }))
+    const draft = draftOf(saved, edit({ note: 'Sunday' }))
+    const { body } = combined(request(saved, draft), saved, draft, String)
+    expect('isNote' in body.seen).toBe(false)
+    expect('isNote' in body.wanted).toBe(false)
+    expect(body.wanted.note).toBe('Sunday')
+  })
+
+  test('an entry in no account is never one', () => {
+    const blank = newPayment('none:CAD')
+    const draft = after(startDraft(blank), edit({ amount: '10', description: 'Lent', isNote: true }))
+    expect('isNote' in request(blank, draft).body).toBe(false)
+  })
+})
+
 describe('what is said about the parts', () => {
   const state = (amount: string, ...parts: string[]) =>
     partsState({ ...startDraft(newPayment('daily')), amount, parts: parts.map((typed, key) => ({ key, amount: typed, categoryId: '', note: '' })) }, 'CAD')
@@ -131,11 +186,11 @@ describe('what is said about the parts', () => {
     ['a whole amount that is none', ['x', '1', '2'], 'Write the whole amount at the top, like 12.50', 'plain', false, null],
     ['a part that is no amount', ['10', '1', 'x'], 'Part 2: write an amount like 12.50', 'over', false, null],
     ['a part with too many decimals', ['10', '1.005', '2'], 'Part 1: write an amount like 12.50', 'over', false, null],
-    ['too little', ['10', '4', '5.99'], 'CAD 0.01 still unassigned', 'low', false, { part: 1, amount: '6.00' }],
-    ['too little, with an empty part', ['10', '', '4'], 'CAD 6.00 still unassigned', 'low', false, { part: 0, amount: '6.00' }],
-    ['too much', ['10', '4', '6.01'], 'CAD 0.01 too much', 'over', false, null],
+    ['too little', ['10', '4', '5.99'], 'C$0.01 still unassigned', 'low', false, { part: 1, amount: '6.00' }],
+    ['too little, with an empty part', ['10', '', '4'], 'C$6.00 still unassigned', 'low', false, { part: 0, amount: '6.00' }],
+    ['too much', ['10', '4', '6.01'], 'C$0.01 too much', 'over', false, null],
     ['an empty part beside parts that add up', ['10', '4', '6', ''], 'Part 3 has no amount yet', 'plain', false, null],
-    ['parts that add up to the cent', ['10', '3,99', '6.01'], 'CAD 10.00 adds up', 'plain', true, null],
+    ['parts that add up to the cent', ['10', '3,99', '6.01'], 'C$10.00 adds up', 'plain', true, null],
   ])('%s', (_name, typed, said, tone, canSave, rest) => {
     expect(text(...typed)).toBe(said)
     expect(state(...typed)).toMatchObject({ tone, canSave, rest })

@@ -6,7 +6,7 @@ import { useChange, usePerson } from '../data/sharing.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import { Sheet } from './Sheet.tsx'
 import styles from './SharingDialogs.module.css'
 

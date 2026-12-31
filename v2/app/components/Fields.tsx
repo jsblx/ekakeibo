@@ -2,9 +2,10 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useCategories } from '../data/queries.ts'
 import { useChange } from '../data/sharing.ts'
 import type { Category } from '../data/types.ts'
+import { AmountInput } from './AmountInput.tsx'
 import controls from './Controls.module.css'
 import { Dialog } from './Dialog.tsx'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import { ConfirmDialog, type Change } from './SharingDialogs.tsx'
 
 /** The parts that the dialogs for adding and changing records are made of. */
@@ -18,21 +19,20 @@ interface TextProps {
   maxLength?: number
   /** For amounts: phones then show digits. */
   decimal?: boolean
+  /** An amount of money: its thousands are separated while it is typed. */
+  amount?: boolean
 }
 
-export function TextField({ label, value, onChange, type = 'text', required = true, maxLength, decimal }: TextProps) {
+export function TextField({ label, value, onChange, type = 'text', required = true, maxLength, decimal, amount }: TextProps) {
+  const shared = { className: controls.input, inputMode: decimal ? ('decimal' as const) : undefined, required, maxLength, value }
   return (
     <label className={controls.field}>
       {label}
-      <input
-        className={controls.input}
-        type={type}
-        inputMode={decimal ? 'decimal' : undefined}
-        required={required}
-        maxLength={maxLength}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {amount ? (
+        <AmountInput {...shared} onChange={onChange} />
+      ) : (
+        <input {...shared} type={type} onChange={(event) => onChange(event.target.value)} />
+      )}
     </label>
   )
 }
@@ -61,9 +61,12 @@ const optionGroups = (groups: [string, Category[]][]) =>
     </optgroup>
   ))
 
-/** What a select of one's own categories offers; `none` is what stands for no category. */
-export function CategoryOptions({ none }: { none: string }) {
-  const { groups } = useCategoryGroups()
+/**
+ * What a select of categories offers: one's own, or with `ownerId` those of the owner of a shared
+ * account. `none` is what stands for no category.
+ */
+export function CategoryOptions({ none, ownerId }: { none: string; ownerId?: string }) {
+  const { groups } = useCategoryGroups(ownerId)
   return (
     <>
       <option value="">{none}</option>

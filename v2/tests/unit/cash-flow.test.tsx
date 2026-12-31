@@ -4,7 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Nav } from '../../app/components/Nav.tsx'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { KeptBars } from '../../app/components/CashFlowGraph.tsx'
+import { averageMonth, savingsRate, yearMonths } from '../../app/components/CashFlowYear.tsx'
+import { addAmounts } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
+import { createSampleSource } from '../../app/data/sample/source.ts'
 import { cashFlowTotals } from '../../app/data/totals.ts'
 import type { CashFlowLine, CashFlowMonth, Category, DataSource, Favourite, Kind } from '../../app/data/types.ts'
 import CashFlow from '../../app/routes/cash-flow.tsx'
@@ -147,35 +151,35 @@ function chooseCurrency(from: string, to: string) {
 
 test('income comes before spending, and each heading sums only its own kind', async () => {
   expect(await show()).toEqual([
-    'Income · Food+CAD 15.00',
+    'Income · Food+C$15.00',
     'Cashback',
-    'Income · Income+CAD 2,000.00',
+    'Income · Income+C$2,000.00',
     'Salary',
-    'Spending · Food-CAD 140.50',
+    'Spending · Food-C$140.50',
     'Dining out',
     'Groceries',
-    'Spending · Housing-CAD 1,200.00',
+    'Spending · Housing-C$1,200.00',
     'Rent',
   ])
   // One currency at a time, and its sums are of that currency alone.
-  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-PHP 900.00', 'Groceries'])
+  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-₱900.00', 'Groceries'])
 })
 
 test('favourites of both kinds say what came in and what was spent, not the difference', async () => {
   const favourites = ['Groceries', 'Cashback'].map((categoryId) => ({ categoryId, currency: 'CAD' }))
   const rows = await show(favourites)
-  expect(rows.slice(0, 3)).toEqual(['FavouritesIncome +CAD 15.00Spending -CAD 100.00Reorder', 'Groceries', 'Cashback'])
+  expect(rows.slice(0, 3)).toEqual(['FavouritesIncome +C$15.00Spending -C$100.00Reorder', 'Groceries', 'Cashback'])
   // The rest no longer counts them, and a heading without lines is gone.
   expect(rows.slice(3)).toEqual([
-    'Income · Income+CAD 2,000.00',
+    'Income · Income+C$2,000.00',
     'Salary',
-    'Spending · Food-CAD 40.50',
+    'Spending · Food-C$40.50',
     'Dining out',
-    'Spending · Housing-CAD 1,200.00',
+    'Spending · Housing-C$1,200.00',
     'Rent',
   ])
   // The favourites of one currency are not those of another.
-  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-PHP 900.00', 'Groceries'])
+  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-₱900.00', 'Groceries'])
 })
 
 /** Searches, and waits for the rows. */
@@ -187,20 +191,20 @@ async function searchFor(text: string, rows: string[]) {
 
 test('a search on a phone opens the categories that have matches', async () => {
   await phone()
-  await searchFor('dining', ['SpendingCAD 40.50', 'FoodCAD 40.50', 'Dining out'])
+  await searchFor('dining', ['Spending-C$40.50', 'Food-C$40.50', 'Dining out'])
 })
 
 test('a search names its currency, and offers the others that have matches', async () => {
   await show()
-  await searchFor('groceries', ['Spending · Food-CAD 100.00', 'Groceries'])
+  await searchFor('groceries', ['Spending · Food-C$100.00', 'Groceries'])
   expect(screen.getByText('1 item in CAD · 1 in PHP')).toBeTruthy()
-  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-PHP 900.00', 'Groceries'])
+  expect(chooseCurrency('CAD', 'PHP')).toEqual(['Spending · Food-₱900.00', 'Groceries'])
   expect(screen.getByRole('button', { name: 'Currency: PHP. Change' })).toBeTruthy()
   expect(screen.getByRole('searchbox')).toBeTruthy()
 
   // Only the other currency has a match: it is shown, and named where it can be seen.
-  await searchFor('rent', ['Spending · Housing-CAD 1,200.00', 'Rent'])
-  expect(screen.getByText('CAD', { selector: '[data-currency]' })).toBeTruthy()
+  await searchFor('rent', ['Spending · Housing-C$1,200.00', 'Rent'])
+  expect(screen.getByText('C$', { selector: '[data-currency]' })).toBeTruthy()
   expect(screen.getByText('1 item in CAD')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Currency: / })).toBeNull()
 })
@@ -209,9 +213,9 @@ test('on a phone, the categories come first with the largest on top, and a tap s
   const asked: Parameters<typeof sourceOf>[0] = []
   expect(await phone([], { asked })).toEqual([
     'SpendingTap a category for its items',
-    'HousingCAD 1,200.00',
-    'FoodCAD 140.50',
-    'IncomeCAD 2,015.00',
+    'Housing-C$1,200.00',
+    'Food-C$140.50',
+    'IncomeC$2,015.00',
     'Salary',
     'Cashback',
   ])
@@ -223,15 +227,15 @@ test('on a phone, the categories come first with the largest on top, and a tap s
   fireEvent.click(food)
   expect(food.getAttribute('aria-expanded')).toBe('true')
   // The largest item first.
-  expect(rows().slice(2, 5)).toEqual(['FoodCAD 140.50', 'Groceries', 'Dining out'])
-  // What was spent has no sign, and what came in has one. Said as the stacked row says it: the
+  expect(rows().slice(2, 5)).toEqual(['Food-C$140.50', 'Groceries', 'Dining out'])
+  // What was spent has its minus, and what came in has a plus. Said as the stacked row says it: the
   // cells of the table's columns are not shown on a phone.
   const valueOf = (name: string) =>
     text(document.getElementById(screen.getByRole('button', { name }).getAttribute('aria-describedby')!)!)
   expect([valueOf('Groceries'), valueOf('Dining out'), valueOf('Salary')]).toEqual([
-    'CAD 100.00',
-    'CAD 40.50',
-    '+CAD 2,000.00',
+    '-C$100.00',
+    '-C$40.50',
+    '+C$2,000.00',
   ])
   fireEvent.click(food)
   expect(rows()).not.toContain('Groceries')
@@ -255,41 +259,50 @@ test('a row says its share and how many transactions it is, and leads to them', 
 test('on a phone, favourites stay at the top and what stands under a heading is what it sums', async () => {
   const favourites = [{ categoryId: 'Groceries', currency: 'CAD' }]
   expect((await phone(favourites)).slice(0, 5)).toEqual([
-    'Favourites-CAD 100.00',
+    'Favourites-C$100.00',
     'Groceries',
     'SpendingTap a category for its items',
-    'HousingCAD 1,200.00',
-    'FoodCAD 40.50',
+    'Housing-C$1,200.00',
+    'Food-C$40.50',
   ])
 })
 
 test('one figure says what was kept, and a tap on the green area changes the graph under it', async () => {
   await phone()
-  expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptCAD 674.50')
-  const inAndOut = () => screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')
-  expect(inAndOut()).toBe('true')
+  expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$674.50')
+  // One name stands there, that of the graph that is shown.
+  const shown = () => document.querySelector('[data-hero] button[title="Next graph"]')!.textContent
+  expect(shown()).toBe('In and Out')
   const hero = document.querySelector('[data-hero]')!
-  expect(text(hero)).toContain('InCAD 2,015.00')
-  expect(text(hero)).toContain('OutCAD 1,340.50')
+  expect(text(hero)).toContain('InC$2,015.00')
+  expect(text(hero)).toContain('Out-C$1,340.50')
 
   fireEvent.click(hero)
-  expect(inAndOut()).toBe('false')
+  expect(shown()).toBe('Monthly')
   // June against May, of which 500.00 was kept.
-  await waitFor(() => expect(text(hero)).toContain('CAD 174.50 more than in May, so far'))
+  await waitFor(() => expect(text(hero)).toContain('C$174.50 more than in May, so far'))
   expect(screen.getByRole('img', { name: /^Kept in each month of 2030, in CAD: Jan 0.00, .*May \+500.00, Jun \+674.50$/ })).toBeTruthy()
 
-  // The names are buttons, which choose and do not switch back and forth.
-  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
-  expect(inAndOut()).toBe('false')
-  fireEvent.click(screen.getByRole('button', { name: 'In and out' }))
-  expect(inAndOut()).toBe('true')
+  // A tap on the name goes on too: to the waffle of the spending by category, the largest first.
+  fireEvent.click(screen.getByRole('button', { name: 'Monthly' }))
+  expect(shown()).toBe('Breakdown')
+  const waffle = screen.getByRole('img', { name: 'Spending by category' })
+  const parts = [...waffle.parentElement!.querySelectorAll('li')].map((one) => one.textContent)
+  expect(parts[0]).toBe('Housing90%')
+  // A square for each percent, in as many colours as there are parts.
+  const squares = [...waffle.querySelectorAll('i')].map((one) => one.className)
+  expect(squares.length).toBe(100)
+  expect(new Set(squares).size).toBe(parts.length)
+  expect(squares.filter((one) => one === squares[0]).length).toBe(90)
+  fireEvent.click(screen.getByRole('button', { name: 'Breakdown' }))
+  expect(shown()).toBe('In and Out')
 
-  // Nor does choosing a currency, or a pointer that was dragged.
+  // Choosing a currency does not change the graph, nor does a pointer that was dragged.
   chooseCurrency('CAD', 'PHP')
-  expect(inAndOut()).toBe('true')
+  expect(shown()).toBe('In and Out')
   fireEvent.pointerDown(hero, { clientX: 200, clientY: 100 })
   fireEvent.click(document.querySelector('[data-hero]')!, { clientX: 100, clientY: 100 })
-  expect(inAndOut()).toBe('true')
+  expect(shown()).toBe('In and Out')
 })
 
 test('a swipe across the green area changes the month, not the graph', async () => {
@@ -301,7 +314,7 @@ test('a swipe across the green area changes the month, not the graph', async () 
   }
   swipe(100, 300)
   expect(await screen.findByRole('button', { name: 'Month: May. Change' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'In and out' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'In and Out' })).toBeTruthy()
   await waitFor(() => expect(document.querySelector('[data-hero]')).toBeTruthy())
   swipe(300, 100)
   expect(await screen.findByRole('button', { name: 'Month: Jun. Change' })).toBeTruthy()
@@ -316,10 +329,10 @@ test('the months are chosen a year at a time, each with what was kept', async ()
     .getAllByRole('button', { name: /^[A-Z][a-z]{2}( |$)/ })
     .map(text)
   // None after this month.
-  await waitFor(() => expect(months()).toEqual(['Jan CAD 0.00', 'Feb CAD 0.00', 'Mar CAD 0.00', 'Apr CAD 0.00', 'May +CAD 500.00', 'Jun +CAD 674.50']))
+  await waitFor(() => expect(months()).toEqual(['Jan C$0.00', 'Feb C$0.00', 'Mar C$0.00', 'Apr C$0.00', 'May +C$500.00', 'Jun +C$674.50']))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Previous year' }))
   // Nor any before the first with data.
-  await waitFor(() => expect(months()).toEqual(['Nov +CAD 674.50', 'Dec +CAD 674.50']))
+  await waitFor(() => expect(months()).toEqual(['Nov +C$674.50', 'Dec +C$674.50']))
   fireEvent.click(within(sheet).getByRole('button', { name: /^Nov/ }))
   expect(await screen.findByRole('button', { name: 'Month: November 2029. Change' })).toBeTruthy()
 })
@@ -331,7 +344,7 @@ test('the filter chooses categories, and what it leaves is not behind a tap', as
   const sheet = screen.getByRole('dialog', { name: 'Filter' })
   expect(within(sheet).queryByRole('checkbox')).toBeNull()
   fireEvent.click(within(sheet).getByRole('button', { name: 'Food' }))
-  await waitFor(() => expect(rows()).toEqual(['SpendingCAD 140.50', 'FoodCAD 140.50', 'Groceries', 'Dining out', 'IncomeCAD 15.00', 'Cashback']))
+  await waitFor(() => expect(rows()).toEqual(['Spending-C$140.50', 'Food-C$140.50', 'Groceries', 'Dining out', 'IncomeC$15.00', 'Cashback']))
   expect(asked.at(-1)!.categoryIds).toEqual(['Cashback', 'Dining out', 'Groceries'])
   expect(screen.getByText('Showing: Food')).toBeTruthy()
 })
@@ -342,9 +355,9 @@ test('a month with nothing in it still has its figure and its graphs', async () 
     getCashFlow: () => Promise.resolve({ lines: [], totals: [], firstMonth: '2029-11' }),
     listFavourites: () => Promise.resolve([]),
   })
-  await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptCAD 0.00'))
+  await waitFor(() => expect(text(document.querySelector('[data-hero] dl')!)).toBe('keptC$0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'In and Out' })).toBeTruthy()
 })
 
 /** What a month has is up to `has`, after the category filter and the search. */
@@ -371,23 +384,23 @@ const swipe = (from: number, to: number) => {
 test('the chosen currency stays in a month that has something in another one only', async () => {
   await open(sourceWith((one, month) => month === '2030-06' || one.money.currency === 'CAD'))
   chooseCurrency('CAD', 'PHP')
-  expect(figure()).toBe('more out than inPHP 900.00')
+  expect(figure()).toBe('more out than in₱900.00')
 
   // Through the month chooser.
   fireEvent.click(screen.getByRole('button', { name: 'Month: Jun. Change' }))
   const sheet = screen.getByRole('dialog', { name: 'Which month?' })
   expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()
   fireEvent.click(within(sheet).getByRole('button', { name: /^May/ }))
-  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing in PHP this month.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Month by month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'In and Out' }))
   expect(await screen.findByRole('img', { name: /^Kept in each month of 2030, in PHP: / })).toBeTruthy()
 
   // Through a swipe and through the arrows.
   swipe(300, 100)
-  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  await waitFor(() => expect(figure()).toBe('more out than in₱900.00'))
   fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
-  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  await waitFor(() => expect(figure()).toBe('kept₱0.00'))
 })
 
 test('a currency without anything in the month can be chosen', async () => {
@@ -395,7 +408,7 @@ test('a currency without anything in the month can be chosen', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Currency: CAD. Change' }))
   // Not with chooseCurrency, which reads the table: there is none without a row.
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Currency' })).getByRole('button', { name: 'PHP' }))
-  expect(figure()).toBe('keptPHP 0.00')
+  expect(figure()).toBe('kept₱0.00')
 })
 
 test('with a filter, a month without a match keeps its currency, its figure and its swipe', async () => {
@@ -404,18 +417,18 @@ test('with a filter, a month without a match keeps its currency, its figure and 
   fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Filter' })).getByRole('button', { name: 'Food' }))
   await screen.findByText('Showing: Food')
-  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  await waitFor(() => expect(figure()).toBe('more out than in₱900.00'))
 
   swipe(100, 300)
-  await waitFor(() => expect(figure()).toBe('keptPHP 0.00'))
+  await waitFor(() => expect(figure()).toBe('kept₱0.00'))
   expect(screen.getByText('Nothing this month.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Month by month' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'In and Out' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Month: May. Change' }))
   const sheet = screen.getByRole('dialog', { name: 'Which month?' })
   expect(within(sheet).getByText('What was kept, in PHP')).toBeTruthy()
 
   swipe(300, 100)
-  await waitFor(() => expect(figure()).toBe('more out than inPHP 900.00'))
+  await waitFor(() => expect(figure()).toBe('more out than in₱900.00'))
 })
 
 test('a search that is only spaces does not count currencies as items', async () => {
@@ -455,4 +468,105 @@ test('opened again from the menu, the page starts as it always does', async () =
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Cash Flow' }))
   await screen.findByRole('button', { name: 'Currency: CAD. Change' })
   expect(new Set(asked.map((query) => query.month))).toEqual(new Set(['2030-06']))
+})
+
+const month = (name: string, income: string, spending: string, currency = 'CAD'): CashFlowMonth => ({
+  month: name,
+  currency,
+  income,
+  spending,
+  net: addAmounts(income, spending),
+})
+
+test('the year has each month with what was kept up to it, the average month and the savings rate', () => {
+  const months = [
+    month('2030-02', '3000.00', '-2000.00'),
+    month('2030-02', '9.00', '-1.00', 'PHP'),
+    month('2030-03', '3000.00', '-3500.50'),
+    month('2030-05', '1000.00', '-400.00'),
+  ]
+  // From the first month with data to the one of today; April has nothing.
+  const rows = yearMonths(months, 'CAD', '2030-03', '2030-02', '2030-06')
+  expect(rows.map((row) => [row.month, row.net, row.running])).toEqual([
+    ['2030-02', '1000.00', '1000.00'],
+    ['2030-03', '-500.50', '499.50'],
+    ['2030-04', '0.00', '499.50'],
+    ['2030-05', '600.00', '1099.50'],
+    ['2030-06', '0.00', '1099.50'],
+  ])
+  expect(averageMonth(rows.slice(0, 3), 'CAD')).toEqual({ income: '2000.00', spending: '-1833.50', net: '166.50' })
+  expect(averageMonth([], 'CAD').net).toBe('0.00')
+  expect(savingsRate('1000.00', '3000.00')).toBe('33.3')
+  expect(savingsRate('-500.50', '3000.00')).toBe('-16.7')
+  expect(savingsRate('-10.00', '0.00')).toBeNull()
+})
+
+test('on the full page, the sample data has the three graphs of the year, the month against the average and every month', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  mount(createSampleSource())
+  fireEvent.click(await screen.findByRole('button', { name: 'Show the graph on the full page' }))
+  const more = within(document.querySelector<HTMLElement>('[data-hero-more]')!)
+  await more.findByRole('heading', { name: '2030, month by month' })
+  // Each graph has a bar for every month of the year, and June stands out.
+  for (const name of ['Kept', 'Income', 'Spending']) {
+    const bars = [...more.getByRole('img', { name: `${name} in each month` }).querySelectorAll<HTMLElement>('[data-month]')]
+    expect(bars.length).toBe(12)
+    expect(bars.filter((one) => one.className).map((one) => one.dataset.month)).toEqual(['2030-06'])
+  }
+  // What went out keeps its minus, and its bars stand up as those of what came in.
+  const spending = more.getByRole('img', { name: 'Spending in each month' })
+  expect(spending.parentElement!.querySelector('figcaption b')!.textContent).toMatch(/^-C\$/)
+  expect(spending.querySelector('[data-zero]')).toBeNull()
+
+  const cells = (row: HTMLElement) =>
+    within(row)
+      .getAllByRole('cell')
+      .map((one) => one.textContent)
+  const against = within(more.getByRole('heading', { name: /^Jun against the average month, \w+ to Jun, so far$/ }).parentElement!)
+  expect(against.getAllByRole('columnheader').map((one) => one.textContent)).toEqual(['Jun', 'Average', 'Difference'])
+  const [now, average, difference] = cells(against.getByRole('row', { name: /^Kept/ }))
+  expect(now).toMatch(/^-?C\$[\d,]+\.\d\d$/)
+  expect(average).toMatch(/^-?C\$[\d,]+\.\d\d$/)
+  expect(difference).toMatch(/^-?C\$[\d,]+\.\d\d$/)
+  expect(against.getByText('Savings rate, Jun').nextElementSibling!.textContent).toMatch(/^-?[\d.]+%$/)
+
+  // Every month in numbers, to June, and the last of what was kept so far is the sum of what was kept.
+  const list = within(more.getByRole('heading', { name: 'Every month' }).parentElement!)
+  expect(list.getAllByRole('columnheader').map((one) => one.textContent)).toEqual(['In', 'Out', 'Kept', 'Kept so far'])
+  const rows = list.getAllByRole('row').slice(1)
+  expect(rows.at(-1)!.textContent).toMatch(/^Jun/)
+  expect(rows.at(-1)!.className).not.toBe('')
+  const plain = (shown: string) => shown.replace(/[C$,]/g, '')
+  expect(plain(cells(rows.at(-1)!)[3]!)).toBe(addAmounts('0.00', ...rows.map((row) => plain(cells(row)[2]!))))
+  expect(cells(rows[0]!)[1]).toMatch(/^-C\$/)
+  // The categories of the month are still there.
+  expect(more.getByRole('heading', { name: 'Spending' })).toBeTruthy()
+})
+
+function keptBars(...nets: string[]) {
+  const months: CashFlowMonth[] = nets.map((net, i) => ({ month: `2030-0${i + 1}`, currency: 'CAD', income: '0.00', spending: '0.00', net }))
+  const last = months.at(-1)!.month
+  const { container } = render(<KeptBars currency="CAD" month={last} thisMonth={last} firstMonth="2030-01" months={months} />)
+  const graph = screen.getByRole('img', { name: /^Kept in each month of 2030/ })
+  const heights = [...container.querySelectorAll<HTMLElement>('[data-month] i')].map((one) => parseInt(one.style.height))
+  return { graph, heights, mark: container.querySelector('[data-scale-cut]'), zero: container.querySelector<HTMLElement>('[data-zero]') }
+}
+
+test('what was kept, above zero in every month, rises from a cut base that is marked', () => {
+  const { graph, heights, mark, zero } = keptBars('1200.00', '1300.00', '1600.00')
+  expect(graph.hasAttribute('data-cut')).toBe(true)
+  expect(graph.getAttribute('aria-label')).toMatch(/Mar \+1,600\.00; the scale starts at C\$1,140\.00, not at zero$/)
+  expect(mark?.textContent).toBe('from C$1,140.00')
+  expect(zero).toBeNull()
+  // The months that are yet to come have no bar.
+  expect(heights).toEqual([12, 32, 92, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+})
+
+test('what was kept, with a month below zero, keeps its zero line and is not cut', () => {
+  const { graph, heights, mark, zero } = keptBars('1200.00', '-300.00', '1500.00')
+  expect(graph.hasAttribute('data-cut')).toBe(false)
+  expect(graph.getAttribute('aria-label')).not.toContain('scale')
+  expect(mark).toBeNull()
+  expect(zero!.style.top).toBe('83%')
+  expect(heights.slice(0, 3)).toEqual([67, 17, 83])
 })

@@ -7,10 +7,6 @@ export function useSearch() {
   return { text, setText, search: useDeferredValue(text.trim()) }
 }
 
-export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className={styles.toolbar}>{children}</div>
-}
-
 export function SelectField({
   label,
   value,

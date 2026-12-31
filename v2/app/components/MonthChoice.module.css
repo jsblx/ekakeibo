@@ -8,7 +8,7 @@
 .year h3 {
   flex: 1;
   font-size: var(--text-name);
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
 }
 

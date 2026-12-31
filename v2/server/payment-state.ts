@@ -2,7 +2,7 @@ import { addAmounts, signOf } from '../app/data/money.ts'
 import { counterpart, MOST_PARTS, type Wanted } from '../app/data/transfer-types.ts'
 import { MOST_NOTE, MOST_PART_NOTE } from '../app/data/types.ts'
 import { sameAmount, type State } from './combine.ts'
-import { optionalUuid, readNote, requireAmount, requireDate, requireDescription, requireUuid } from './input.ts'
+import { optionalUuid, readFlag, readNote, requireAmount, requireDate, requireDescription, requireUuid } from './input.ts'
 import { Refusal } from './request.ts'
 import type { PartRow } from './splits.ts'
 
@@ -60,11 +60,13 @@ function readState(value: unknown, currencyOf: (account: string) => string, isSe
   if (isSplit && rows.some(({ amount }) => signOf(amount) === 0 || signOf(amount) !== signOf(total))) {
     throw new Refusal(400, 'invalid_parts')
   }
+  const isNote = readFlag(state.isNote)
   return {
     date: requireDate(state.date),
     description: requireDescription(whole(state.description)),
     accountId,
     note: requireNote(state.note, MOST_NOTE),
+    ...(isNote === undefined ? {} : { isNote }),
     rows,
   }
 }
@@ -97,6 +99,7 @@ export const stateOf = (rows: PartRow[]): State => ({
   description: rows[0]!.description,
   accountId: rows[0]!.accountId,
   note: rows[0]!.paymentNote,
+  isNote: rows[0]!.isNote,
   rows: rows.map((row) => ({
     id: row.id,
     amount: row.amount,

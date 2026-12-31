@@ -11,12 +11,40 @@ export interface BankRow {
   amount: string
 }
 
-export interface ReviewedRow {
+/** How well each of the three signals matches: exactly, closely (a few days apart, most words shared) or not. */
+export interface DuplicateSignals {
+  date: 'exact' | 'close' | null
+  /** An amount matches only when it is equal. */
+  amount: 'exact' | null
+  description: 'exact' | 'close' | null
+}
+
+/** What the detection says about a staged row that repeats something. See import-detect.ts. */
+export interface DuplicateFlag {
   /**
-   * Something on the account that this row may repeat. 'same' has the same day, amount and words;
-   * 'similar' the same day and amount only, as when somebody typed it in by hand.
+   * 'duplicate' when day, amount and words are all the same; 'possible' when at least two signals match;
+   * 'note' when what it matches is a note placeholder, which the row is to be merged into.
    */
-  duplicate: { kind: 'same' | 'similar'; description: string } | null
+  kind: 'duplicate' | 'possible' | 'note'
+  signals: DuplicateSignals
+  /**
+   * What the row resembles: a transaction on the account (with its id when it is a note placeholder),
+   * or an earlier row of the same file by its index.
+   */
+  match: BankRow & ({ where: 'account'; id?: string } | { where: 'file'; index: number })
+  /** The person can decide otherwise. 'merge' is for a note placeholder: the row updates that transaction. */
+  recommendation: 'skip' | 'import' | 'merge'
+}
+
+/**
+ * A transaction on the account, as the detection is given it. `note` marks a note placeholder (entered
+ * by hand before the bank's record arrives) and names that transaction.
+ */
+export type ExistingRow = BankRow & { note?: { id: string } }
+
+export interface ReviewedRow {
+  /** Set when the row may repeat something on the account or earlier in the file. */
+  duplicate: DuplicateFlag | null
   /** What the row would be saved with. */
   categoryId: string | null
   /** Where the category comes from: a rule, or the last time with this merchant. */
@@ -31,7 +59,8 @@ export interface NewImport {
   accountId: string
   fileName: string
   /** `corrected` if the person chose another category than the one offered. */
-  rows: (BankRow & { categoryId: string | null; corrected?: boolean })[]
+  /** `mergeInto` is the id of the note placeholder that the row is merged into, in place of a new transaction. */
+  rows: (BankRow & { categoryId: string | null; corrected?: boolean; mergeInto?: string })[]
 }
 
 export interface SavedImport {

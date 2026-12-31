@@ -1,5 +1,8 @@
 import { index, route, type RouteConfig } from '@react-router/dev/routes'
 
+// Fixed while building ("--mode sample"): holdings are only in the sample data, so the normal build has no such page.
+const isSample = import.meta.env.MODE === 'sample'
+
 export default [
   index('routes/home.tsx'),
   route('budgets', 'routes/budgets.tsx'),
@@ -17,5 +20,7 @@ export default [
   route('export', 'routes/export.tsx'),
   route('category-rules', 'routes/category-rules.tsx'),
   route('more', 'routes/more.tsx'),
+  route('ask', 'routes/ask.tsx'),
+  ...(isSample ? [route('net-worth', 'routes/net-worth.tsx')] : []),
   route('sharing', 'routes/sharing.tsx'),
 ] satisfies RouteConfig

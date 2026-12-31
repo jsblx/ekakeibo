@@ -3,8 +3,8 @@
  * person or account. The same day always gives the same records.
  */
 import { addMonths } from '../dates.ts'
-import { fromMinorUnits, negate } from '../money.ts'
-import type { Account, Item, Kind, LooseEntry, Note, Transaction } from '../types.ts'
+import { addAmounts, fromMinorUnits, negate } from '../money.ts'
+import type { Account, Item, Kind, LooseEntry, Transaction } from '../types.ts'
 
 const mine = { ownerId: 'me', isMine: true }
 
@@ -14,7 +14,12 @@ export const ACCOUNTS: Account[] = [
   { ...mine, id: 'peso', name: 'Peso Savings', currency: 'PHP' },
   { ...mine, id: 'wallet', name: 'Pocket Wallet', currency: 'PHP' },
   { ...mine, id: 'travel', name: 'Travel Card', currency: 'USD' },
+  // Of the other member of the household, who shares it with the sample person.
+  { id: 'joint', name: 'Joint Household', currency: 'CAD', ownerId: 'robin', ownerName: 'Robin Sample', isMine: false },
 ]
+
+/** The one account that belongs to somebody else. */
+const JOINT = 'joint'
 
 export interface Rule extends Item {
   accountId: string
@@ -70,6 +75,19 @@ export const RULES: Rule[] = [
   rule('travel', 'Leisure', 'Software', 2, [500, 2_200], ['Photo storage', 'Editing app'], monthly(3_500n)),
 ]
 
+/**
+ * What is paid from the joint account, in the categories of its owner. Each has the same name, and so
+ * the same code, as one of the sample person's own, whose budget counts it too.
+ */
+export const JOINT_RULES: Rule[] = [
+  rule(JOINT, 'Food', 'Groceries', 3, [3_000, 9_000], ['Household groceries', 'Market stall']),
+  rule(JOINT, 'Food', 'Dining out', 1, [2_500, 6_000], ['Dinner for two']),
+  rule(JOINT, 'Housing', 'Utilities', 1, [3_000, 6_500], ['Heating bill']),
+]
+
+/** The id of a category of the owner of the joint account; those of the sample person have their name as id. */
+export const jointCategory = (item: string) => `robin:${item}`
+
 /** So many months ago, budgets went up to this many percent of what they are now. */
 const RAISES = [
   { monthsAgo: 8, percent: 94n },
@@ -103,8 +121,8 @@ const LOOSE_TEXTS = [
 const MONTHS = 24
 
 /**
- * How many pairs that look like transfers and suggested category rules Home names. Made up as numbers
- * alone: the pages that would list them need the server.
+ * How many pairs that look like transfers and suggested category rules Home names, which are as many as
+ * Transfers and Category rules list.
  */
 export const SUGGESTIONS = { pairs: 1, rules: 1 }
 
@@ -115,6 +133,7 @@ export const OPENING: Record<string, bigint> = {
   peso: 4_500_000n,
   wallet: 60_000_000n,
   travel: 120_000n,
+  joint: 900_000n,
 }
 
 /** A small repeatable random number generator (mulberry32), from 0 up to 1. */
@@ -128,12 +147,74 @@ function randomNumbers(seed: number) {
 }
 
 /** Without the balance, which needs all of them in order. */
-type SampleTransaction = Omit<Transaction, 'balance'>
+export type SampleTransaction = Omit<Transaction, 'balance'>
+
+const idAt = (place: number) => `t${String(place).padStart(6, '0')}`
+
+/**
+ * The rows of one payment as the list has them: one, or one for each part of a split, which all carry
+ * the placeholder tag. `place` is how many rows there are before it, which makes the ids.
+ */
+export function paymentRows(
+  place: number,
+  payment: { account: Account; date: string; description: string; isNote: boolean; note?: string; addedBy?: string },
+  parts: { amount: string; categoryId: string | null; item: string | null; note?: string | null }[],
+): SampleTransaction[] {
+  const { account, date, description, isNote, note, addedBy } = payment
+  const isSplit = parts.length > 1
+  const whole = addAmounts('0.00', ...parts.map((part) => part.amount))
+  const allParts = parts.map((part, at) => ({
+    id: idAt(place + at),
+    amount: part.amount,
+    categoryId: part.categoryId,
+    note: part.note ?? null,
+    isTransfer: false,
+  }))
+  return parts.map((part, at) => ({
+    id: idAt(place + at),
+    date,
+    description,
+    categoryId: part.categoryId,
+    item: part.item,
+    isMine: account.isMine,
+    isNote,
+    splitsToAdjust: false,
+    accountId: account.id,
+    accountName: account.name,
+    money: { amount: part.amount, currency: account.currency },
+    ...(note && { note }),
+    ...(addedBy && { addedBy }),
+    ...(isSplit && {
+      splitId: `split-${idAt(place)}`,
+      // The balance after all of it is filled in with the balances.
+      split: { amount: whole, parts: parts.length, balance: '' },
+      allParts,
+      ...(part.note && { partNote: part.note }),
+    }),
+  }))
+}
+
+const dayBefore = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+
+/**
+ * Placeholders entered by hand, which the bank's record has not replaced yet. They count like any other
+ * payment. The two on the account of every day have words and amounts that nothing else there has.
+ */
+const NOTES: { accountId: string; daysAgo: number; description: string; parts: [item: string, amount: string][] }[] = [
+  { accountId: 'chequing', daysAgo: 0, description: 'Hardware and garden haul', parts: [['Hobbies', '-72.18'], ['Gifts', '-46.25']] },
+  {
+    accountId: 'chequing',
+    daysAgo: 1,
+    description: 'Warehouse club trip',
+    parts: [['Groceries', '-98.12'], ['Pharmacy', '-22.40'], ['Hobbies', '-22.75']],
+  },
+  { accountId: 'wallet', daysAgo: 3, description: 'Fiesta supplies', parts: [['Groceries', '-1860.55']] },
+]
 
 export function makeRecords(today: string, monthCount = MONTHS): {
   transactions: SampleTransaction[]
   looseEntries: LooseEntry[]
-  notes: Note[]
 } {
   const random = randomNumbers(20)
   const upTo = (count: number) => Math.floor(random() * count)
@@ -159,6 +240,8 @@ export function makeRecords(today: string, monthCount = MONTHS): {
           categoryId: item,
           item,
           isMine: true,
+          isNote: false,
+          splitsToAdjust: false,
           accountId,
           accountName: account.name,
           money: { amount: kind === 'income' ? amount : negate(amount), currency: account.currency },
@@ -183,20 +266,63 @@ export function makeRecords(today: string, monthCount = MONTHS): {
       })
     }
   }
-  // From the time when a note was written for an account and not on a payment.
-  const wallet = accounts.get('wallet')!
-  const notes: Note[] = [
-    {
-      id: 'o000000',
-      date: today,
-      description: 'Was this for the whole family?',
-      item: 'Dining out',
-      money: { amount: '-450.00', currency: wallet.currency },
-      accountId: wallet.id,
-      accountName: wallet.name,
-      authorName: 'Sam',
-      canDelete: true,
-    },
-  ]
-  return { transactions, looseEntries, notes }
+  // Two payments of this month that have no category yet, for Home and Transactions to name. One takes
+  // back the other, so that every sum by category still agrees with what is in the accounts. Made after
+  // all the others, so that those stay as they are.
+  const chequing = accounts.get('chequing')!
+  for (const [description, amount] of [
+    ['Card payment', '-31.75'],
+    ['Card payment taken back', '31.75'],
+  ] as const) {
+    transactions.push({
+      id: `t${String(transactions.length).padStart(6, '0')}`,
+      date: `${today.slice(0, 7)}-01`,
+      description,
+      categoryId: null,
+      item: null,
+      isMine: true,
+      isNote: false,
+      splitsToAdjust: false,
+      accountId: chequing.id,
+      accountName: chequing.name,
+      money: { amount, currency: chequing.currency },
+    })
+  }
+  // The joint account, with numbers of its own and made after all the others, so that those stay as they are.
+  const jointRandom = randomNumbers(21)
+  const jointUpTo = (count: number) => Math.floor(jointRandom() * count)
+  const joint = accounts.get(JOINT)!
+  for (let back = monthCount - 1; back >= 0; back--) {
+    const month = addMonths(today.slice(0, 7), -back)
+    const lastDay = back === 0 ? Number(today.slice(8)) : 28
+    for (const { item, times, range, descriptions } of JOINT_RULES) {
+      for (let i = 0; i < times; i++) {
+        const [low, high] = range
+        transactions.push({
+          id: `t${String(transactions.length).padStart(6, '0')}`,
+          date: `${month}-${String(1 + jointUpTo(lastDay)).padStart(2, '0')}`,
+          description: descriptions[jointUpTo(descriptions.length)]!,
+          categoryId: jointCategory(item),
+          item,
+          isMine: false,
+          isNote: false,
+          splitsToAdjust: false,
+          accountId: joint.id,
+          accountName: joint.name,
+          money: { amount: negate(fromMinorUnits(BigInt(low + jointUpTo(high - low + 1)), 2)), currency: joint.currency },
+        })
+      }
+    }
+  }
+  // The placeholders, made last of all, so that everything else stays as it is.
+  for (const { accountId, daysAgo, description, parts } of NOTES) {
+    transactions.push(
+      ...paymentRows(
+        transactions.length,
+        { account: accounts.get(accountId)!, date: dayBefore(today, daysAgo), description, isNote: true },
+        parts.map(([item, amount]) => ({ amount, categoryId: item, item })),
+      ),
+    )
+  }
+  return { transactions, looseEntries }
 }

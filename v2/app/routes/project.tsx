@@ -14,7 +14,7 @@ import styles from '../components/PagedList.module.css'
 import { EntryDialog, ProjectDialog } from '../components/ProjectDialogs.tsx'
 import { useProjectEntries, useProjects } from '../data/books.ts'
 import { formatDay, formatMonth } from '../data/dates.ts'
-import { absolute, formatMoney, formatPercent, percentText, splitMoney, subtract } from '../data/money.ts'
+import { absolute, formatMoney, formatPercent, negate, percentText, splitMoney, subtract, symbolOf } from '../data/money.ts'
 import type { ProjectEntry, Project as ProjectRecord } from '../data/project-types.ts'
 import own from './project.module.css'
 
@@ -47,9 +47,9 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
     // Says which of the two was paid; the other one is only converted.
     const paid = (amount: string, code: string, wasPaid: boolean) =>
       wasPaid ? (
-        <strong className={styles.amount}>{formatMoney({ amount, currency: code })}</strong>
+        <span className={styles.amount}>{formatMoney({ amount: negate(amount), currency: code })}</span>
       ) : (
-        <span className={styles.amount}>≈ {formatMoney({ amount, currency: code })}</span>
+        <span className={styles.amount}>≈ {formatMoney({ amount: negate(amount), currency: code })}</span>
       )
     return [
       { header: 'Date', width: '100px', phone: 'detail', cell: (entry) => formatDay(entry.date) },
@@ -60,7 +60,8 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         phone: 'hidden',
         cell: (entry) => (
           <span className={styles.small}>
-            1 {currency} = {entry.rate} {otherCurrency}, {formatDay(entry.rateDate)}
+            {symbolOf(currency)}1 = {symbolOf(otherCurrency)}
+            {entry.rate},  {formatDay(entry.rateDate)}
           </span>
         ),
       },
@@ -74,11 +75,11 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         cell: (entry) => (
           <>
             <span className={styles.amount}>
-              <Money quiet mark={entry.isOther ? '≈ ' : undefined} money={{ amount: entry.inMain, currency }} />
+              <Money quiet mark={entry.isOther ? '≈ ' : undefined} money={{ amount: negate(entry.inMain), currency }} />
             </span>
             <span className={own.second}>
               {entry.isOther ? '' : '≈ '}
-              {formatMoney({ amount: entry.inOther, currency: otherCurrency })}
+              {formatMoney({ amount: negate(entry.inOther), currency: otherCurrency })}
             </span>
           </>
         ),
@@ -104,15 +105,15 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
 
   // What is left is the reason to open a project. Without a budget, what it has cost.
   const figure: FigureData = {
-    money: { amount: left === null ? project.total : absolute(left), currency },
+    money: { amount: left === null ? negate(project.total) : absolute(left), currency },
     words: left === null ? 'spent' : remainingWords('spending', left),
   }
   // A wide screen keeps every figure. A phone says less, in the lines under the large one.
   const lines: [label: string, value: string][] = [
-    [`Cost in ${currency}`, money(project.total)],
-    [`Cost in ${otherCurrency}`, other(project.totalOther)],
-    [`Paid in ${currency}`, money(project.paid)],
-    [`Paid in ${otherCurrency}`, other(project.paidOther)],
+    [`Cost in ${currency}`, money(negate(project.total))],
+    [`Cost in ${otherCurrency}`, other(negate(project.totalOther))],
+    [`Paid in ${currency}`, money(negate(project.paid))],
+    [`Paid in ${otherCurrency}`, other(negate(project.paidOther))],
     ...(budget === null
       ? []
       : ([
@@ -121,20 +122,18 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         ] satisfies [string, string][])),
   ]
 
-  const [sign, , number] = splitMoney({ amount: project.totalOther, currency: otherCurrency })
-
   const rowOf = (entry: ProjectEntry): RowDetails => ({
     name: entry.description,
     // The day and the amount tell two alike entries apart.
     about: (
       <>
         {formatDay(entry.date)},{' '}
-        <Money quiet mark={entry.isOther ? '≈ ' : undefined} money={{ amount: entry.inMain, currency }} />
+        <Money quiet mark={entry.isOther ? '≈ ' : undefined} money={{ amount: negate(entry.inMain), currency }} />
       </>
     ),
     facts: [
       ['Paid in', entry.isOther ? otherCurrency : currency],
-      [entry.rateDate === entry.date ? 'Rate that day' : 'Rate', `1 ${currency} = ${entry.rate} ${otherCurrency}`],
+      [entry.rateDate === entry.date ? 'Rate that day' : 'Rate', `${symbolOf(currency)}1 = ${symbolOf(otherCurrency)}${entry.rate}`],
       ...(entry.rateDate === entry.date
         ? []
         : ([['Rate of', formatDay(entry.rateDate)]] satisfies [string, string][])),
@@ -163,15 +162,12 @@ function ProjectPage({ project }: { project: ProjectRecord }) {
         <div className={own.phone}>
           {budget !== null && (
             <p className={own.used}>
-              <Money once money={{ amount: project.total, currency }} /> of{' '}
-              <Money once money={{ amount: budget, currency }} /> used
+              {/* With their symbols: the page has two currencies. */}
+              {money(negate(project.total))} of {money(budget)} used
             </p>
           )}
           <p className={own.all}>
-            <span>All of it in {otherCurrency}</span>{' '}
-            {/* The words before it name the currency. */}
-            {sign}
-            {number}
+            <span>All of it in</span> {formatMoney({ amount: negate(project.totalOther), currency: otherCurrency })}
           </p>
         </div>
         <dl className={own.wide}>

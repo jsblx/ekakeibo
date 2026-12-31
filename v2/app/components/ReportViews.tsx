@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { addMonths, formatDay, formatMonth, formatShortMonth, monthsFrom, today } from '../data/dates.ts'
-import { absolute, formatPercent, signOf, splitMoney, type Money as Value } from '../data/money.ts'
+import { absolute, formatPercent, negate, signOf, splitMoney, type Money as Value } from '../data/money.ts'
 import type {
   ForecastReport,
   MonthFigures,
@@ -21,7 +21,7 @@ import { MonthList } from './MonthList.tsx'
 import { Figure, Hero, HeroNote } from './Page.tsx'
 import styles from './PagedList.module.css'
 import { PhoneReportList } from './PhoneReportList.tsx'
-import { comparesYears, forecastRows, inYear, isPast, nameOf, ratiosRows, trendRows, yearsRows } from './reportRows.ts'
+import { comparesYears, forecastRows, inYear, isPast, nameOf, ratiosRows, shownOf, trendRows, yearsRows } from './reportRows.ts'
 import reportStyles from './ReportViews.module.css'
 import { useIsPhone } from './useIsPhone.ts'
 
@@ -102,7 +102,7 @@ const forecastHeadline: Head<'forecast'> = (report) => {
       : 'There is no complete month to go by yet, so nothing more is expected',
     totals: [
       total('Income', report.income.forecast),
-      total('Spending', report.spending.forecast),
+      total('Spending', negate(report.spending.forecast)),
       total('Net', report.net.forecast),
       total('Cash now', report.cashNow),
       ...(transfersRest === undefined || signOf(transfersRest) === 0
@@ -121,18 +121,19 @@ const yearsHeadline: Head<'years'> = (report) => {
     ['spending', 'Spending'],
     ['net', 'Net'],
   ] as const
+  const shown = (key: 'income' | 'spending' | 'net', amount: string) => (key === 'spending' ? negate(amount) : amount)
   const totals = names.flatMap(([key, name]): Total[] =>
     compares
       ? [
-          total(name, report[key].now),
-          total(`${name} in ${year - 1}`, report[key].before),
+          total(name, shown(key, report[key].now)),
+          total(`${name} in ${year - 1}`, shown(key, report[key].before)),
           { ...total(`${name}, change`, report[key].change, true), note: formatPercent(report[key].changePercent, { signed: true }) },
         ]
-      : [total(name, report[key].now)],
+      : [total(name, shown(key, report[key].now))],
   )
   if (!compares) {
     return {
-      money: { amount: report.spending.now, currency },
+      money: { amount: negate(report.spending.now), currency },
       words: `spent ${inYear(year)}`,
       about: `${span(until)}. Nothing from ${year - 1} to compare with`,
       totals,
@@ -152,15 +153,14 @@ const ratiosHeadline: Head<'ratios'> = ({ currency, year, until, income, spendin
   const percent = (label: string, value: string | null): Total[] =>
     value === null ? [] : [{ label, text: formatPercent(value) }]
   return {
-    money: { amount: spending.amount, currency },
     // Without income there is no share of it, so the answer is what was spent.
     ...(share === null
-      ? { words: `spent ${inYear(year)}, with no income` }
-      : { shown: formatPercent(share), words: 'of income spent' }),
+      ? { money: { amount: negate(spending.amount), currency }, words: `spent ${inYear(year)}, with no income` }
+      : { money: { amount: spending.amount, currency }, shown: formatPercent(share), words: 'of income spent' }),
     about: span(until),
     totals: [
       total('Income', income),
-      total('Spending', spending.amount),
+      total('Spending', negate(spending.amount)),
       total(signOf(saved.amount) < 0 ? 'More out than in' : 'Kept', absolute(saved.amount)),
       ...percent('Kept of income', saved.ofIncome),
     ],
@@ -177,7 +177,7 @@ const trendHeadline: Head<'trend'> = ({ currency, months, income, spending, net 
       ? direction
       : `${direction} ${formatPercent(changePercent.replace('-', ''))}`
   return {
-    money: { amount: spending.average, currency },
+    money: { amount: negate(spending.average), currency },
     words: 'spent a month',
     about:
       direction === null
@@ -203,7 +203,7 @@ export const HEADLINES: { [Name in ReportName]: Head<Name> } = {
 
 /** The figure with its currency and words in one line, for the small header. */
 export function shortHeadline({ money, shown, words }: Headline) {
-  return `${shown ? `${money.currency} ${shown}` : splitMoney(money).join('')} ${words}`
+  return `${shown ?? splitMoney(money).join('')} ${words}`
 }
 
 const totalValue = (total: Total) =>
@@ -345,13 +345,13 @@ export function ForecastView({ report, currency, currencies, onCurrency }: ViewP
     const show = (amount: string) => once(amount, currency)
     return [
       itemColumn(),
-      { header: 'So far', width: '140px', phone: 'hidden', end: true, cell: (line) => show(line.soFar) },
-      { header: 'Still expected', width: '140px', phone: 'hidden', end: true, cell: (line) => show(line.rest) },
+      { header: 'So far', width: '140px', phone: 'hidden', end: true, cell: (line) => show(shownOf(line, line.soFar)) },
+      { header: 'Still expected', width: '140px', phone: 'hidden', end: true, cell: (line) => show(shownOf(line, line.rest)) },
       { header: 'So far and still expected', width: '0', stackedOnly: true, phone: 'detail', cell: (line) => (
         <>
-          {show(line.soFar)} so far
+          {show(shownOf(line, line.soFar))} so far
           <br />
-          {show(line.rest)} expected
+          {show(shownOf(line, line.rest))} expected
         </>
       ) },
       {
@@ -359,7 +359,7 @@ export function ForecastView({ report, currency, currencies, onCurrency }: ViewP
         width: '150px',
         phone: 'value',
         end: true,
-        cell: (line) => <strong className={styles.amount}>{show(line.forecast)}</strong>,
+        cell: (line) => <span className={styles.amount}>{show(shownOf(line, line.forecast))}</span>,
       },
       {
         header: 'Against the budget',
@@ -404,16 +404,16 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
     const show = (amount: string) => once(amount, currency)
     return [
       itemColumn(),
-      { header: `All of ${year - 1}`, width: '145px', phone: 'hidden', end: true, cell: (line) => show(line.wholeBefore) },
-      { header: `${year - 1} to the same day`, width: '145px', phone: 'hidden', end: true, cell: (line) => show(line.before) },
+      { header: `All of ${year - 1}`, width: '145px', phone: 'hidden', end: true, cell: (line) => show(shownOf(line, line.wholeBefore)) },
+      { header: `${year - 1} to the same day`, width: '145px', phone: 'hidden', end: true, cell: (line) => show(shownOf(line, line.before)) },
       { header: `${year - 1}`, width: '0', stackedOnly: true, phone: 'detail', cell: (line) => (
         <>
-          {show(line.before)} to the same day in {year - 1}
+          {show(shownOf(line, line.before))} to the same day in {year - 1}
           <br />
-          {show(line.wholeBefore)} in all of {year - 1}
+          {show(shownOf(line, line.wholeBefore))} in all of {year - 1}
         </>
       ) },
-      { header: String(year), width: '145px', phone: 'hidden', end: true, cell: (line) => <strong>{show(line.now)}</strong> },
+      { header: String(year), width: '145px', phone: 'hidden', end: true, cell: (line) => show(shownOf(line, line.now)) },
       {
         header: 'Change',
         width: '150px',
@@ -428,7 +428,7 @@ export function YearsView({ report, currency, currencies, onCurrency }: ViewProp
       },
       { header: `${year} and change`, width: '0', stackedOnly: true, phone: 'value', cell: (line) => (
         <>
-          <strong className={styles.amount}>{show(line.now)}</strong>
+          <span className={styles.amount}>{show(shownOf(line, line.now))}</span>
           <span className={styles.small}>
             {once(line.change, currency, true)}
             <br />
@@ -473,7 +473,7 @@ export function RatiosView({ report, currency, currencies, onCurrency }: ViewPro
         width: '170px',
         phone: 'value',
         end: true,
-        cell: (line) => <strong className={styles.amount}>{once(line.amount, currency)}</strong>,
+        cell: (line) => <span className={styles.amount}>{once(negate(line.amount), currency)}</span>,
       },
     ],
     [currency],
@@ -487,7 +487,7 @@ export function RatiosView({ report, currency, currencies, onCurrency }: ViewPro
           return (
             share && (
               <span>
-                {once(share.amount, currency)} · {formatPercent(share.ofSpending)} of spending ·{' '}
+                {once(negate(share.amount), currency)} · {formatPercent(share.ofSpending)} of spending ·{' '}
                 {formatPercent(share.ofIncome)} of income
               </span>
             )
@@ -527,13 +527,13 @@ export function TrendView({ report, currency, currencies, onCurrency }: ViewProp
         width: '125px',
         phone: 'hidden',
         end: true,
-        cell: (line) => show(line.months[i]!),
+        cell: (line) => show(shownOf(line, line.months[i]!)),
       })),
       { header: 'The three months', width: '0', stackedOnly: true, phone: 'detail', cell: (line) => (
         <>
           {report.months.map((month, i) => (
             <span key={month} className={styles.line}>
-              {formatShortMonth(month)} {show(line.months[i]!)}
+              {formatShortMonth(month)} {show(shownOf(line, line.months[i]!))}
             </span>
           ))}
         </>
@@ -545,7 +545,7 @@ export function TrendView({ report, currency, currencies, onCurrency }: ViewProp
         end: true,
         cell: (line) => (
           <>
-            <strong className={styles.amount}>{show(line.average)}</strong>
+            <span className={styles.amount}>{show(shownOf(line, line.average))}</span>
             <span className={styles.small}>{trendText(line)}</span>
           </>
         ),

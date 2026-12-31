@@ -257,6 +257,14 @@
   background-color: var(--color-field);
   color: var(--color-on-field);
   touch-action: pan-y;
+  /* What it shows slides out of it and in again, and the graph before fades away over the next. */
+  position: relative;
+  overflow-x: clip;
+}
+
+.ghost {
+  position: absolute;
+  pointer-events: none;
 }
 
 /* A tap changes what is under the figure. */
@@ -300,7 +308,7 @@
 .big small,
 .code,
 .currency {
-  color: var(--color-on-field-muted);
+  color: inherit;
   font-family: var(--font-body);
   font-size: var(--text-name);
   font-weight: 600;
@@ -388,6 +396,38 @@
   border-color: var(--color-on-field);
 }
 
+/* The name of the graph, which a tap changes, and a dot for each graph there is. */
+.graphSwitch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--color-on-field);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.graphSwitch span {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.graphSwitch i {
+  width: 6px;
+  height: 6px;
+  background-color: var(--color-on-field-muted);
+  border-radius: var(--radius-full);
+  opacity: 0.5;
+}
+
+.graphSwitch i.on {
+  background-color: var(--color-on-field);
+  opacity: 1;
+}
+
 /* Words that follow the header directly need room; a list or a figure may touch it. */
 .bar + p {
   margin-top: var(--space-3);
@@ -418,6 +458,99 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/*
+ * Opens the figure over the whole page, and closes it again. As high as anything that is tapped. Its
+ * bar stands clear of the lower edge, which the list below may reach over.
+ */
+.handle {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 72px;
+  height: 44px;
+  /* It reaches up beside the name of the graph, so that Cash Flow keeps eight rows on the first screen of a phone. */
+  margin: -34px auto 0;
+  padding: 0 0 14px;
+  background: none;
+  border: 0;
+  color: var(--color-on-field);
+}
+
+.handle::before {
+  content: '';
+  width: 36px;
+  height: 4px;
+  background-color: var(--color-on-field-muted);
+  border-radius: var(--radius-full);
+}
+
+.handle svg {
+  display: none;
+}
+
+.expandable {
+  padding-bottom: 0;
+}
+
+/*
+ * The figure over the whole page, between the header and the tabs. The graph keeps its height on
+ * top, and the room under it scrolls by itself.
+ */
+.hero.expanded {
+  position: fixed;
+  right: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+}
+
+.expanded > * {
+  flex: none;
+}
+
+/* It reaches both edges, so that a finger at the edge scrolls it too. */
+.expanded > .more {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-3) calc(-1 * var(--space-4)) 0;
+  padding: 0 var(--space-4) var(--space-4);
+  border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 40%, var(--color-field));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The way back: a bar that stays at the bottom, with an arrow that points up. */
+.expanded .handle {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: auto;
+  height: 52px;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0;
+  background-color: var(--color-field);
+  border-top: 1px solid color-mix(in srgb, var(--color-on-field-muted) 40%, var(--color-field));
+  color: var(--color-on-field);
+  touch-action: none;
+}
+
+.expanded .handle::before {
+  content: '';
+  width: 44px;
+  height: 4px;
+  background-color: var(--color-on-field);
+  border-radius: var(--radius-full);
+}
+
+.expanded .handle svg {
+  display: block;
+  transform: rotate(180deg);
 }
 
 /* On a phone the header and the figure reach both edges of the screen. */

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { DataList, toEntries, type Column } from '../../app/components/DataList.tsx'
+import { DataList, ON_WIDE_SCREENS, toEntries, type Column } from '../../app/components/DataList.tsx'
 
 interface Line {
   id: string
@@ -62,4 +62,19 @@ test('says when there is nothing', () => {
   render(<DataList label="Lines" columns={columns} entries={[]} emptyText="Nothing here." />)
   expect(screen.getByText('Nothing here.')).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('is a table from 830px, or from the width that the list names', () => {
+  const stackedRows = () => document.querySelectorAll('[data-row-button]').length
+  const few = entries.slice(0, 5)
+  const rowOf = (line: Line) => ({ name: line.id, actions: [{ label: 'Edit', onSelect: () => undefined }] })
+  const shared = { label: 'Lines', columns, entries: few, emptyText: 'Nothing', rowOf }
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 505, top: 0 } as DOMRect)
+
+  const { rerender } = render(<DataList {...shared} />)
+  expect(stackedRows()).toBe(4)
+  rerender(<DataList {...shared} tableFrom={ON_WIDE_SCREENS} />)
+  expect(stackedRows()).toBe(0)
+  rerender(<DataList {...shared} tableFrom={506} />)
+  expect(stackedRows()).toBe(4)
 })

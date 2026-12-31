@@ -2,6 +2,8 @@
 .header {
   container-type: inline-size;
   cursor: pointer;
+  /* Without it, a tap would flash the whole area. */
+  -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
   /* The buttons at the bottom reach into the space below the figure. */
@@ -73,6 +75,25 @@
   border-radius: 1px;
 }
 
+/*
+ * A row is too low for the words of the mark: only the break sign, in the room left of the bars, and
+ * the base line. The label of the bars says where the scale starts.
+ */
+.accounts .bars[data-cut] {
+  padding-bottom: 4px;
+}
+
+.accounts .bars [data-scale-cut] {
+  inset: auto 0 -3px -14px;
+  gap: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.accounts .bars [data-scale-cut] svg {
+  width: 14px;
+}
+
 .accounts .letters {
   line-height: 18px;
 }
@@ -84,9 +105,19 @@
   margin-top: 10px;
 }
 
-.bars > span:not(.zero) {
+.bars > [data-bar] {
   position: relative;
   flex: 1;
+}
+
+/* A scale that does not start at zero: its mark lies along the base, in the height that the bars have. */
+.bars[data-cut] {
+  padding-bottom: 14px;
+}
+
+.bars [data-scale-cut] {
+  padding-inline: 0;
+  color: var(--color-on-field-muted);
 }
 
 .bars i {
@@ -128,7 +159,7 @@
 
 .letters .current {
   color: var(--color-on-field);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .under {
@@ -174,23 +205,6 @@
   justify-content: space-between;
   gap: var(--space-2);
   margin: 0 calc(-1 * var(--space-2));
-}
-
-.switch button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  background: none;
-  border: 0;
-  color: var(--color-on-field-muted);
-  font-size: var(--text-label);
-  font-weight: 600;
-}
-
-.switch button[aria-pressed='true'] {
-  color: var(--color-on-field);
-  text-decoration: underline 2px;
-  text-underline-offset: 6px;
 }
 
 /* Where one is while swiping: the current dot is longer and filled, the others are outlines. */

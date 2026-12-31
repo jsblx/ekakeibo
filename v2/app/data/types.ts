@@ -1,6 +1,10 @@
+import type { CategoryDetails } from './books-types.ts'
+import type { BankRow, CategoryRule, ReviewedRow, RuleSuggestion, SavedImport } from './import-types.ts'
 import type { Currency, Money } from './money.ts'
-import type { ForecastReport, ReportFrame } from './report-types.ts'
-import type { SplitPart } from './transfer-types.ts'
+import type { Project, ProjectEntryPage } from './project-types.ts'
+import type { ForecastReport, ReportFrame, ReportName, Reports } from './report-types.ts'
+import type { AccountDetails, Group, Invitation } from './sharing-types.ts'
+import type { Split, SplitPart, TransferSide, TransferSuggestion } from './transfer-types.ts'
 
 /** Dates are "YYYY-MM-DD" and months "YYYY-MM": they sort as text and have no time zone. */
 
@@ -12,6 +16,8 @@ export interface Account {
   currency: Currency
   ownerId: string
   isMine: boolean
+  /** Who it belongs to. Always there for an account of somebody else. */
+  ownerName?: string
 }
 
 /** What a transaction or note is for, and the category it belongs to. */
@@ -45,6 +51,10 @@ export interface Transaction {
   balance: string
   /** Whether everything about it may be changed. On an account of somebody else only the category may. */
   isMine: boolean
+  /** A placeholder entered by hand before the bank's record arrives. It counts like any other. */
+  isNote: boolean
+  /** The bank's amount was another than the placeholder's, and the parts were not saved since. */
+  splitsToAdjust: boolean
   /** Only on the parts of a split transaction, which all have the same. */
   splitId?: string
   /**
@@ -67,6 +77,8 @@ export interface Transaction {
   /** About this part of a split alone. */
   partNote?: string
   partNoteBy?: string
+  /** Who added it, if not the owner of the account: somebody it is shared with. */
+  addedBy?: string
   /**
    * Only on a side of a transfer between accounts, which counts neither as spending nor as income.
    * `other` is null if the account of the other side is not shared with the person.
@@ -90,6 +102,9 @@ export type SharedPayment = Pick<
   | 'noteBy'
   | 'partNote'
   | 'partNoteBy'
+  | 'addedBy'
+  | 'isNote'
+  | 'splitsToAdjust'
 > & {
   /** There if it is a side of a transfer. */
   transfer?: object
@@ -196,23 +211,6 @@ export interface Favourite {
   currency: Currency
 }
 
-/**
- * Written for an account before notes were on payments. It stays on its day among the payments of that
- * account, and counts in no balance and no budget. None can be added any more.
- */
-export interface Note {
-  id: string
-  date: string
-  description: string
-  item: string | null
-  money: Money
-  accountId: string
-  accountName: string
-  /** Who wrote it, if it was somebody else. */
-  authorName: string | null
-  canDelete: boolean
-}
-
 /** The longest note on a payment or an entry, and on one part of a split. */
 export const MOST_NOTE = 5000
 export const MOST_PART_NOTE = 80
@@ -247,6 +245,8 @@ export interface TransactionFilter {
   currency?: Currency
   /** "YYYY-MM". */
   month?: string
+  /** Only the placeholders that the bank's record has not replaced yet. */
+  notes?: 'open'
 }
 
 /** Money in and money out, for one currency. */
@@ -265,13 +265,6 @@ export interface DayTotals {
 }
 
 export interface TransactionPage extends Page<Transaction> {
-  /**
-   * The old notes that stand between or after the transactions of this page, newest first. Within a
-   * day, they come after its transactions. They are in none of the sums and counts here.
-   */
-  notes: Note[]
-  /** How many of them match, on all pages. */
-  noteCount: number
   /** Sum of all that match, on all pages, for each currency. */
   totals: Money[]
   flows: Flow[]
@@ -335,6 +328,47 @@ export interface LineFilter {
   categoryIds?: string[]
 }
 
+/** One change to save, as the server takes it. */
+export interface Change {
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  path: string
+  body?: object
+}
+
+/** Investments and assets are owned; loans and liabilities are owed. */
+export type HoldingKind = 'investment' | 'asset' | 'loan' | 'liability'
+
+/** Something a person owns or owes that is no account with transactions. */
+export interface Holding {
+  id: string
+  name: string
+  kind: HoldingKind
+  currency: Currency
+  /** Always positive. Of a loan or liability, what is still owed. */
+  value: string
+  /** The day of that value, as YYYY-MM-DD. */
+  asOf: string
+  note?: string
+  /** Oldest first. The last entry is `value` on `asOf`. */
+  history: { date: string; value: string }[]
+}
+
+export interface HoldingInput {
+  id?: string
+  name: string
+  kind: HoldingKind
+  currency: Currency
+  value: string
+  asOf: string
+  note?: string
+}
+
+export interface NetWorth {
+  holdings: Holding[]
+  /** One for each currency; different currencies are never added together. `net` is accounts + owned - owed. */
+  currencies: { currency: Currency; accounts: string; owned: string; owed: string; net: string }[]
+}
+
 /**
  * The reads and saves of the screens that also work with sample data. The pages do not know where
  * the data is kept. Filtering, sorting, paging and summing happen behind it, as a database does them.
@@ -342,6 +376,8 @@ export interface LineFilter {
 export interface DataSource {
   /** Whether transactions, budgets and categories can be added and changed. */
   savesBooks: boolean
+  /** In the sample books: a payment can be added all the same, and is kept until the page is read again. */
+  addsPayments?: boolean
   listAccounts(): Promise<Account[]>
   listCategories(): Promise<Category[]>
   listBudgets(query: LineFilter): Promise<BudgetList>
@@ -367,4 +403,45 @@ export interface DataSource {
   listFavourites(list: FavouriteList): Promise<Favourite[]>
   /** Replaces all of them. */
   saveFavourites(list: FavouriteList, favourites: Favourite[]): Promise<void>
+
+  // What the pages behind More ask for.
+  /** The categories, each with how often it is used. */
+  listCategoryDetails(): Promise<CategoryDetails[]>
+  /** `today` is the day where the person is. */
+  getReport<Name extends ReportName>(
+    name: Name,
+    query: { currency: string; year: number; today: string },
+  ): Promise<Reports[Name] & ReportFrame>
+  listProjects(): Promise<Project[]>
+  listProjectEntries(project: string, cursor?: string): Promise<ProjectEntryPage>
+  /** The accounts, each with its balances and who it is shared with. */
+  listAccountDetails(): Promise<AccountDetails[]>
+  listGroups(): Promise<Group[]>
+  listInvitations(): Promise<Invitation[]>
+  /** What the server knows about the rows of a bank file. */
+  reviewImport(accountId: string, rows: BankRow[]): Promise<ReviewedRow[]>
+  listImports(cursor?: string): Promise<Page<SavedImport>>
+  listCategoryRules(): Promise<CategoryRule[]>
+  listRuleSuggestions(): Promise<RuleSuggestion[]>
+  /** `account` empty means any. */
+  listTransferCandidates(transaction: string, account: string): Promise<TransferSide[]>
+  listTransferSuggestions(): Promise<TransferSuggestion[]>
+  getSplit(transaction: string, signal?: AbortSignal): Promise<Split>
+  getLooseEntry(entry: string, signal?: AbortSignal): Promise<LooseEntry>
+  getSharedPayment(transaction: string, signal?: AbortSignal): Promise<SharedPayment>
+  /** Saves one change. The headers name the try: see useChange. */
+  change(change: Change, headers: Record<string, string>): Promise<void>
+  /** Ends this session, or all of them. */
+  signOut(path: 'sign-out' | 'sign-out-everywhere'): Promise<void>
+  /** The books in one currency, as an xlsx file. */
+  exportFile(currency: Currency, today: string): Promise<Blob>
+
+  /** Whether holdings can be added and changed. */
+  savesHoldings: boolean
+  /** Only with the sample data: a made-up bank file for one of its accounts, to try the import with. */
+  sampleBankFile?: () => { accountId: string; fileName: string; text: string }
+  getNetWorth(): Promise<NetWorth>
+  /** Without an id it adds one. With one it updates the name and note, and a new value or day is added to the history. */
+  saveHolding(input: HoldingInput): Promise<void>
+  deleteHolding(id: string): Promise<void>
 }

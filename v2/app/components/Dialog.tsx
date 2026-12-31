@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { leave } from './leave.ts'
 import styles from './Dialog.module.css'
 
 /** A modal window, open as long as it is rendered. The browser keeps the focus inside. */
@@ -11,7 +12,11 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
-    return () => element?.close()
+    return () => {
+      element?.close()
+      // It fades out: see `leave`.
+      if (element) leave(element, styles.leaving)
+    }
   }, [])
 
   return (

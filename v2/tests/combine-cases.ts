@@ -79,7 +79,7 @@ export const SPLIT: Action[] = [
 ]
 
 /** What cannot be combined with what, in either order. */
-export const REFUSED: Record<'whole' | 'split', Record<string, string[]>> = {
+const REFUSED: Record<'whole' | 'split', Record<string, string[]>> = {
   whole: {
     name: ['name'],
     date: ['date'],
@@ -114,7 +114,7 @@ export const isRefused = (kind: 'whole' | 'split', one: string, other: string) =
   Boolean(REFUSED[kind][one]?.includes(other) || REFUSED[kind][other]?.includes(one))
 
 /** Every single thing that a state says, to see that a change is in it. */
-export function facts(state: State): Map<string, string> {
+function facts(state: State): Map<string, string> {
   const all = new Map<string, string>([
     ['date', state.date],
     ['name', state.description],

@@ -1,7 +1,8 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import styles from './DataList.module.css'
 import { Icon } from './Icon.tsx'
+import { PreviewContext } from './preview.ts'
 import { Sheet, SheetButton } from './Sheet.tsx'
 import { useHold } from './useHold.ts'
 
@@ -10,7 +11,7 @@ export interface Column<T> {
   cell: (item: T) => ReactNode
   /**
    * As a table: the width of the column, as in grid-template-columns. If the fixed widths of a list
-   * add up to more than those of the transactions, raise the limit in DataList.module.css.
+   * add up to more than those of the transactions, raise TABLE_WIDTH.
    */
   width: string
   /**
@@ -82,8 +83,16 @@ export interface RowDetails {
 /** How close to the last entry the next page is asked for. */
 const LOAD_AHEAD = 20
 
-/** How wide a list has to be to show its columns side by side. The same as in DataList.module.css. */
+/**
+ * How wide a list has to be to show its columns side by side. The style sheets of single pages name
+ * the same width.
+ */
 const TABLE_WIDTH = 830
+/**
+ * For `tableFrom`: a table on every screen that is not a phone. At 769px, beside the navigation, a
+ * list is 505px wide.
+ */
+export const ON_WIDE_SCREENS = 480
 /** The header of the page lies over the top of a scrolled list. The same as --header-height. */
 const HEADER_HEIGHT = 52
 
@@ -116,6 +125,11 @@ interface Props<T> {
   classOf?: (item: T) => string | undefined
   /** For a list that is answered one row at a time: the first one is open until another is opened. */
   openFirst?: boolean
+  /**
+   * A table already from this width of the list, for one whose columns need less than most. Not on a
+   * phone: there, every list has stacked rows.
+   */
+  tableFrom?: number
 }
 
 /**
@@ -123,9 +137,16 @@ interface Props<T> {
  * page itself scrolls. A row is a table row where the list is wide enough for it, and a stacked row
  * from edge to edge where it is not, as on a phone.
  */
+/** For a list in a page drawn ahead: it does not follow the window, which another page scrolls. */
+const STILL = {
+  initialOffset: 0,
+  observeElementOffset: (_: unknown, tell: (offset: number, isScrolling: boolean) => void) => tell(0, false),
+}
+
 export function DataList<T>(props: Props<T>) {
-  const { label, columns, emptyText, onEndReached, rowOf, classOf, openFirst = false, ...given } = props
+  const { label, columns, emptyText, onEndReached, rowOf, classOf, openFirst = false, tableFrom = TABLE_WIDTH, ...given } = props
   const body = useRef<HTMLDivElement>(null)
+  const preview = useContext(PreviewContext)
   const [offset, setOffset] = useState(0)
   const [stacked, setStacked] = useState(true)
   // By the key of the entry, so that it is still the same row after the list has changed.
@@ -153,9 +174,10 @@ export function DataList<T>(props: Props<T>) {
   useLayoutEffect(() => {
     const measure = () => {
       if (!body.current) return
-      setOffset(body.current.getBoundingClientRect().top + window.scrollY)
-      // With its fraction, as the style sheet has it: 829.6px is not yet a table there either.
-      setStacked(body.current.getBoundingClientRect().width < TABLE_WIDTH)
+      // A page drawn ahead stands fixed at its top, wherever the window is scrolled to.
+      setOffset(body.current.getBoundingClientRect().top + (preview ? 0 : window.scrollY))
+      // With its fraction: 829.6px is not yet a table.
+      setStacked(body.current.getBoundingClientRect().width < tableFrom)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -163,7 +185,7 @@ export function DataList<T>(props: Props<T>) {
     observer.observe(document.body)
     if (body.current) observer.observe(body.current)
     return () => observer.disconnect()
-  }, [empty])
+  }, [empty, tableFrom, preview])
 
   const getItemKey = useCallback((index: number) => entries[index]?.key ?? index, [entries])
   const virtualizer = useWindowVirtualizer<HTMLDivElement>({
@@ -175,6 +197,7 @@ export function DataList<T>(props: Props<T>) {
     // Without this, a row that changes height moves the page while the browser is still reporting
     // sizes, and it logs "ResizeObserver loop completed with undelivered notifications".
     useAnimationFrameWithResizeObserver: true,
+    ...(preview && STILL),
   })
 
   const virtualItems = virtualizer.getVirtualItems()
@@ -224,7 +247,7 @@ export function DataList<T>(props: Props<T>) {
 
   const table = (
     <div
-      className={stacked ? styles.table : `${styles.table} ${styles.boxed}`}
+      className={stacked ? styles.table : `${styles.table} ${styles.boxed} ${styles.columns}`}
       style={template}
       role="table"
       aria-label={label}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import controls from '../components/Controls.module.css'
-import { Hero, LoadState, PageHeader, Problem } from '../components/Page.tsx'
+import { Hero, LoadState, PageHeader } from '../components/Page.tsx'
+import { ProblemPopup } from '../components/ProblemPopup.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { useExport } from '../data/export.ts'
 import { CURRENCIES, type Currency } from '../data/money.ts'
@@ -55,7 +56,7 @@ function ExportForm({ first }: { first: Currency }) {
         One spreadsheet with your {currency} budgets, transactions, categories and notes. Anybody who has the file can
         read it.
       </p>
-      <Problem error={download.error} />
+      <ProblemPopup error={download.error} />
       <div className={styles.save}>
         <button
           type="button"

@@ -63,7 +63,7 @@ test('the page stays in place while the server is asked again and cannot be reac
   // The field takes the place of the header once search is asked for.
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   const heading = screen.getByRole('heading', { name: 'Transactions' })
-  const notice = screen.getByRole('status')
+  expect(screen.getByRole('status').textContent).toContain('offline')
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search descriptions' })
   fireEvent.change(search, { target: { value: 'rice' } })
   search.focus()
@@ -71,8 +71,8 @@ test('the page stays in place while the server is asked again and cannot be reac
   const expectInPlace = () => {
     // The very same elements: new ones would have lost what was typed, the focus and what was dismissed.
     expect(screen.queryByRole('heading', { name: 'Transactions' })).toBe(heading)
-    expect(screen.queryByRole('status')).toBe(notice)
-    expect(notice.textContent).toContain('offline')
+    // The notice was said once and has gone away by itself.
+    expect(screen.queryByRole('status')).toBeNull()
     expect(screen.queryByRole('searchbox')).toBe(search)
     expect(search.value).toBe('rice')
     expect(document.activeElement).toBe(search)

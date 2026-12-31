@@ -288,6 +288,8 @@ describe('category and notes on an account of somebody else', () => {
       accountName: 'Daily',
       money: { amount: '-100.00', currency: 'CAD' },
       isMine: false,
+      isNote: false,
+      splitsToAdjust: false,
       splitId: expect.any(String) as unknown,
       // Only that it is one: the jar is not shared.
       transfer: {},

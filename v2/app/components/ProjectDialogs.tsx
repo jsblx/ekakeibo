@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { today } from '../data/dates.ts'
-import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf, WRONG_AMOUNT } from '../data/money.ts'
+import { absolute, CURRENCIES, formatMoney, negate, readAmount, signOf, symbolOf, WRONG_AMOUNT } from '../data/money.ts'
 import type { Project, ProjectEntry } from '../data/project-types.ts'
 import { CurrencyOptions } from './BookDialogs.tsx'
 import { SelectField } from './Controls.tsx'
@@ -54,7 +54,7 @@ export function ProjectDialog({
           </SelectField>
         </Pair>
       )}
-      <TextField label={`Budget in ${currency} (optional)`} decimal required={false} value={budget} onChange={setBudget} />
+      <TextField label={`Budget in ${currency} (optional)`} amount decimal required={false} value={budget} onChange={setBudget} />
     </RecordDialog>
   )
 }
@@ -105,7 +105,7 @@ export function EntryDialog({
       remove={
         entry && {
           title: 'Delete entry?',
-          text: `${entry.description}, ${formatMoney({ amount: entry.amount, currency: entry.isOther ? otherCurrency : currency })}. This cannot be undone.`,
+          text: `${entry.description}, ${formatMoney({ amount: negate(entry.amount), currency: entry.isOther ? otherCurrency : currency })}. This cannot be undone.`,
           change: { method: 'DELETE', path: `projects/${project.id}/entries/${entry.id}` },
         }
       }
@@ -119,14 +119,14 @@ export function EntryDialog({
         <option value="back">Money back</option>
       </SelectField>
       <Pair>
-        <TextField label="Amount" decimal value={amount} onChange={setAmount} />
+        <TextField label="Amount" amount decimal value={amount} onChange={setAmount} />
         <SelectField label="Paid in" value={paidIn} onChange={setPaidIn}>
           <option>{otherCurrency}</option>
           <option>{currency}</option>
         </SelectField>
       </Pair>
       <Pair>
-        <TextField label={`1 ${currency} in ${otherCurrency}`} decimal value={rate} onChange={setRate} />
+        <TextField label={`${symbolOf(currency)}1 in ${symbolOf(otherCurrency)}`} decimal value={rate} onChange={setRate} />
         <TextField label="Rate of" type="date" value={rateDate} onChange={setRateDate} />
       </Pair>
     </RecordDialog>

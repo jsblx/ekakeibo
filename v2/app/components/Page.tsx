@@ -6,15 +6,19 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type TouchEvent,
 } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { Link } from 'react-router'
-import { splitMoney, type Currency, type Money } from '../data/money.ts'
+import { splitMoney, symbolOf, type Currency, type Money } from '../data/money.ts'
 import controls from './Controls.module.css'
 import type { CurrencyChoice } from './currency.ts'
 import { Icon } from './Icon.tsx'
 import styles from './Page.module.css'
+import { PreviewContext } from './preview.ts'
+import { useIsPhone } from './useIsPhone.ts'
 import { ChoiceList, Sheet } from './Sheet.tsx'
+import { at, canSlide, rest, slide, SLIDE } from './slide.ts'
+import { useSwipeDrag } from './useSwipeDrag.ts'
 
 interface Props {
   title: string
@@ -83,6 +87,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
   const [sheet, setSheet] = useState<'choice' | 'filter' | null>(null)
   const [asked, setAsked] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const preview = useContext(PreviewContext)
   const bar = useRef<HTMLDivElement>(null)
   const titles = useRef<HTMLDivElement>(null)
   const chosen = useRef<HTMLSpanElement>(null)
@@ -90,6 +95,8 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
   const searching = search !== undefined && (asked || search.value !== '')
 
   useEffect(() => {
+    // A page drawn ahead stands at its top, whatever the page on the screen is scrolled to.
+    if (preview) return
     const check = () => {
       const element = bar.current
       if (!element) return
@@ -105,7 +112,7 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
     check()
     window.addEventListener('scroll', check, { passive: true })
     return () => window.removeEventListener('scroll', check)
-  }, [])
+  }, [preview])
 
   // A choice that does not fit beside the title goes below it, instead of being cut off.
   useLayoutEffect(() => {
@@ -135,8 +142,9 @@ export function PageHeader({ title, back, choice, search, filter, add, actions, 
 
   return (
     <>
-      <title>{`${title} · eKakeibo`}</title>
-      <div ref={bar} className={`${styles.bar} ${small ? styles.scrolled : ''}`}>
+      {/* The title is that of the page on the screen, not of one drawn ahead. */}
+      {!preview && <title>{`${title} · eKakeibo`}</title>}
+      <div ref={bar} className={`${styles.bar} ${small ? styles.scrolled : ''}`} data-header>
         {searching ? (
           <>
             {/* The page still has its heading while the field stands in its place. */}
@@ -257,84 +265,401 @@ export const headerButton = styles.iconButton!
 /** And a link in words. */
 export const headerLink = styles.textLink!
 
-/** How far a finger moves sideways before it means the next one. */
-const SWIPE = 50
-
 /**
  * On a part of the figure that is read by sliding across it, marked `data-reads`, a slide that takes
  * longer than this reads and does not swipe.
  */
 export const READ_MS = 400
 
+/** How far a finger moves down or up before it opens or closes the full page. */
+const SWIPE = 50
+
+/** The full page with this much of its lower end cut away. */
+const cutBy = (gap: number) => `inset(0 0 ${gap}px 0)`
+
+/** The handle that far up, at the edge of the cut. */
+const upBy = (gap: number) => `translateY(${-gap}px)`
+
 /** How far a finger or a mouse may move and still have tapped. */
 const TAP = 10
 
+/** How one graph gives way to another. */
+const FADE = { duration: 150, easing: 'ease-out' }
+
 /**
  * The green area under the header with the answer of the page. A swipe across it goes to the next
- * or previous of what the page shows one of; each can also be chosen with a button. So can what a tap
- * on it changes, with `onTap`.
+ * or previous of what the page shows one of, and what it shows follows the finger; each can also be
+ * chosen with a button. So can what a tap on it changes, with `onTap`.
  */
+/** Whether the figure a child stands in fills the page, so that it can show more there. */
+const HeroExpanded = createContext(false)
+
+/** The room under the graph while it fills the page, which scrolls by itself. */
+const HeroMoreRoom = createContext<HTMLElement | null>(null)
+
+/**
+ * What the full page shows under its graph: the numbers behind it, and what it has no room for. It
+ * stands in the room that scrolls, and is not there while the full page is closed.
+ */
+export function HeroMore({ children }: { children: ReactNode }) {
+  const room = useContext(HeroMoreRoom)
+  return room && createPortal(children, room)
+}
+
 export function Hero({
   onSwipe,
+  canSwipe,
+  at: position,
   onTap,
+  expandable = false,
   children,
 }: {
   onSwipe?: (by: -1 | 1) => void
+  /** Whether there is a next (1) or a previous (-1) one. Without one, the drag gives a little and comes back. */
+  canSwipe?: (by: -1 | 1) => boolean
+  /**
+   * Where what is shown stands among what a swipe goes through. When it changes, by a swipe or by a
+   * button, the new one slides in from the side it lies on.
+   */
+  at?: number
   onTap?: () => void
+  /** On a phone, a swipe down on it opens it over the whole page, between the header and the tabs. */
+  expandable?: boolean
   children: ReactNode
 }) {
-  const start = useRef<{ x: number; y: number; at: number; reads: boolean } | null>(null)
+  const hero = useRef<HTMLDivElement>(null)
+  /** What moves: the green stays. */
+  const content = useRef<HTMLDivElement>(null)
+  const handle = useRef<HTMLButtonElement>(null)
+  const start = useRef<{
+    x: number
+    y: number
+    at: number
+    reads: boolean
+    top: boolean
+    /** Unknown until the finger has moved by TAP. */
+    axis: 'x' | 'y' | null
+  } | null>(null)
+  /** How much of the full page is cut away at its lower end: nothing when it is open. */
+  const gap = useRef(0)
+  /** The cut that leaves what the figure shows when it is closed. */
+  const closed = useRef(0)
+  /** A finger that opens or closes the full page: the cut and where the finger was when it began. */
+  const pull = useRef<{ gap: number; y: number } | null>(null)
+  const settling = useRef<Animation[]>([])
   const pressed = useRef<{ x: number; y: number } | null>(null)
+  const touch = useRef<{ at: number; held: number; reads: boolean } | null>(null)
+  /** The side the content went out to, until what comes next has come in from the other. */
+  const left = useRef<-1 | 1 | null>(null)
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const busy = useRef(false)
+  const was = useRef(position)
+  /** What was shown before a tap, to fade away over what comes. */
+  const ghost = useRef<HTMLElement | null>(null)
   const under = useContext(UnderFigure)
+  const phone = useIsPhone()
+  // Where the full page starts and ends.
+  const [expanded, setExpanded] = useState<{ top: number; bottom: number; room: number } | null>(null)
+  const [more, setMore] = useState<HTMLElement | null>(null)
+  const canExpand = expandable && phone
+  const open = canExpand ? expanded : null
 
-  function end(event: TouchEvent) {
-    const from = start.current
-    const to = event.changedTouches[0]
-    start.current = null
-    if (!from || !to) return
-    if (from.reads && event.timeStamp - from.at > READ_MS) return
-    const x = to.clientX - from.x
-    // A finger that moves mostly up or down scrolls the page.
-    if (Math.abs(x) > SWIPE && Math.abs(x) > Math.abs(to.clientY - from.y)) onSwipe?.(x > 0 ? -1 : 1)
+  // The page below does not scroll behind it.
+  useEffect(() => {
+    if (!open) return
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = ''
+    }
+  }, [open])
+
+  /** Cuts the full page to where it is open now. The handle stands at the edge of the cut. */
+  function cut() {
+    if (!hero.current) return
+    hero.current.style.clipPath = gap.current ? cutBy(gap.current) : ''
+    if (handle.current) handle.current.style.transform = gap.current ? upBy(gap.current) : ''
   }
+
+  // Before it is painted: the full page starts as high as the figure was, and closed it has no cut.
+  useLayoutEffect(() => {
+    if (!open) gap.current = 0
+    cut()
+  }, [open])
+
+  /** Puts the full page in the place of the figure, cut to the height of the figure. */
+  function expand() {
+    const element = hero.current
+    if (!element) return
+    const box = element.getBoundingClientRect()
+    // Under the edge of the header, so that nothing of the page shows between them.
+    const top = Math.floor(document.querySelector('[data-header]')?.getBoundingClientRect().bottom ?? 0)
+    const nav = document.querySelector('nav')?.getBoundingClientRect().top ?? window.innerHeight
+    closed.current = Math.max(0, nav - box.bottom)
+    gap.current = closed.current
+    const room = box.height + (parseFloat(getComputedStyle(element).marginBottom) || 0)
+    // At once, so that the finger never moves a figure that is not yet the full page.
+    flushSync(() => setExpanded({ top, bottom: window.innerHeight - nav, room }))
+  }
+
+  /** Moves the edge of the full page to where it is open (0) or closed, and then closes it. */
+  function settle(opens: boolean) {
+    const element = hero.current
+    const from = gap.current
+    const to = opens ? 0 : closed.current
+    const then = () => {
+      settling.current = []
+      if (!opens) setExpanded(null)
+    }
+    for (const one of settling.current) one.cancel()
+    gap.current = to
+    // The style already says where it ends, so nothing is painted in between when the movement is over.
+    cut()
+    if (!element || from === to || !canSlide(element)) return then()
+    const moving = element.animate([{ clipPath: cutBy(from) }, { clipPath: cutBy(to) }], SLIDE)
+    settling.current = [moving]
+    if (handle.current) {
+      settling.current.push(handle.current.animate([{ transform: upBy(from) }, { transform: upBy(to) }], SLIDE))
+    }
+    moving.onfinish = then
+  }
+
+  /** A finger that goes down on the figure draws the full page open, and one that goes up closes it. */
+  function follow(finger: { clientX: number; clientY: number } | undefined, time: number) {
+    const from = start.current
+    if (!canExpand || !from || !finger) return
+    if (!pull.current) {
+      const x = finger.clientX - from.x
+      const y = finger.clientY - from.y
+      if (from.axis || Math.hypot(x, y) < TAP) return
+      from.axis = Math.abs(y) > Math.abs(x) ? 'y' : 'x'
+      if (from.axis === 'x' || (from.reads && time - from.at > READ_MS)) return
+      if (!hero.current?.hasAttribute('data-expanded')) {
+        if (y < 0 || !from.top) return
+        expand()
+      }
+      for (const one of settling.current) one.cancel()
+      settling.current = []
+      pull.current = { gap: gap.current, y: from.y }
+    }
+    gap.current = Math.min(closed.current, Math.max(0, pull.current.gap - (finger.clientY - pull.current.y)))
+    cut()
+  }
+
+  /** The finger has left. Says whether it opened or closed the full page, or tried to. */
+  function release(completes: boolean) {
+    const from = pull.current
+    start.current = null
+    pull.current = null
+    if (!from) return false
+    const wasOpen = from.gap < closed.current / 2
+    const moved = Math.abs(gap.current - from.gap) > Math.min(SWIPE, closed.current / 2)
+    settle(completes && moved ? !wasOpen : wasOpen)
+    return true
+  }
+
+  // A finger that draws the full page does not scroll or reload the page behind it. React listens
+  // to moves without the right to say so.
+  useEffect(() => {
+    const element = hero.current
+    if (!element || !canExpand) return
+    const hold = (event: TouchEvent) => {
+      const from = start.current
+      const finger = event.touches[0]
+      if (!from || !finger || !event.cancelable) return
+      const y = finger.clientY - from.y
+      const down = from.top && y > 0 && y > Math.abs(finger.clientX - from.x)
+      if (pull.current || element.hasAttribute('data-expanded') || down) event.preventDefault()
+    }
+    element.addEventListener('touchmove', hold, { passive: false })
+    return () => element.removeEventListener('touchmove', hold)
+  }, [canExpand])
+
+  const enter = (side: -1 | 1) => {
+    const element = content.current
+    left.current = null
+    clearTimeout(waiting.current)
+    if (!element) return
+    element.style.transform = at(-side * (hero.current?.clientWidth ?? window.innerWidth))
+    slide(element, 0, () => {
+      rest(element)
+      busy.current = false
+    })
+  }
+
+  // Before the new one is painted, so it is never seen in its place before it slides there.
+  useLayoutEffect(() => {
+    const before = was.current
+    was.current = position
+    const side =
+      left.current ?? (before === undefined || position === undefined || before === position ? null : position > before ? -1 : 1)
+    if (side && content.current && canSlide(content.current)) enter(side)
+  }, [position])
+
+  // After a tap, the graph before fades away over the one that comes.
+  useLayoutEffect(() => {
+    const old = ghost.current
+    const element = content.current
+    if (!old || !element || !hero.current) return
+    ghost.current = null
+    old.className = styles.ghost!
+    old.setAttribute('aria-hidden', 'true')
+    old.style.top = `${element.offsetTop}px`
+    old.style.left = `${element.offsetLeft}px`
+    old.style.width = `${element.offsetWidth}px`
+    hero.current.append(old)
+    old.animate([{ opacity: 1 }, { opacity: 0 }], FADE).onfinish = () => old.remove()
+    element.animate([{ opacity: 0 }, { opacity: 1 }], FADE)
+  })
+
+  /** Keeps what is shown now, for when a tap changes it. */
+  function keep() {
+    const element = content.current
+    if (!element || busy.current || !canSlide(element)) return
+    ghost.current = element.cloneNode(true) as HTMLElement
+    // A tap that changed nothing leaves nothing to fade.
+    setTimeout(() => (ghost.current = null), 100)
+  }
+
+  const drag = useSwipeDrag({
+    accept(event) {
+      const target = event.target as Element
+      // Not from a sheet opened here, which stands elsewhere in the document.
+      if (!onSwipe || busy.current || !event.currentTarget.contains(target)) return false
+      // Nor from the room under the graph, which scrolls.
+      if (target.closest('[data-hero-more]')) return false
+      touch.current = { at: event.timeStamp, held: 0, reads: target.closest('[data-reads]') !== null }
+      return true
+    },
+    onMove(offset) {
+      const element = content.current
+      // A finger on what is read by sliding reads, and nothing follows it.
+      if (!element || touch.current?.reads) return
+      element.style.willChange = 'transform'
+      // With no other on that side it gives a little, and no more.
+      element.style.transform = at(canSwipe?.(offset < 0 ? 1 : -1) === false ? offset * 0.3 : offset)
+    },
+    onEnd({ completed, direction }) {
+      const element = content.current
+      const from = touch.current
+      if (!element || !from || !onSwipe) return
+      const by = direction < 0 ? 1 : -1
+      const goes = completed && canSwipe?.(by) !== false && !(from.reads && from.held > READ_MS)
+      if (!canSlide(element)) {
+        rest(element)
+        if (goes) onSwipe(by)
+      } else if (goes) {
+        busy.current = true
+        slide(element, direction * (hero.current?.clientWidth ?? window.innerWidth), () => {
+          left.current = direction
+          onSwipe(by)
+          // Should nothing else come, the same comes back.
+          waiting.current = setTimeout(() => enter(direction), 300)
+        })
+      } else if (!from.reads) {
+        busy.current = true
+        slide(element, 0, () => {
+          rest(element)
+          busy.current = false
+        })
+      }
+    },
+  })
 
   return (
     <>
+      {/* The full page stands over the page, and this keeps its room in it. */}
+      {open && <div style={{ height: open.room }} />}
       <div
-        className={onTap ? `${styles.hero} ${styles.tappable}` : styles.hero}
+        ref={hero}
+        className={[styles.hero, onTap && styles.tappable, canExpand && styles.expandable, open && styles.expanded]
+          .filter(Boolean)
+          .join(' ')}
+        style={
+          open
+            ? { top: open.top, bottom: open.bottom }
+            : undefined
+        }
         data-hero
+        data-expanded={open ? '' : undefined}
         onPointerDown={(event) => {
           pressed.current = { x: event.clientX, y: event.clientY }
         }}
         onClick={(event) => {
           const target = event.target as Element
-          // Not from a sheet opened here, and not what does something of its own.
-          if (!event.currentTarget.contains(target) || target.closest('button, a, input, select')) return
+          // Not from a sheet opened here.
+          if (!event.currentTarget.contains(target)) return
+          // The name of the graph changes it as a tap does.
+          if (target.closest('[data-graph-switch]')) keep()
+          // Not what does something of its own, nor the room under the graph.
+          if (target.closest('button, a, input, select, [data-hero-more]')) return
           const from = pressed.current
           // A drag is a swipe or reads, never a tap. A keyboard, with no detail, has not dragged.
           if (event.detail && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP) return
+          keep()
           onTap?.()
         }}
+        {...drag}
         onTouchStart={(event) => {
-          // From a sheet opened here, which stands elsewhere in the document.
-          if (!event.currentTarget.contains(event.target as Node)) {
-            start.current = null
-            return
-          }
-          const touch = event.touches[0]
+          const finger = event.touches[0]
+          const target = event.target as Element
+          // Not from a sheet opened here, which stands elsewhere in the document, nor from the room
+          // under the graph, where a finger scrolls.
           start.current =
-            touch && event.touches.length === 1
+            finger &&
+            event.touches.length === 1 &&
+            event.currentTarget.contains(target) &&
+            !target.closest('[data-hero-more]')
               ? {
-                  x: touch.clientX,
-                  y: touch.clientY,
+                  x: finger.clientX,
+                  y: finger.clientY,
                   at: event.timeStamp,
-                  reads: (event.target as Element).closest('[data-reads]') !== null,
+                  reads: target.closest('[data-reads]') !== null,
+                  top: window.scrollY === 0,
+                  axis: null,
                 }
               : null
+          pull.current = null
+          drag.onTouchStart(event)
         }}
-        onTouchEnd={end}
+        onTouchMove={(event) => {
+          follow(event.touches[0], event.timeStamp)
+          // A finger that goes up or down does not swipe sideways.
+          if (pull.current) drag.onTouchCancel()
+          else drag.onTouchMove(event)
+        }}
+        onTouchEnd={(event) => {
+          if (touch.current) touch.current.held = event.timeStamp - touch.current.at
+          // Where the finger left, in case no move was told for it.
+          follow(event.changedTouches[0], event.timeStamp)
+          if (release(true)) drag.onTouchCancel()
+          else drag.onTouchEnd(event)
+        }}
+        onTouchCancel={() => {
+          release(false)
+          drag.onTouchCancel()
+        }}
       >
-        {children}
+        <div ref={content}>
+          <HeroExpanded value={open !== null}>
+            <HeroMoreRoom value={open ? more : null}>{children}</HeroMoreRoom>
+          </HeroExpanded>
+        </div>
+        {open && <div ref={setMore} className={styles.more} data-hero-more />}
+        {canExpand && (
+          <button
+            type="button"
+            className={styles.handle}
+            ref={handle}
+            data-hero-handle
+            aria-label={open ? 'Close' : 'Show the graph on the full page'}
+            onClick={() => {
+              if (!open) expand()
+              settle(!open)
+            }}
+          >
+            <Icon name="down" />
+          </button>
+        )}
       </div>
       {under}
     </>
@@ -353,7 +678,7 @@ function CurrencyButton({ currency, currencies, setCurrency }: CurrencyChoice) {
   if (currencies.length < 2 || !setCurrency) {
     return (
       <span className={styles.code} data-currency>
-        {currency}
+        {symbolOf(currency)}
       </span>
     )
   }
@@ -366,7 +691,7 @@ function CurrencyButton({ currency, currencies, setCurrency }: CurrencyChoice) {
         aria-label={`Currency: ${currency}. Change`}
         onClick={() => setChoosing(true)}
       >
-        {currency}
+        {symbolOf(currency)}
         <Icon name="down" />
       </button>
       {choosing && (
@@ -410,6 +735,38 @@ export function Dots({ all, current }: { all: string[]; current: string | undefi
   )
 }
 
+/**
+ * Under a figure with several graphs: the name of the one that shows, and a dot for each. A tap goes
+ * to the next.
+ */
+export function GraphSwitch<View extends string>({
+  views,
+  view,
+  onView,
+}: {
+  views: readonly (readonly [id: View, name: string])[]
+  view: View
+  onView: (view: View) => void
+}) {
+  const at = views.findIndex(([id]) => id === view)
+  return (
+    <button
+      type="button"
+      className={styles.graphSwitch}
+      title="Next graph"
+      data-graph-switch
+      onClick={() => onView(views[(at + 1) % views.length]![0])}
+    >
+      {views[at]?.[1]}
+      <span aria-hidden="true">
+        {views.map(([id]) => (
+          <i key={id} className={id === view ? styles.on : undefined} />
+        ))}
+      </span>
+    </button>
+  )
+}
+
 /** The answer of a page in words: a large figure, and under it smaller ones for other currencies. */
 export function Figure({
   figures,
@@ -442,8 +799,8 @@ export function Figure({
                   <CurrencyButton currency={money.currency} currencies={currencies} setCurrency={onCurrency} />
                 ) : (
                   <small>{code.trim()}</small>
-                )}{' '}
-                {shown ?? number}
+                )}
+                {shown ? ` ${shown}` : number}
               </dd>
             </div>
             {lines?.map(([label, value], line) => (

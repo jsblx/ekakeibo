@@ -62,6 +62,12 @@ export function readNote(value: unknown, most: number): string | null | undefine
   return text || null
 }
 
+/** A yes or no that may be left out, which says nothing about it. */
+export function readFlag(value: unknown): boolean | undefined {
+  if (value !== undefined && typeof value !== 'boolean') throw new Refusal(400, 'invalid_body')
+  return value
+}
+
 /** What a search looks for. Empty finds everything. */
 export const readSearch = (c: Context) => (c.req.query('search') ?? '').replaceAll('\0', '').trim().slice(0, 200)
 

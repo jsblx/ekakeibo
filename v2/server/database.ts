@@ -18,7 +18,7 @@ export class UnsafeDatabaseRole extends Error {}
  * PostgreSQL skips row level security for superusers and for the owner of a table. A server that
  * connects as one of them would work and look fine, only without its second barrier.
  */
-export async function checkRole(client: pg.ClientBase) {
+async function checkRole(client: pg.ClientBase) {
   const { rows } = await client.query<{ role: string; unsafe: boolean }>(`
     select r.rolname as role,
       r.rolsuper or r.rolbypassrls or exists (

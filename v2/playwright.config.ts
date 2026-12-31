@@ -23,6 +23,10 @@ export default defineConfig({
       PORT: String(port),
       // The screens must work without a database, so nothing listens here.
       DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+      // Made up: the built server does not start without them. No test goes to Google.
+      GOOGLE_CLIENT_ID: 'made-up-id.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'made-up-secret',
+      PUBLIC_ORIGIN: baseURL,
     },
   },
 })

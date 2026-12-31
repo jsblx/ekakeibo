@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { CategoryDetails } from '../../app/data/books-types.ts'
 import type { Project, ProjectEntryPage } from '../../app/data/project-types.ts'
@@ -5,7 +6,7 @@ import type { Reports } from '../../app/data/report-types.ts'
 import type { AccountDetails } from '../../app/data/sharing-types.ts'
 import type { BudgetList, CashFlow, CashFlowMonth, Favourite, Transaction, TransactionPage } from '../../app/data/types.ts'
 import { addMadeUpBooks, HasRecords, OWNER } from '../../scripts/made-up-books.ts'
-import { addOldNote, createTestApp, randomAddress, Visitor, type TestApp } from './test-app.ts'
+import { createTestApp, randomAddress, Visitor, type TestApp } from './test-app.ts'
 
 // What the books say, with a real database. Who sees what is in access.test.ts.
 
@@ -282,22 +283,12 @@ describe('one person', () => {
     expect((await me.get<BudgetList>('budgets?today=2030-06-15')).lines).toEqual([])
   })
 
-  test('old notes on an account can be found and deleted, and no new ones added', async () => {
+  test('the old notes on an account have no route', async () => {
     const note = { date: '2030-03-01', description: 'Lunch to pay back', amount: '-12.50', currency: 'PHP', categoryId: food }
-    const id = await addOldNote(t.owner, { ...note, accountId: php })
-    await addOldNote(t.owner, { ...note, date: '2030-03-02', accountId: php, description: 'On it' })
-    expect((await list()).notes.map((item) => [item.description, item.accountName, item.authorName, item.item])).toEqual([
-      ['On it', 'Peso', null, 'Food'],
-      ['Lunch to pay back', 'Peso', null, 'Food'],
-    ])
-    expect(await list('?search=LUNCH')).toMatchObject({ notes: [{ id }], noteCount: 1 })
-    for (const method of ['GET', 'POST'] as const) {
-      const response = await me.request(method, 'notes', method === 'POST' ? { ...note, accountId: php } : undefined)
-      expect(response.status).toBe(404)
+    for (const [method, path] of [['GET', 'notes'], ['POST', 'notes'], ['DELETE', `notes/${randomUUID()}`]] as const) {
+      const response = await me.request(method, path, method === 'POST' ? { ...note, accountId: php } : undefined)
+      expect(response.status, `${method} ${path}`).toBe(404)
     }
-    await me.make('DELETE', `notes/${id}`)
-    expect((await list()).noteCount).toBe(1)
-    expect((await me.request('DELETE', `notes/${id}`)).status).toBe(404)
   })
 
   test('favourites keep their order, each list its own', async () => {

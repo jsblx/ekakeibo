@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { build } from 'vite'
@@ -17,7 +17,7 @@ let server: ChildProcess | undefined
 /** Text that is in the test-only sign-in, whatever a bundler does to the names in the code. */
 const MARKS = ['local-sign-in', 'Test-only sign-in', 'Code from the terminal', 'LOCAL_SIGN_IN_CODE']
 /** From the made-up data for tests. */
-const SAMPLE_MARKS = ['Jeepney', 'Made-up sample data']
+const SAMPLE_MARKS = ['Jeepney']
 
 const contentOf = (folder: string) =>
   readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -65,6 +65,8 @@ test('the build has the app and the server, and no test-only sign-in', () => {
   expect(client).toContain('Accounts and sharing')
   expect(server).toContain('__Host-session')
   for (const mark of [...MARKS, ...SAMPLE_MARKS]) expect(client + server, mark).not.toContain(mark)
+  // Net worth is only in the build with sample data: neither its entry nor its page is here.
+  expect(client).not.toContain('Net worth')
 })
 
 test('this search would find the test-only sign-in', async () => {
@@ -80,12 +82,37 @@ test('this search would find the test-only sign-in', async () => {
   for (const mark of MARKS) expect(content, mark).toContain(mark)
 })
 
-test('the built server has no way to sign in, whatever its settings say', async () => {
+/** Made up: the built server does not start without them. */
+const GOOGLE_SETTINGS = {
+  GOOGLE_CLIENT_ID: 'made-up-id.apps.googleusercontent.com',
+  GOOGLE_CLIENT_SECRET: 'made-up-secret',
+  PUBLIC_ORIGIN: 'https://money.example.com',
+}
+
+test.each(Object.keys(GOOGLE_SETTINGS))('the built server does not start without %s', (name) => {
+  const result = spawnSync(process.execPath, [path.join(dir, 'server/main.js')], {
+    encoding: 'utf8',
+    timeout: 10_000,
+    env: {
+      ...process.env,
+      ...GOOGLE_SETTINGS,
+      [name]: name === 'PUBLIC_ORIGIN' ? undefined : ' ',
+      DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+      PORT: '0',
+    },
+  })
+  expect(result.status).not.toBe(0)
+  expect(result.stderr).toContain(`${name} not set`)
+  expect(result.stdout).not.toContain('Server listening')
+})
+
+test('the built server has no test-only sign-in, whatever its settings say', async () => {
   const port = 20_000 + Math.floor(Math.random() * 20_000)
   let output = ''
   server = spawn(process.execPath, [path.join(dir, 'server/main.js')], {
     env: {
       ...process.env,
+      ...GOOGLE_SETTINGS,
       NODE_ENV: 'development',
       LOCAL_SIGN_IN_CODE: 'ABCD2345',
       DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import type { BudgetList } from '../../app/data/types.ts'
 import { readWorkbook } from '../read-xlsx.ts'
-import { addOldNote, createTestApp, join, Visitor, type TestApp } from './test-app.ts'
+import { createTestApp, join, Visitor, type TestApp } from './test-app.ts'
 
 // What the exported file says, with a real database. Who gets what is also in access.test.ts.
 
@@ -64,7 +64,7 @@ describe('the export', () => {
     await add('2030-06-05', '-999.00', php, food, 'In pesos')
     const note = (date: string, accountId: string | null, currency: string, description: string) =>
       accountId
-        ? addOldNote(t.owner, { accountId, categoryId: food, date, description, amount: '-3.50', currency })
+        ? me.make('POST', 'transactions', { accountId, categoryId: food, date, description, amount: '-3.50', isNote: true })
         : me.make('POST', 'loose-entries', { categoryId: food, date, description, amount: '-3.50', currency })
     await note('2030-06-02', null, 'CAD', 'Ask about this')
     await note('2030-06-01', cad, 'CAD', 'On the account')
@@ -74,6 +74,8 @@ describe('the export', () => {
     expect(book.Itemization).toEqual([
       HEADERS.Itemization,
       ['2030-06-01', '2030-06', '3000', 'Inflow:Salary', 'Pay', 'Chequing'],
+      // A placeholder counts like any other transaction, and is in the notes too while it is open.
+      ['2030-06-01', '2030-06', '-3.50', 'Outflow:Food', 'On the account', 'Chequing'],
       ['2030-06-10', '2030-06', '-45.67', 'Outflow:Food', '=SUM(A1) "quoted" & <more>', 'Chequing'],
       ['2030-06-10', '2030-06', '-0.10', '', 'Unsorted', 'Chequing'],
     ])
@@ -148,18 +150,14 @@ describe('the export', () => {
     await join(me, group, member)
     await me.make('PUT', `accounts/${cad}/shares/${group}/${member.id}`)
     await add('2030-06-10', '-45.67', cad, food, 'Mine alone')
-    await addOldNote(
-      t.owner,
-      {
-        accountId: cad,
-        categoryId: food,
-        date: '2030-06-12',
-        description: 'From the member',
-        amount: '-1.00',
-        currency: 'CAD',
-      },
-      member,
-    )
+    await member.make('POST', 'transactions', {
+      accountId: cad,
+      categoryId: food,
+      date: '2030-06-12',
+      description: 'From the member',
+      amount: '-1.00',
+      isNote: true,
+    })
 
     expect((await download(me, 'CAD')).book.Notes!.slice(1)).toEqual([
       ['2030-06-12', 'From the member', '-1.00', 'Outflow:Food'],

@@ -1,5 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { AmountInput } from './AmountInput.tsx'
 import { ApiError, isChangedElsewhere, isUnanswered } from '../data/api.ts'
 import { formatDay } from '../data/dates.ts'
 import { CURRENCIES, formatMoney, signOf, type Currency } from '../data/money.ts'
@@ -17,11 +18,12 @@ import {
 } from '../data/types.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
+import { TickField } from './Controls.tsx'
 import { Dialog } from './Dialog.tsx'
 import { CategoryField, CategoryOptions } from './Fields.tsx'
 import { Icon } from './Icon.tsx'
 import { looseAccount, NOT_IN_ACCOUNT_LABEL } from './looseAccount.ts'
-import form from './NoteDialogs.module.css'
+import form from './forms.module.css'
 import { LoadState } from './Page.tsx'
 import { PairDialog } from './PairDialog.tsx'
 import {
@@ -126,11 +128,11 @@ function ReadPayment({
   const { data, error, refetch } = useSplit(transaction.id, opening)
   // The first answer is kept: the fields and the version that a save names are of the same moment.
   const [saved, setSaved] = useState<Saved | null>(null)
-  if (!saved && data) setSaved(savedSplit(transaction.id, data))
+  if (!saved && data) setSaved({ ...savedSplit(transaction.id, data), addedBy: transaction.addedBy })
   // Without a connection, as the list shows it. Only the deletion needs the server's own.
   if (!saved && !data && start !== 'delete' && isUnanswered(error)) {
     const listed = savedFromList(transaction)
-    if (listed) setSaved(listed)
+    if (listed) setSaved({ ...listed, addedBy: transaction.addedBy })
   }
   if (!saved) {
     const title = start === 'delete' ? 'Delete transaction?' : `Edit ${transaction.description}`
@@ -404,7 +406,9 @@ function OwnPayment({
   const fromList = saved.id !== undefined && saved.version === undefined
   // A new payment that was asked for in one currency can go to no account of another.
   const only = saved.id ? undefined : saved.currency
-  const mine = accounts.data?.filter((account) => account.isMine && (!only || account.currency === only)) ?? []
+  // A new payment can also go to an account that is shared with the person. One that is saved stays with one's own.
+  const mine =
+    accounts.data?.filter((account) => (account.isMine || !saved.id) && (!only || account.currency === only)) ?? []
   const [removing, setRemoving] = useState(false)
   const { typed, error, elsewhere, busy, formRef, act, begin, fail, refused } = useDrawer(
     () => startDraft(saved, { split: splitAtOnce }),
@@ -415,6 +419,8 @@ function OwnPayment({
   // Everything below asks paymentDraft.ts, and works nothing out itself.
   const draft = fillIn(saved, typed, mine, categories.data ?? [])
   const { parts, currency } = draft
+  // On an account of somebody else: a plain payment, in one of the owner's categories.
+  const owner = mine.find((account) => account.id === draft.accountId && !account.isMine)
   const state = partsState(draft, currency)
   const endsTransfer = endedTransfers(saved, draft).length > 0
   const changed = isChanged(saved, typed)
@@ -470,7 +476,7 @@ function OwnPayment({
       <Dialog title={title} onClose={onClose}>
         <div className={form.form}>
           <p>
-            A transaction belongs to an account, and you have {only ? `none of your own in ${only}` : 'none'} yet.
+            A transaction belongs to an account, and you have {only ? `none in ${only}` : 'none'} yet.
           </p>
           <div className={form.actions}>
             <button type="button" className={controls.quietButton} onClick={onClose}>
@@ -520,7 +526,7 @@ function OwnPayment({
               <option value="out">Paid in {currency}</option>
               <option value="in">Received in {currency}</option>
             </select>
-            <input
+            <AmountInput
               className={styles.amount}
               data-amount
               aria-label={`Amount in ${currency}`}
@@ -528,7 +534,7 @@ function OwnPayment({
               autoComplete="off"
               placeholder="0.00"
               value={draft.amount}
-              onChange={(event) => edit({ amount: event.target.value })}
+              onChange={(amount) => edit({ amount })}
             />
           </div>
           <label className={styles.row}>
@@ -573,7 +579,7 @@ function OwnPayment({
                     value={part.note}
                     onChange={(event) => act({ type: 'edit-part', key: part.key, fields: { note: event.target.value } })}
                   />
-                  <input
+                  <AmountInput
                     className={styles.partAmount}
                     data-part={i}
                     aria-label={`Amount of part ${i + 1} in ${currency}`}
@@ -581,9 +587,7 @@ function OwnPayment({
                     autoComplete="off"
                     placeholder="0.00"
                     value={part.amount}
-                    onChange={(event) =>
-                      act({ type: 'edit-part', key: part.key, fields: { amount: event.target.value } })
-                    }
+                    onChange={(amount) => act({ type: 'edit-part', key: part.key, fields: { amount } })}
                   />
                   {parts.length > 2 && (
                     <button
@@ -634,9 +638,9 @@ function OwnPayment({
                 value={draft.categoryId}
                 onChange={(event) => edit({ categoryId: event.target.value })}
               >
-                <CategoryOptions none="Choose" />
+                <CategoryOptions none="Choose" ownerId={owner?.ownerId} />
               </select>
-              {!draft.isLoose && (
+              {!draft.isLoose && !owner && (
                 <button
                   type="button"
                   className={styles.link}
@@ -652,12 +656,18 @@ function OwnPayment({
             <span className={styles.label}>Account</span>
             <select
               value={draft.hasAccount ? draft.accountId : ''}
-              onChange={(event) => edit({ accountId: event.target.value })}
+              onChange={(event) => {
+                const accountId = event.target.value
+                const next = mine.find((account) => account.id === accountId && !account.isMine)
+                // The categories of one person do not fit the account of another.
+                edit(next?.ownerId === owner?.ownerId ? { accountId } : { accountId, categoryId: '' })
+              }}
             >
               {!draft.hasAccount && <option value="">Choose</option>}
-              {offered.map(({ id, name, currency: of }) => (
-                <option key={id} value={id}>
-                  {name} ({of})
+              {offered.map(({ id, name, currency: of, isMine, ownerName }) => (
+                // Only one's own payment has parts.
+                <option key={id} value={id} disabled={!isMine && parts !== null}>
+                  {isMine ? `${name} (${of})` : `${name} (${ownerName}, ${of})`}
                 </option>
               ))}
               {/* Home asks for one currency and adds to what is in its accounts, so an entry in none is added on Transactions. */}
@@ -704,6 +714,17 @@ function OwnPayment({
               onChange={(event) => edit({ note: event.target.value })}
             />
           </label>
+          {!draft.isLoose && !saved.isTransfer && (
+            // Not called a note: that is the comment above.
+            <div className={styles.text}>
+              <TickField
+                label="Placeholder until the bank's record arrives"
+                value={draft.isNote}
+                onChange={(isNote) => edit({ isNote })}
+              />
+            </div>
+          )}
+          {saved.addedBy && <p className={styles.text}>Added by {saved.addedBy}</p>}
           {saved.isTransfer && (
             <p className={styles.text}>
               {other
@@ -871,6 +892,12 @@ function MemberForm({
             <br />
             {formatDay(payment.date)} · {formatMoney(payment.money, { signed: true })} · {payment.accountName}
             {payment.splitId && ', part of a split'}
+            {payment.addedBy && (
+              <>
+                <br />
+                Added by {payment.addedBy}
+              </>
+            )}
             {payment.transfer && (
               <>
                 <br />

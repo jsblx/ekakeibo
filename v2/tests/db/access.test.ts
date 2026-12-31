@@ -1,13 +1,23 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import type { CategoryDetails } from '../../app/data/books-types.ts'
 import { REPORTS, type RatiosReport } from '../../app/data/report-types.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
-import type { AccountSummary, BudgetList, CashFlow, LooseEntry, LooseEntryPage, Page, TransactionPage } from '../../app/data/types.ts'
+import type {
+  AccountSummary,
+  BudgetList,
+  BudgetMonths,
+  CashFlow,
+  LooseEntry,
+  LooseEntryPage,
+  Page,
+  SharedPayment,
+  TransactionPage,
+} from '../../app/data/types.ts'
 import type { Split } from '../../app/data/transfer-types.ts'
 import type { ReviewedRow, SavedImport } from '../../app/data/import-types.ts'
 import { readWorkbook } from '../read-xlsx.ts'
-import { addOldNote, createTestApp, emailOf, join, Visitor, type Method, type TestApp } from './test-app.ts'
+import { createTestApp, emailOf, join, Visitor, type Method, type TestApp } from './test-app.ts'
 
 // SECURITY TESTS. They must pass before a merge; never skip or loosen one.
 //
@@ -36,8 +46,6 @@ describe.each([
   let category: string
   let sharedTransaction: string
   let privateTransaction: string
-  let sharedNote: string
-  let privateNote: string
   let looseEntry: string
   let splitPayment: string
   let budget: string
@@ -86,6 +94,12 @@ describe.each([
     rateDate: '2030-06-09',
   }
 
+  /** What Ask sends on. Here it is a stub: these tests never call Anthropic. */
+  const anthropic = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+    Promise.resolve(Response.json({ content: [{ type: 'text', text: 'Groceries cost 12.50 CAD.' }] })),
+  )
+  const QUESTION = { question: 'What did groceries cost?', context: '{"accounts":[]}' }
+
   const IMPORTED = { date: '2030-06-11', description: 'Lantern shop 12', amount: '-31.07' }
   const newImport = (accountId: string, more: object = {}) => ({
     id: randomUUID(),
@@ -96,6 +110,7 @@ describe.each([
   })
 
   beforeAll(async () => {
+    vi.stubGlobal('fetch', anthropic)
     t = await createTestApp({ skipRules })
     owner = await t.person('owner')
     shared = await t.person('shared')
@@ -118,8 +133,6 @@ describe.each([
     })
     sharedTransaction = await owner.make('POST', 'transactions', transaction(sharedAccount))
     privateTransaction = await owner.make('POST', 'transactions', transaction(privateAccount))
-    sharedNote = await addOldNote(t.owner, note(sharedAccount))
-    privateNote = await addOldNote(t.owner, note(privateAccount, { currency: 'PHP' }))
     looseEntry = await owner.make('POST', 'loose-entries', loose())
     splitPayment = await owner.make(
       'POST',
@@ -138,7 +151,10 @@ describe.each([
     rule = await owner.make('POST', 'category-rules', { words: 'lantern', categoryId: category })
     imported = await owner.make('POST', 'imports', newImport(privateAccount))
   })
-  afterAll(() => t?.drop())
+  afterAll(async () => {
+    vi.unstubAllGlobals()
+    await t?.drop()
+  })
 
   const accountsOf = (visitor: Visitor) => visitor.get<AccountDetails[]>('accounts')
 
@@ -215,7 +231,6 @@ describe.each([
     ['DELETE', `budgets/${budget}`],
     ['GET', 'cash-flow?month=2030-06'],
     ['GET', 'cash-flow/months?from=2030-06&until=2030-06'],
-    ['DELETE', `notes/${sharedNote}`],
     ['PUT', `transactions/${sharedTransaction}/note`, { note: 'x' }],
     ['PUT', `transactions/${splitPayment}/part-note`, { note: 'x' }],
     ['POST', 'transactions', transaction(sharedAccount, { note: 'x', parts: PARTS })],
@@ -255,6 +270,7 @@ describe.each([
     ['DELETE', `transactions/${sharedTransaction}/split`],
     ['GET', 'rule-suggestions'],
     ['POST', 'rule-suggestions/dismiss', { words: 'x', categoryId: category }],
+    ['POST', 'ask', QUESTION],
   ]
 
   test('a signed-out visitor gets nothing from any route', async () => {
@@ -278,6 +294,37 @@ describe.each([
     }
     signedOut.cookie = ''
     expect(await signedOut.get('session')).toMatchObject({ person: null })
+    // Also with a key, nothing of a signed-out visitor goes to Anthropic.
+    const asked = await signedOut.request('POST', 'ask', QUESTION, { 'X-Anthropic-Key': 'made-up-key' })
+    expect(asked.status).toBe(401)
+    expect(anthropic).not.toHaveBeenCalled()
+  })
+
+  test('Ask answers a signed-in person, with what their own browser sent, and not too often', async () => {
+    const ask = (visitor: Visitor) => visitor.request('POST', 'ask', QUESTION, { 'X-Anthropic-Key': 'made-up-key' })
+    // The server adds nothing from the database: a stranger gets an answer from what they sent, and no more.
+    anthropic.mockClear()
+    const first = await ask(stranger)
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual({ answer: 'Groceries cost 12.50 CAD.' })
+    expect(anthropic).toHaveBeenCalledTimes(1)
+    const [url, init] = anthropic.mock.calls[0]!
+    expect(url).toBe('https://api.anthropic.com/v1/messages')
+    const sent = init.body as string
+    expect(sent).toContain(QUESTION.question)
+    for (const secret of ['Corner grocery', 'Shared chequing', 'Private savings', 'Hidden from others']) {
+      expect(sent).not.toContain(secret)
+    }
+
+    // 20 a minute for each person, whatever the address.
+    for (let n = 2; n <= 20; n++) expect((await ask(stranger)).status, `question ${n}`).toBe(200)
+    stranger.address = '10.0.0.1'
+    const tooMany = await ask(stranger)
+    expect(tooMany.status).toBe(429)
+    expect(await tooMany.json()).toEqual({ error: 'too_many_requests' })
+    expect(anthropic).toHaveBeenCalledTimes(20)
+    // The limit of one person is not that of another.
+    expect((await ask(member)).status).toBe(200)
   })
 
   /** Everything about money that a person can read, in one text. */
@@ -286,6 +333,7 @@ describe.each([
       'accounts',
       'categories',
       'transactions',
+      'transactions?notes=open',
       `transactions?account=${sharedAccount}&account=${privateAccount}`,
       `transactions?category=${category}`,
       'account-summary?month=2030-06',
@@ -314,7 +362,7 @@ describe.each([
 
   test('a member without the share and a stranger find nothing of the books anywhere', async () => {
     // It is there to be found.
-    const known = [category, sharedTransaction, privateTransaction, sharedNote, privateNote, looseEntry, splitPayment, budget, project, rule, imported]
+    const known = [category, sharedTransaction, privateTransaction, looseEntry, splitPayment, budget, project, rule, imported]
     const ofOwner = await everythingFor(owner)
     for (const id of known) expect(ofOwner).toContain(id)
     expect(ofOwner).toContain('12.50')
@@ -322,7 +370,7 @@ describe.each([
     for (const visitor of [member, stranger]) {
       const all = await everythingFor(visitor)
       for (const id of [...known, sharedAccount, privateAccount]) expect(all).not.toContain(id)
-      for (const text of ['Groceries', 'Corner grocery', 'Ask about this', 'House', '12.5', '3.00', 'antern', 'statement-of-owner', 'Lent for', 'Back on Monday', 'Hidden from', 'Oat biscuits']) {
+      for (const text of ['Groceries', 'Corner grocery', 'House', '12.5', 'antern', 'statement-of-owner', 'Lent for', 'Back on Monday', 'Hidden from', 'Oat biscuits']) {
         expect(all).not.toContain(text)
       }
       expect((await visitor.request('GET', `projects/${project}/entries`)).status).toBe(404)
@@ -354,9 +402,6 @@ describe.each([
     })
     expect((await shared.get<AccountSummary>(`account-summary?month=2030-06&account=${privateAccount}`)).currencies).toEqual([])
 
-    expect(page.notes.map(({ id, canDelete }) => ({ id, canDelete }))).toEqual([{ id: sharedNote, canDelete: false }])
-    expect(page.noteCount).toBe(1)
-
     const flow = await shared.get<CashFlow>('cash-flow?month=2030-06')
     expect(flow.lines.map((line) => line.money)).toEqual([{ amount: '-12.50', currency: 'CAD' }])
     expect(await shared.get('cash-flow/months?from=2030-01&until=2030-12')).toEqual([
@@ -367,11 +412,14 @@ describe.each([
 
     // Nor what is in no account.
     expect((await shared.get<LooseEntryPage>('loose-entries')).items).toEqual([])
-    expect(await shared.get<TransactionPage>(`transactions?account=${privateAccount}`)).toMatchObject({ notes: [], noteCount: 0 })
+    expect(await shared.get<TransactionPage>(`transactions?account=${privateAccount}`)).toMatchObject({ items: [], total: 0 })
 
-    // Budgets, projects and how often a category is used stay with the owner.
+    // Budgets, projects and how often a category is used stay with the owner. What was spent on the
+    // shared account counts in the months of the member, who has no budget of their own here.
     expect((await shared.get<BudgetList>(`budgets?today=${TODAY}`)).lines).toEqual([])
-    expect(await shared.get('budgets/months?from=2030-06&until=2030-06')).toEqual([])
+    expect(await shared.get('budgets/months?from=2030-06&until=2030-06')).toEqual([
+      { currency: 'CAD', months: [{ month: '2030-06', spent: '12.50', budget: null }] },
+    ])
     expect(await shared.get('projects')).toEqual([])
     expect(await shared.get('favourites/budgets')).toEqual([])
     expect(await shared.get('category-rules')).toEqual([])
@@ -392,12 +440,15 @@ describe.each([
   }
 
   test('an export holds nothing of the books of another, also not what is shared', async () => {
+    // A note placeholder, which the export lists once more by itself.
+    const placeholder = await owner.make('POST', 'transactions', transaction(privateAccount, { description: 'Check with the bank', amount: '-3.00', isNote: true }))
     // It is there to be found.
     const ofOwner = await exportedBy(owner)
-    for (const text of ['Groceries', 'Corner grocery', 'Ask about this', '-12.50', '-3.00', 'Private savings']) {
+    for (const text of ['Groceries', 'Corner grocery', 'Check with the bank', '-12.50', '-3.00', 'Private savings']) {
       expect(ofOwner).toContain(text)
     }
     for (const visitor of [shared, member, stranger]) expect(await exportedBy(visitor)).toBe('[]')
+    await owner.make('DELETE', `transactions/${placeholder}`, { version: await owner.version(placeholder) })
   })
 
   test('nobody but the owner can change the books', async () => {
@@ -427,7 +478,6 @@ describe.each([
         ['GET', `transactions/${splitPayment}`],
         ['PUT', `transactions/${privateTransaction}/category-and-notes`, notesFor(category)],
         ['PUT', `transactions/${splitPayment}/category-and-notes`, notesFor(null)],
-        ['POST', 'transactions', transaction(sharedAccount, { categoryId: null })],
         ['POST', 'transactions', transaction(privateAccount, { categoryId: null })],
         // One's own account with a category of the owner, and the other way round.
         ['POST', 'transactions', transaction(own)],
@@ -444,7 +494,6 @@ describe.each([
         ['PATCH', `projects/${project}/entries/${entry}`, ENTRY],
         ['DELETE', `projects/${project}/entries/${entry}`],
         ['PUT', `transactions/${privateTransaction}/category`, { categoryId: null }],
-        ['POST', 'transactions', transaction(sharedAccount, { parts: PARTS })],
         ['POST', 'transactions', transaction(own, { parts: [{ ...PARTS[0], categoryId: category }, PARTS[1]] })],
         ['PUT', `transactions/${privateTransaction}/note`, { note: 'Taken' }],
         ['PUT', `transactions/${splitPayment}/note`, { note: null }],
@@ -465,8 +514,6 @@ describe.each([
         ['DELETE', `loose-entries/${looseEntry}`, { version: entryVersion }],
         ['DELETE', `notes/${looseEntry}`],
         ['POST', `loose-entries/${looseEntry}/move`, { accountId: own, categoryId: null, version: entryVersion }],
-        ['DELETE', `notes/${sharedNote}`],
-        ['DELETE', `notes/${privateNote}`],
         // On the shared account, but not with a category of one's own.
         ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: ownCategory }],
         ['POST', 'imports', newImport(sharedAccount)],
@@ -487,8 +534,13 @@ describe.each([
           ['DELETE', `transactions/${id}`, { version: versionOf[id] }],
         )
       }
-      if (visitor !== shared) {
+      if (visitor === shared) {
+        // On the shared account they may add, but not with a category of their own.
+        changes.push(['POST', 'transactions', transaction(sharedAccount, { categoryId: ownCategory })])
+      } else {
         changes.push(
+          ['POST', 'transactions', transaction(sharedAccount, { categoryId: null })],
+          ['POST', 'transactions', transaction(sharedAccount, { parts: PARTS })],
           ['GET', `transactions/${sharedTransaction}`],
           ['PUT', `transactions/${sharedTransaction}/category-and-notes`, notesFor(category)],
           ['PUT', `transactions/${sharedTransaction}/category`, { categoryId: null }],
@@ -506,7 +558,7 @@ describe.each([
     expect(await everythingFor(owner)).toBe(before)
   })
 
-  test('on a shared account, a member can set the category, and delete an old note of their own but add none', async () => {
+  test('on a shared account, a member can set the category, and there is no note on the account to write', async () => {
     const categoryOf = async () =>
       (await owner.get<TransactionPage>('transactions')).items.find(({ id }) => id === sharedTransaction)!.categoryId
     await shared.make('PUT', `transactions/${sharedTransaction}/category`, { categoryId: null })
@@ -514,15 +566,6 @@ describe.each([
     await shared.make('PUT', `transactions/${sharedTransaction}/category`, { categoryId: category })
     expect(await categoryOf()).toBe(category)
 
-    const [mine, another] = [
-      await addOldNote(t.owner, note(sharedAccount), shared),
-      await addOldNote(t.owner, note(sharedAccount), shared),
-    ]
-    const forOwner = (await owner.get<TransactionPage>('transactions')).notes.find(({ id }) => id === mine)
-    expect(forOwner).toMatchObject({ canDelete: true, item: 'Groceries', accountName: 'Shared chequing' })
-    expect(forOwner!.authorName).toMatch(/^shared/)
-    await shared.make('DELETE', `notes/${mine}`)
-    await owner.make('DELETE', `notes/${another}`)
     // Notes go on payments now: there is no way left to write one on the account, for nobody.
     for (const visitor of [owner, shared]) {
       expect((await visitor.request('POST', 'notes', note(sharedAccount))).status).toBe(404)
@@ -534,6 +577,126 @@ describe.each([
     expect((await owner.request('GET', `loose-entries/${secret}`)).status).toBe(404)
     expect((await owner.request('DELETE', `loose-entries/${secret}`, { version })).status).toBe(404)
     await shared.make('DELETE', `loose-entries/${secret}`, { version })
+  })
+
+  test('on a shared account, a member can add a transaction, which belongs to the owner', async () => {
+    const add = (visitor: Visitor, body: object) => visitor.request('POST', 'transactions', body)
+    const response = await add(shared, transaction(sharedAccount, { description: 'Bakery by the member', note: 'For us' }))
+    expect(response.status).toBe(201)
+    const { id } = (await response.json()) as { id: string }
+
+    const forOwner = (await owner.get<TransactionPage>('transactions')).items.find((item) => item.id === id)!
+    expect(forOwner).toMatchObject({ description: 'Bakery by the member', isMine: true, categoryId: category, note: 'For us' })
+    expect(forOwner.addedBy).toMatch(/^shared/)
+    expect(forOwner.noteBy).toMatch(/^shared/)
+    const forMember = await shared.get<SharedPayment>(`transactions/${id}`)
+    expect(forMember).toMatchObject({ isMine: false, note: 'For us' })
+    expect(forMember.addedBy).toMatch(/^shared/)
+    const { rows } = await t.owner.query('select owner_id, author_id from ekakeibo.transactions where id = $1', [id])
+    expect(rows).toEqual([{ owner_id: owner.id, author_id: shared.id }])
+    // What the owner adds has no author.
+    expect((await owner.get<TransactionPage>('transactions')).items.find((item) => item.id === sharedTransaction)).not.toHaveProperty('addedBy')
+
+    // Not on the other account, not split, and nobody else at all.
+    expect((await add(shared, transaction(privateAccount, { categoryId: null }))).status).toBe(404)
+    const split = await add(shared, transaction(sharedAccount, { parts: PARTS }))
+    expect([split.status, await split.json()]).toEqual([403, { error: 'not_the_owner' }])
+    for (const visitor of [member, stranger]) {
+      expect((await add(visitor, transaction(sharedAccount, { categoryId: null }))).status).toBe(404)
+    }
+    // Having added it gives no right to change or delete it.
+    const version = await owner.version(id)
+    for (const [method, path, body] of [
+      ['PATCH', `transactions/${id}`, transaction(sharedAccount, { version })],
+      ['PATCH', `transactions/${id}`, transaction(sharedAccount, { parts: PARTS, version })],
+      ['DELETE', `transactions/${id}`, { version }],
+      ['PUT', `transactions/${id}/split`, { parts: PARTS, version }],
+    ] as [Method, string, object][]) {
+      expect((await shared.request(method, path, body)).status, `${method} ${path}`).toBe(404)
+    }
+    await owner.make('DELETE', `transactions/${id}`, { version })
+
+    // And no longer once the owner ends the share.
+    const account = await owner.make('POST', 'accounts', { name: 'Trip', currency: 'CAD' })
+    const share = `accounts/${account}/shares/${group}/${shared.id}`
+    await owner.make('PUT', share)
+    expect((await add(shared, transaction(account))).status).toBe(201)
+    await owner.make('DELETE', share)
+    expect((await add(shared, transaction(account))).status).toBe(404)
+    expect((await owner.get<TransactionPage>(`transactions?account=${account}`)).total).toBe(1)
+    await owner.make('DELETE', `accounts/${account}`)
+  })
+
+  test('on a shared account, a member can add a plain note placeholder, and cannot change or split it', async () => {
+    const add = (visitor: Visitor, body: object) => visitor.request('POST', 'transactions', body)
+    const response = await add(shared, transaction(sharedAccount, { description: 'Bakery, to come', isNote: true }))
+    expect(response.status).toBe(201)
+    const { id } = (await response.json()) as { id: string }
+
+    expect(await shared.get<SharedPayment>(`transactions/${id}`)).toMatchObject({ isMine: false, isNote: true, splitsToAdjust: false })
+    const open = (visitor: Visitor) => visitor.get<TransactionPage>('transactions?notes=open')
+    for (const visitor of [owner, shared]) expect((await open(visitor)).items.map((item) => item.id)).toEqual([id])
+    expect((await open(owner)).items[0]!.addedBy).toMatch(/^shared/)
+    for (const visitor of [member, stranger]) expect((await open(visitor)).items).toEqual([])
+    const tagged = async () =>
+      (await t.owner.query<Record<string, unknown>>('select owner_id, author_id, is_note from ekakeibo.transactions where id = $1', [id])).rows
+    expect(await tagged()).toEqual([{ owner_id: owner.id, author_id: shared.id, is_note: true }])
+
+    // Not already split, not on the other account, and nobody else at all.
+    const split = await add(shared, transaction(sharedAccount, { isNote: true, parts: PARTS }))
+    expect([split.status, await split.json()]).toEqual([403, { error: 'not_the_owner' }])
+    expect((await add(shared, transaction(privateAccount, { categoryId: null, isNote: true }))).status).toBe(404)
+    for (const visitor of [member, stranger]) {
+      expect((await add(visitor, transaction(sharedAccount, { categoryId: null, isNote: true }))).status).toBe(404)
+    }
+    // Having added it gives no right to change it, to take the tag away, to split or to delete it.
+    const version = await owner.version(id)
+    for (const [method, path, body] of [
+      ['PATCH', `transactions/${id}`, transaction(sharedAccount, { isNote: false, version })],
+      ['PATCH', `transactions/${id}`, transaction(sharedAccount, { isNote: true, parts: PARTS, version })],
+      ['PUT', `transactions/${id}/split`, { parts: PARTS, version }],
+      ['GET', `transactions/${id}/split`],
+      ['DELETE', `transactions/${id}`, { version }],
+    ] as [Method, string, object?][]) {
+      expect((await shared.request(method, path, body)).status, `${method} ${path}`).toBe(404)
+    }
+    expect(await tagged()).toEqual([{ owner_id: owner.id, author_id: shared.id, is_note: true }])
+
+    // The owner can, as with everything on the account.
+    await owner.make('PATCH', `transactions/${id}`, transaction(sharedAccount, { isNote: false, version }))
+    expect((await open(owner)).items).toEqual([])
+    await owner.make('DELETE', `transactions/${id}`, { version: await owner.version(id) })
+  })
+
+  test('a shared account counts in the budgets of the member, until the share ends', async () => {
+    // The same code as the category of the owner, written differently.
+    const own = await member.make('POST', 'categories', {
+      code: 'outflow:GROCERIES',
+      item: 'Food shopping',
+      category: 'Living',
+      kind: 'spending',
+    })
+    await member.make('POST', 'budgets', { categoryId: own, currency: 'CAD', amount: '50.00', period: 'monthly' })
+    const used = async () => (await member.get<BudgetList>(`budgets?today=${TODAY}`)).lines.map((line) => line.used)
+    const spent = async () =>
+      (await member.get<BudgetMonths[]>('budgets/months?from=2030-06&until=2030-06'))
+        .filter(({ currency }) => currency === 'CAD')
+        .map(({ months }) => months[0]!.spent)
+    expect([await used(), await spent()]).toEqual([['0.00'], ['0.00']])
+
+    const account = await owner.make('POST', 'accounts', { name: 'Trip', currency: 'CAD' })
+    const share = `accounts/${account}/shares/${group}/${member.id}`
+    await owner.make('PUT', share)
+    await owner.make('POST', 'transactions', transaction(account))
+    await member.make('POST', 'transactions', transaction(account, { amount: '-4.00' }))
+    // Without a category: spending of the month, but in no budget.
+    await member.make('POST', 'transactions', transaction(account, { amount: '-1.00', categoryId: null }))
+    expect([await used(), await spent()]).toEqual([['16.50'], ['17.50']])
+
+    await owner.make('DELETE', share)
+    expect([await used(), await spent()]).toEqual([['0.00'], ['0.00']])
+    await owner.make('DELETE', `accounts/${account}`)
+    await member.make('DELETE', `categories/${own}`)
   })
 
   test('on a shared account, a member can add a note to a payment, and change only their own', async () => {
@@ -574,8 +737,8 @@ describe.each([
     const review = (visitor: Visitor, accountId: string) =>
       visitor.request('POST', 'imports/review', { accountId, rows }).then((response) => response.json() as Promise<ReviewedRow[]>)
     expect(await review(owner, privateAccount)).toMatchObject([
-      { duplicate: { kind: 'same' }, categoryId: category, because: 'rule' },
-      { duplicate: { kind: 'same' }, categoryId: category, because: 'merchant' },
+      { duplicate: { kind: 'duplicate' }, categoryId: category, because: 'rule' },
+      { duplicate: { kind: 'duplicate' }, categoryId: category, because: 'merchant' },
     ])
     for (const visitor of [shared, member, stranger]) {
       const own = await visitor.make('POST', 'accounts', { name: 'Own', currency: 'CAD' })
@@ -596,15 +759,13 @@ describe.each([
     await owner.make('PUT', share)
     const id = await owner.make('POST', 'transactions', transaction(account))
     await member.make('PUT', `transactions/${id}/note`, { note: 'By the member' })
-    const theirs = await addOldNote(t.owner, note(account), member)
     await member.make('PUT', 'favourites/cash-flow', { favourites: [{ categoryId: category, currency: 'CAD' }] })
     expect(await everythingFor(member)).toContain(id)
 
     await owner.make('DELETE', share)
     const after = await everythingFor(member)
-    for (const gone of [id, theirs, category]) expect(after).not.toContain(gone)
+    for (const gone of [id, category]) expect(after).not.toContain(gone)
     expect((await member.request('PUT', `transactions/${id}/category`, { categoryId: null })).status).toBe(404)
-    expect((await member.request('DELETE', `notes/${theirs}`)).status).toBe(404)
     expect((await member.request('PUT', `transactions/${id}/note`, { note: null })).status).toBe(404)
     await owner.make('DELETE', `accounts/${account}`)
   })

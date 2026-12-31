@@ -10,6 +10,8 @@ import page from '../../app/components/Page.module.css'
 import type { Project, ProjectEntry } from '../../app/data/project-types.ts'
 import own from '../../app/routes/project.module.css'
 import ProjectRoute from '../../app/routes/project.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 beforeEach(() => {
   // jsdom has no layout, so every row is given a height, and it cannot scroll or open dialogs.
@@ -70,11 +72,13 @@ async function show(values: Partial<Project> = {}, items = [entry({}), inMainEnt
   )
   const view = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/projects/one']}>
-        <Routes>
-          <Route path="/projects/:project" element={<ProjectRoute />} />
-        </Routes>
-      </MemoryRouter>
+      <DataContext value={moreFromServer()}>
+        <MemoryRouter initialEntries={['/projects/one']}>
+          <Routes>
+            <Route path="/projects/:project" element={<ProjectRoute />} />
+          </Routes>
+        </MemoryRouter>
+      </DataContext>
     </QueryClientProvider>,
   )
   if (items.length) await screen.findByRole('table', { name: 'Entries' })
@@ -88,9 +92,9 @@ const phone = (container: Element) => [...container.querySelectorAll(`.${own.pho
 const wide = (container: Element) => [...container.querySelectorAll(`.${own.wide} > div`)].map(words)
 
 test.each([
-  ['under', '40.00', 'leftCAD 60.00', 'CAD 40.00 of CAD 100.00 used', 'Used40.0%'],
-  ['exactly on', '100.00', 'leftCAD 0.00', 'CAD 100.00 of CAD 100.00 used', 'Used100.0%'],
-  ['over', '112.50', 'overCAD 12.50', 'CAD 112.50 of CAD 100.00 used', 'Used112.5%'],
+  ['under', '40.00', 'leftC$60.00', '-C$40.00 of C$100.00 used', 'Used40.0%'],
+  ['exactly on', '100.00', 'leftC$0.00', '-C$100.00 of C$100.00 used', 'Used100.0%'],
+  ['over', '112.50', 'overC$12.50', '-C$112.50 of C$100.00 used', 'Used112.5%'],
 ])('%s budget: the large figure and what is used', async (_, total, figure, used, percent) => {
   const container = await show({ total })
   expect(large(container)).toBe(figure)
@@ -98,22 +102,29 @@ test.each([
   expect(wide(container).at(-1)).toBe(percent)
 })
 
+test('what is used shows the symbol of both of its amounts', async () => {
+  const container = await show()
+  const used = container.querySelector(`.${own.phone} p`)!
+  expect(used.querySelector(`.${money.unseen}`)).toBeNull()
+  expect(words(used)).toBe('-C$40.00 of C$100.00 used')
+})
+
 test('without a budget the figure is what was spent, and nothing is said to be used', async () => {
   const container = await show({ budget: null })
-  expect(large(container)).toBe('spentCAD 40.00')
-  expect(phone(container)).toEqual(['All of it in PHP 1,600.00'])
+  expect(large(container)).toBe('spent-C$40.00')
+  expect(phone(container)).toEqual(['All of it in -₱1,600.00'])
   expect(container.querySelector('[data-hero]')!.textContent).not.toMatch(/used|budget/i)
 })
 
 test('a phone has the total in the other currency; a wide screen keeps every figure and the sentence', async () => {
   const container = await show()
-  expect(phone(container)).toEqual(['CAD 40.00 of CAD 100.00 used', 'All of it in PHP 1,600.00'])
+  expect(phone(container)).toEqual(['-C$40.00 of C$100.00 used', 'All of it in -₱1,600.00'])
   expect(wide(container).map((line) => line?.replace(/\s/g, ' '))).toEqual([
-    'Cost in CADCAD 40.00',
-    'Cost in PHPPHP 1,600.00',
-    'Paid in CADCAD 15.00',
-    'Paid in PHPPHP 1,000.00',
-    'BudgetCAD 100.00',
+    'Cost in CAD-C$40.00',
+    'Cost in PHP-₱1,600.00',
+    'Paid in CAD-C$15.00',
+    'Paid in PHP-₱1,000.00',
+    'BudgetC$100.00',
     'Used40.0%',
   ])
   expect(screen.getByText(/≈ is converted at the rate/).className).toContain(paged.wideOnly)
@@ -124,22 +135,22 @@ test('the main currency is on top, and only the converted amount carries the mar
   const shown = (name: string) => {
     const row = screen.getByRole('button', { name }).closest('[role="row"]')!
     const value = row.querySelector(`.${list.value}`)!
-    expect(value.querySelector(`.${money.quiet}`)!.textContent.trim()).toBe('CAD')
+    expect(value.querySelector(`.${money.quiet}`)!.textContent.trim()).toBe('C$')
     return [words(value.children[0]), words(value.children[1])]
   }
-  expect(shown('Bamboo')).toEqual(['CAD ≈ 25.00', 'PHP 1,000.00'])
-  expect(shown('Rope')).toEqual(['CAD 15.00', '≈ PHP 600.00'])
+  expect(shown('Bamboo')).toEqual(['≈ -C$25.00', '-₱1,000.00'])
+  expect(shown('Rope')).toEqual(['-C$15.00', '≈ -₱600.00'])
 })
 
-test('money that came back keeps its sign with the number', async () => {
+test('money that came back has no minus', async () => {
   await show({}, [entry({ amount: '-1000.00', inMain: '-25.00', inOther: '-1000.00' })])
   const value = screen.getByRole('button', { name: 'Bamboo' }).closest('[role="row"]')!.querySelector(`.${list.value}`)!
-  expect([words(value.children[0]), words(value.children[1])]).toEqual(['CAD ≈ -25.00', '-PHP 1,000.00'])
+  expect([words(value.children[0]), words(value.children[1])]).toEqual(['≈ C$25.00', '₱1,000.00'])
 })
 
 test.each([
-  ['Bamboo', ['Paid inPHP', 'Rate that day1 CAD = 40 PHP']],
-  ['Rope', ['Paid inCAD', 'Rate1 CAD = 40 PHP', 'Rate ofMar 1, 2030']],
+  ['Bamboo', ['Paid inPHP', 'Rate that dayC$1 = ₱40']],
+  ['Rope', ['Paid inCAD', 'RateC$1 = ₱40', 'Rate ofMar 1, 2030']],
 ])('a tap on %s shows the currency paid and the rate, with its day only if another', async (name, facts) => {
   await show()
   const button = screen.getByRole('button', { name })
@@ -149,8 +160,8 @@ test.each([
 })
 
 test.each([
-  ['Bamboo', 'Mar 5, 2030, CAD ≈ 25.00'],
-  ['Rope', 'Mar 5, 2030, CAD 15.00'],
+  ['Bamboo', 'Mar 5, 2030, ≈ -C$25.00'],
+  ['Rope', 'Mar 5, 2030, -C$15.00'],
 ])('the menu of %s is headed by the day and the amount, and delete asks first', async (name, about) => {
   await show()
   fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }))

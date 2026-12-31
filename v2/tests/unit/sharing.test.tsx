@@ -7,6 +7,8 @@ import { HOLD_MS } from '../../app/components/useHold.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
 import { PersonContext } from '../../app/data/sharing.ts'
 import Sharing from '../../app/routes/sharing.tsx'
+import { DataContext } from '../../app/data/queries.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 const me = { id: 'me', name: 'Alex', email: 'alex@example.com' }
 
@@ -76,9 +78,11 @@ async function show(accounts: AccountDetails[]) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
-        <MemoryRouter>
-          <Sharing />
-        </MemoryRouter>
+        <DataContext value={moreFromServer()}>
+          <MemoryRouter>
+            <Sharing />
+          </MemoryRouter>
+        </DataContext>
       </PersonContext>
     </QueryClientProvider>,
   )
@@ -103,11 +107,11 @@ function holdRow(name: string) {
 test('each account says who sees it or whom it belongs to, with its balance and currency', async () => {
   await show([shared, alone, theirs])
   expect(tableRow('Sample chequing')).toContain('You, Sam and Sam')
-  expect(tableRow('Sample chequing')).toContain('CAD 12.50')
+  expect(tableRow('Sample chequing')).toContain('C$12.50')
   expect(tableRow('Sample savings')).toContain('Only you')
-  expect(tableRow('Sample savings')).toContain('PHP 900.00')
+  expect(tableRow('Sample savings')).toContain('₱900.00')
   expect(tableRow('Sample travel')).toContain('Belongs to Sam')
-  expect(tableRow('Sample travel')).toContain('USD 12.50')
+  expect(tableRow('Sample travel')).toContain('$12.50')
 })
 
 test('a tap shows the facts, with the email address of each person', async () => {
@@ -193,9 +197,11 @@ async function showGroups(groups: Group[], invitations: Invitation[] = []) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
-        <MemoryRouter>
-          <Sharing />
-        </MemoryRouter>
+        <DataContext value={moreFromServer()}>
+          <MemoryRouter>
+            <Sharing />
+          </MemoryRouter>
+        </DataContext>
       </PersonContext>
     </QueryClientProvider>,
   )
@@ -341,9 +347,11 @@ async function showShare({ shares = [] as string[], groups = [household], refuse
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PersonContext value={{ person: me, refresh: () => Promise.resolve() }}>
-        <MemoryRouter>
-          <Sharing />
-        </MemoryRouter>
+        <DataContext value={moreFromServer()}>
+          <MemoryRouter>
+            <Sharing />
+          </MemoryRouter>
+        </DataContext>
       </PersonContext>
     </QueryClientProvider>,
   )

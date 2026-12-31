@@ -2,18 +2,42 @@
   white-space: nowrap;
 }
 
+.unit {
+  color: var(--color-text-muted);
+}
+
 .unit,
 .quiet {
-  color: var(--color-text-muted);
   font-family: var(--font-body);
   font-size: var(--text-small);
   font-weight: 500;
   font-stretch: 100%;
 }
 
-/* A code beside its number that is not the main thing. It stays grey where the number has a colour. */
+/*
+ * A word in a column of amounts: as wide as the widest word of the column, which lies unseen above
+ * it, one word on a line, and takes no height.
+ */
+.room {
+  display: inline-block;
+  text-align: left;
+}
+
+.room::before {
+  content: attr(data-units);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.gap::before {
+  content: ' ';
+}
+
+/* A code beside its number that is not the main thing. It has the colour of its number. */
 .code {
-  color: var(--color-text-muted);
   font-family: var(--font-body);
   font-size: min(var(--text-small), 0.85em);
   font-weight: 500;

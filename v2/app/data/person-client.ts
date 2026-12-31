@@ -21,6 +21,9 @@ export function createPersonClient(person: Person | null, onSignedOut: () => voi
         // Asking again does not change a refusal.
         retry: (count, error) => count < 2 && !isRefusal(error),
         refetchOnWindowFocus: person !== null,
+        // A page is held back until its data is there (HeldBack in root.tsx), and a phone draws the
+        // pages of the bar ahead: what was loaded a moment ago is not asked for again when they appear.
+        staleTime: 2_000,
       },
     },
   })

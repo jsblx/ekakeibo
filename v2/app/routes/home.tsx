@@ -2,21 +2,22 @@ import { useId, useMemo, useState, type ComponentProps, type ReactNode } from 'r
 import { Link } from 'react-router'
 import { BalanceLine, balancePoints } from '../components/BalanceGraph.tsx'
 import graphNames from '../components/BudgetGraph.module.css'
-import { LEFT_COLUMN, STATE_COLUMN, USAGE_COLUMN, USED_COLUMN, useBudgetActions } from '../components/budgetRows.tsx'
+import { leftColumn, leftWords, STATE_COLUMN, usageColumn, USED_COLUMN, useBudgetActions } from '../components/budgetRows.tsx'
 import { keptOf, KeptBars } from '../components/CashFlowGraph.tsx'
 import { useCurrencyChoice } from '../components/currency.ts'
 import { DataList, type Column } from '../components/DataList.tsx'
 import { EditIcon } from '../components/Controls.tsx'
+import { HomeGraphPage } from '../components/HomeGraphPage.tsx'
 import { FavouriteMark, RowButtons, useFavouriteLines } from '../components/favourites.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { Amount, Money } from '../components/Money.tsx'
 import { countText } from '../components/PagedList.tsx'
 import { PaymentDrawer } from '../components/PaymentDrawer.tsx'
-import { Dots, Figure, Hero, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
+import { Figure, GraphSwitch, Hero, HeroMore, HeroNote, LoadState, PageHeader, Problem } from '../components/Page.tsx'
 import controls from '../components/Controls.module.css'
 import { spendingState } from '../data/budget-figures.ts'
 import { addMonths, daysBetween, formatMonthName, formatShortMonth, monthEnd, today } from '../data/dates.ts'
-import { absolute, compareShares, formatMoney, negate, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
+import { absolute, compareShares, formatMoney, signOf, splitMoney, subtract, type Currency } from '../data/money.ts'
 import {
   useAccountSummary,
   useAccounts,
@@ -24,6 +25,7 @@ import {
   useCashFlow,
   useCashFlowMonths,
   useForecast,
+  useAddsPayments,
   useSavesBooks,
   useTransactions,
 } from '../data/queries.ts'
@@ -80,6 +82,7 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
     fixedOrder: true,
   })
   const columns = useMemo((): Column<BudgetLine>[] => {
+    const words = leftWords(lines)
     const button = (label: string, line: BudgetLine, onClick: (line: BudgetLine) => void, icon: ReactNode) => (
       <button
         type="button"
@@ -104,9 +107,9 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
       },
       // Not the column "Budget": of a monthly one, the budget to date says the same.
       USED_COLUMN,
-      USAGE_COLUMN,
+      usageColumn(words),
       STATE_COLUMN,
-      LEFT_COLUMN,
+      leftColumn(words),
       {
         header: 'Actions',
         hideHeader: true,
@@ -126,7 +129,7 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
         ),
       },
     ]
-  }, [buttons, isFavourite, savesBooks, see, edit, remove])
+  }, [lines, buttons, isFavourite, savesBooks, see, edit, remove])
 
   // Always in the page: the favourites are then not asked for again and again, and a dialog that is
   // open stays when its budget is no longer low.
@@ -153,13 +156,11 @@ function LowOrOver({ lines, currency }: { lines: BudgetLine[]; currency: Currenc
   )
 }
 
-/** The amount of a row, with its code small before it. A screen reader finds the code in the amount. */
+const OVER = ['over']
+
+/** The amount of a row, with its symbol small before the number. */
 function RowAmount(props: Omit<ComponentProps<typeof Amount>, 'once'>) {
-  return (
-    <>
-      <small aria-hidden="true">{props.money.currency}</small> <Amount once {...props} />
-    </>
-  )
+  return <Amount smallCode {...props} />
 }
 
 /** Asks again for one part of the green area. */
@@ -175,8 +176,9 @@ function Retry({ onClick }: { onClick: () => void }) {
 type GraphView = 'accounts' | 'kept'
 
 /**
- * Under the large figure: what explains it, the graph, and the two names that change the graph. While
- * the line is read, what was in the accounts then stands where the explanation was.
+ * Under the large figure: what explains it, the graph, and the name with the dots that changes the graph. While
+ * the line is read, what was in the accounts then stands where the explanation was, and with the bars, what
+ * was kept does. Beside the name stands what is in the other currencies.
  */
 function History({
   view,
@@ -186,7 +188,7 @@ function History({
   cash,
   accountCount,
   currency,
-  currencies,
+  others,
   month,
   firstMonth,
   months,
@@ -202,7 +204,8 @@ function History({
   /** Undefined until the accounts are there. */
   accountCount: number | undefined
   currency: Currency
-  currencies: Currency[]
+  /** What is in the other currencies, if there are any. */
+  others: ReactNode
   /** This one. */
   month: string
   /** Undefined, as `months`, until it is there. */
@@ -223,7 +226,7 @@ function History({
   )
   const names: [GraphView, string][] = [
     ['accounts', 'In the accounts'],
-    ['kept', 'Month by month'],
+    ['kept', 'Monthly'],
   ]
 
   return (
@@ -232,6 +235,15 @@ function History({
         {view === 'accounts' && reading !== null ? (
           <>
             <Money once money={{ amount: points[at]!.amount, currency }} /> {points[at]!.when}
+          </>
+        ) : view === 'kept' && months && firstMonth ? (
+          <>
+            {kept(months, month)} in {formatShortMonth(month)} so far
+            {!month.endsWith('-01') && before >= firstMonth && (
+              <>
+                , {kept(months, before)} in {formatShortMonth(before)}
+              </>
+            )}
           </>
         ) : (
           <>
@@ -244,17 +256,7 @@ function History({
         {view === 'accounts' ? (
           <BalanceLine points={points} currency={currency} year={month.slice(0, 4)} at={at} onRead={onRead} />
         ) : months && firstMonth ? (
-          <>
-            <KeptBars currency={currency} month={month} thisMonth={month} firstMonth={firstMonth} months={months} />
-            <p>
-              {kept(months, month)} in {formatShortMonth(month)} so far
-              {!month.endsWith('-01') && before >= firstMonth && (
-                <>
-                  , {kept(months, before)} in {formatShortMonth(before)}
-                </>
-              )}
-            </p>
-          </>
+          <KeptBars currency={currency} month={month} thisMonth={month} firstMonth={firstMonth} months={months} />
         ) : failed ? (
           <p className={styles.graphState} role="alert">
             The graph could not be loaded. <Retry onClick={onRetry} />
@@ -264,18 +266,12 @@ function History({
         )}
       </div>
       <div className={graphNames.names} role="group" aria-label="Graph">
-        {names.map(([id, name]) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => onView(id)}>
-            {name}
-          </button>
-        ))}
-        <span className={graphNames.end}>
-          {currencies.length > 1 ? (
-            <Dots all={currencies} current={currency} />
-          ) : (
+        <GraphSwitch views={names} view={view} onView={onView} />
+        {others ?? (
+          <span className={graphNames.end}>
             <span aria-hidden="true">Tap to switch</span>
-          )}
-        </span>
+          </span>
+        )}
       </div>
     </>
   )
@@ -352,6 +348,7 @@ export default function Home() {
   const day = today()
   const month = day.slice(0, 7)
   const savesBooks = useSavesBooks()
+  const addsPayments = useAddsPayments()
   // The currency that was on the screen when the drawer was opened, as long as it is open.
   const [adding, setAdding] = useState<Currency | null>(null)
   const [view, setView] = useState<GraphView>('accounts')
@@ -377,9 +374,9 @@ export default function Home() {
   const cash = have?.find((one) => one.currency === currency)?.cash
   const balance = cash?.months.at(-1)
   const forecast = useForecast(currency)
-  // Only the server suggests anything. Each is asked for on its own, so that one can fail alone.
-  const pairSuggestions = useTransferSuggestions({ enabled: savesBooks })
-  const ruleSuggestions = useRuleSuggestions({ enabled: savesBooks })
+  // Each is asked for on its own, so that one can fail alone.
+  const pairSuggestions = useTransferSuggestions()
+  const ruleSuggestions = useRuleSuggestions()
   const uncategorized = useTransactions(WITHOUT_CATEGORY)
 
   // Another currency or graph starts again at the present.
@@ -411,11 +408,11 @@ export default function Home() {
   const spending = lines && budgetTotals(lines).find((one) => one.kind === 'spending')
   const left = spending && subtract(spending.budgetToDate, spending.used)
   const over = left !== undefined && signOf(left) < 0
+  // With "over" beside one amount, the others keep its room, so that the numbers end on one line.
+  const overRoom = over ? OVER : undefined
   const days = daysBetween(day, monthEnd(month)) - 1
 
   const to = (page: string) => `${page}?${new URLSearchParams({ currency: currency ?? '' })}`
-  // Reports needs the server, which the sample data does not have.
-  const toServerPage = (page: string) => (savesBooks ? page : undefined)
   const year = month.slice(0, 4)
   // Undefined while on its way and after a failure, which is not the same as none.
   const pairs = pairSuggestions.data?.length
@@ -440,10 +437,10 @@ export default function Home() {
         title="Home"
         shortTitle="What we have"
         short={balance !== undefined && currency ? formatMoney({ amount: balance, currency }) : undefined}
-        add={savesBooks && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
+        add={addsPayments && currency ? { label: 'Add transaction', onClick: () => setAdding(currency) } : undefined}
       >
         {have && cash && balance !== undefined && currency && (
-          <Hero onSwipe={swipe} onTap={() => show(view === 'accounts' ? 'kept' : 'accounts')}>
+          <Hero expandable onSwipe={swipe} canSwipe={() => currencies.length > 1} at={currencies.indexOf(currency)} onTap={() => show(view === 'accounts' ? 'kept' : 'accounts')}>
             <Figure
               currencies={currencies}
               onCurrency={chooseCurrency}
@@ -466,7 +463,25 @@ export default function Home() {
               cash={cash}
               accountCount={accountCount}
               currency={currency}
-              currencies={currencies}
+              others={
+                currencies.length > 1 ? (
+                  <ul className={styles.also} aria-label="In other currencies">
+                    {have
+                      .filter((one) => one.currency !== currency)
+                      .sort((a, b) => currencies.indexOf(a.currency) - currencies.indexOf(b.currency))
+                      .map((one) => {
+                        const [sign, code, number] = splitMoney({ amount: one.cash.months.at(-1)!, currency: one.currency })
+                        return (
+                          <li key={one.currency}>
+                            {sign}
+                            <small>{code.trim()}</small>
+                            {number}
+                          </li>
+                        )
+                      })}
+                  </ul>
+                ) : undefined
+              }
               month={month}
               firstMonth={firstMonth}
               months={months}
@@ -476,22 +491,19 @@ export default function Home() {
                 void flow.refetch()
               }}
             />
-            {currencies.length > 1 && (
-              <ul className={styles.also} aria-label="In other currencies">
-                {have
-                  .filter((one) => one.currency !== currency)
-                  .sort((a, b) => currencies.indexOf(a.currency) - currencies.indexOf(b.currency))
-                  .map((one) => {
-                    const [sign, code, number] = splitMoney({ amount: one.cash.months.at(-1)!, currency: one.currency })
-                    return (
-                      <li key={one.currency}>
-                        <small>{code.trim()}</small> {sign}
-                        {number}
-                      </li>
-                    )
-                  })}
-              </ul>
-            )}
+            {/* Under the graph while it fills the page. */}
+            <HeroMore>
+              <HomeGraphPage
+                view={view}
+                cash={cash}
+                currency={currency}
+                month={month}
+                firstMonth={firstMonth}
+                months={months}
+                accounts={accounts.data}
+                balances={summary.data?.balances ?? []}
+              />
+            </HeroMore>
           </Hero>
         )}
       </PageHeader>
@@ -522,11 +534,11 @@ export default function Home() {
                     name="Kept"
                     about={
                       <>
-                        {amount(total.income)} in, {amount(negate(total.spending))} out
+                        {amount(total.income)} in, {amount(total.spending)} out
                       </>
                     }
                   >
-                    <RowAmount signed money={{ amount: total.net, currency }} />
+                    <RowAmount signed money={{ amount: total.net, currency }} units={overRoom} />
                   </Row>
                 )}
                 {lines && (
@@ -545,6 +557,7 @@ export default function Home() {
                         money={{ amount: absolute(left), currency }}
                         tone={over ? 'over' : undefined}
                         unit={over ? 'over' : undefined}
+                        units={overRoom}
                       />
                     )}
                   </Row>
@@ -564,7 +577,7 @@ export default function Home() {
           <Group title="Where this is going" failed={forecast.isError} onRetry={() => void forecast.refetch()}>
             {ahead && (
               <Row
-                to={toServerPage(to('/reports/forecast'))}
+                to={to('/reports/forecast')}
                 name={`${currency} at the end of ${year}`}
                 about={
                   !ahead.basedOn
@@ -575,7 +588,7 @@ export default function Home() {
                 }
               >
                 {/* Without a month to go by, it would only say what is there now once more. */}
-                {ahead.basedOn > 0 && <RowAmount money={{ amount: ahead.cashAtYearEnd, currency }} />}
+                {ahead.basedOn > 0 && <RowAmount money={{ amount: ahead.cashAtYearEnd, currency }} units={overRoom} />}
               </Row>
             )}
           </Group>

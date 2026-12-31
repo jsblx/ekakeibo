@@ -12,6 +12,7 @@ import Categories from '../../app/routes/categories.tsx'
 import CategoryRules from '../../app/routes/category-rules.tsx'
 import More from '../../app/routes/more.tsx'
 import Transactions from '../../app/routes/transactions.tsx'
+import { moreFromServer } from '../more-from-server.ts'
 
 const ANSWERS: Record<string, unknown> = {
   categories: [
@@ -80,7 +81,7 @@ function show(page: React.ReactNode, at = '/') {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PersonContext value={{ person, refresh: () => Promise.resolve() }}>
-        <DataContext value={createSampleSource()}>
+        <DataContext value={moreFromServer(createSampleSource())}>
           <RouterProvider router={router} />
         </DataContext>
       </PersonContext>

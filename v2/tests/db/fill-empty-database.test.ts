@@ -33,7 +33,10 @@ test('a new database gets the made-up records, once', async () => {
 
   const alex = new Visitor(t.app)
   await alex.signIn(OWNER, { headers: { 'X-Forwarded-For': randomAddress() } })
-  expect(await alex.get<AccountDetails[]>('accounts')).toHaveLength(5)
+  // The owner's own five. The sample's joint account of somebody else is not made one of theirs.
+  const accounts = await alex.get<AccountDetails[]>('accounts')
+  expect(accounts).toHaveLength(5)
+  expect(accounts.map(({ name }) => name)).not.toContain('Joint Household')
 
   const before = await everything()
   expect(await fillEmptyDatabase(t.owner, { today: '2030-03-16' })).toBeUndefined()

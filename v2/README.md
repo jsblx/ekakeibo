@@ -1,23 +1,28 @@
 # eKakeibo V2
 
-The next version of eKakeibo: an installable web app with its own small server and PostgreSQL. The current app is in [`v1/`](../v1).
+The current eKakeibo: an installable web app with its own small server and PostgreSQL. The earlier app is in [`v1/`](../v1), kept as it is.
 
 It does what V1 and its Google sheet do, on its own database. The sheet is no longer needed: accounts, categories, budgets, transactions, notes and projects are added and changed in the app. People sign in, form groups, add accounts and share an account with single members of a group.
 
 | Page | What it shows |
 | --- | --- |
+| Home | What you have in one currency, with the accounts behind it. Transactions are added here |
 | Budgets | Each monthly or yearly budget with what has accrued, the budget to date, what is used and what remains. Favourites come first, in your own order |
 | Cash Flow | The income of a month and then its spending, each by category with its own sums, with or without the lines that are zero |
-| Transactions | All transactions, searched and filtered by account and category, with the running balance of each account |
-| Notes | Notes of your own, or on an account, where everybody sees them who sees the account |
+| Transactions | All transactions, searched and filtered by account and category, with the running balance of each account. "Open notes" in the filter lists the note placeholders that the bank's record has not replaced yet. When pairs of transactions look like transfers between your accounts, a line saying so ("2 pairs look like transfers") appears above the unfiltered list and opens the page that pairs them |
 | Reports | Actual by month with quarters, year to date, average and running cash; forecast to the end of the year; year on year; cost ratios; three-month trend |
-| Ledgers | The accounts in one currency with in, out and balance. Opens with the Philippine ones, in PHP |
 | Projects | What a project costs that is paid in two currencies, each entry at its own rate and day |
 | Categories | Items with their code, the category they belong to, and whether they are income or spending |
-| Import | Reads a CSV file from a bank into one account, after you have looked through its rows. Earlier imports can be undone as a whole. The category rules are here too |
+| Accounts and sharing | Your accounts and groups, and which account is shared with whom |
+| Import | Reads a CSV file from a bank into one account, after you have looked through its rows. Earlier imports can be undone as a whole |
+| Category rules | The rules that give imported rows their category, and the suggested ones |
 | Export | Downloads your books in one currency as a spreadsheet file with the tabs and column names of the Google Sheet |
+| Ask | One question about your books, answered by Claude. See [Ask](#ask) |
+| Net worth | Investments, loans and other assets beside the accounts. Only in the sample preview (`pnpm dev:no-db`) for now: with a database the page has nothing to show |
 
-On a phone, the last six are behind "More".
+There are no Ledgers and Notes pages any more: both are part of Transactions, and the old addresses `/ledgers` and `/notes` lead there.
+
+On a phone, the bar has Home, Budgets, Cash Flow, Transactions and "More"; the other pages are behind "More", which also says who is signed in and has "Sign out". On a wide screen, Reports, Projects, Categories, Net worth, Import and Export are in the bar too; Net worth will be there in the sample preview only once the change that hides it in the real app is merged.
 
 The rules for working here are in [AGENTS.md](AGENTS.md), and what a change is reviewed against is in [REVIEW.md](REVIEW.md).
 
@@ -33,13 +38,38 @@ pnpm dev
 
 Open http://localhost:5273. The first start downloads PostgreSQL. Ctrl-C stops everything and keeps the data.
 
-Sign in as `alex@example.com` or `sam@example.com`. These made-up people are on the list of a new local database; add others with `pnpm people allow <address>`. The local sign-in believes whoever comes and is never part of a build. Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure session cookie there.
+### Signing in
+
+**Locally** (`pnpm dev`, `pnpm phone`, the tests) there is a test-only sign-in, in `local/`. No Google account and no setting is needed. It is part of the local server only: nothing in `server/` or `app/` imports that folder, so no build contains it, and a test on the build output proves that.
+
+- **Without asking:** with `pnpm dev`, a visitor without a session gets one as the made-up `alex@example.com` when the app opens.
+- **As someone else:** open http://localhost:5273/api/local-sign-in and give an address, such as `sam@example.com`. It takes your word for who you are, but only for addresses on the list: add others with `pnpm people allow <address>`.
+- **Sign out** is on the "More" page.
+
+Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure session cookie there.
+
+**In production** (`pnpm build`, then `pnpm start`) sign-in with Google is the only way in.
+
+- **How:** "Sign in" sends the browser to Google, which sends it back with a code. The server swaps the code for Google's signed answer and checks it itself: signature, issuer, audience, expiry and a verified email address. The browser loads nothing from Google, and its word for who signed in is never taken.
+- **Who:** only addresses on the list of allowed addresses: `pnpm people allow someone@example.com`, with `DATABASE_URL` naming the production database as the owner of the tables. Anyone else who signs in with Google gets nothing, lands on the sign-in screen again and is in `pnpm people log` as `not_listed`.
+- **Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN` (the public address, such as `https://money.example.com`), from the environment and never from git. The server refuses to start without all three. [`.env.example`](.env.example) lists them with placeholders.
+- **Setting it up:** [`docs/google-sign-in.md`](docs/google-sign-in.md) says step by step what to create in the Google Cloud console and which redirect URI to enter, and what has not been tried against the real Google yet.
+
+There is no staging environment: local development, then production.
+
+### Content-Security-Policy
+
+Wherever the server serves the built app (`pnpm start` and `pnpm phone`), every answer carries a Content-Security-Policy that allows this origin only: scripts, styles, images, fonts, requests, the service worker and the manifest all come from the app's own address, with no `'unsafe-inline'` and no `'unsafe-eval'`. The few inline scripts that the build writes into `index.html` are allowed by their sha256 hashes, which the server computes when it starts. No Google or Anthropic origin is in it, because sign-in with Google is a redirect done by the server and Ask goes through the server. It is not sent under `pnpm dev`, where Vite serves the app with inline scripts of its own.
+
+### Sample mode
+
+`pnpm dev:no-db` starts the app without a database and without sign-in, with made-up sample data that is held in the browser: what you add or delete is gone when the page reloads. The person it names is made up too. Among the data are a few note placeholders with splits, and Import offers a made-up bank file that matches two of them. Net worth works only here. The app then still says that the database cannot be reached. `pnpm build:sample` makes the same as a build; a normal build has no sample data in it.
 
 A new database is empty. To fill it with five years of made-up data, run `pnpm db:seed` in another window while `pnpm dev` runs. It is all owned by `alex@example.com`, who shares one account with `sam@example.com`.
 
 ### On a phone
 
-`pnpm phone` builds the app and serves it to your own Tailscale network, over HTTPS, so that it can also be installed. It prints the address and a code that signing in asks for. It uses `tailscale serve`, never `tailscale funnel`, so there is no public address, and it ends with Ctrl-C. Needed once: HTTPS certificates turned on for the tailnet, and a user on this Mac who may change Tailscale's settings (`tailscale set --operator=<user>`, run by an administrator).
+`pnpm phone` builds the app and serves it to your own Tailscale network, over HTTPS, so that it can also be installed. It prints the address, which opens without signing in for everyone in the tailnet. It uses `tailscale serve`, never `tailscale funnel`, so there is no public address, and it ends with Ctrl-C. Needed once: HTTPS certificates turned on for the tailnet, and a user on this Mac who may change Tailscale's settings (`tailscale set --operator=<user>`, run by an administrator).
 
 ## What the figures mean
 
@@ -68,6 +98,16 @@ Money that only moved from one of your accounts to another is neither spending n
 
 Open a transaction, choose "Split into parts", and give each part an amount and a category. The parts must add up to the transaction. Each part is then a line of its own in the lists and in the exported file; on the Transactions page it is marked "Part of a split". Open any of them to change the parts or to join them into one again. To change the date, the description or the account, join them first. Deleting one part deletes the whole transaction. An import still knows a split transaction as a possible duplicate, and undoing it takes all parts.
 
+## Note placeholders
+
+A note is a transaction that you enter before the bank knows it, so that the split is not forgotten: add a transaction as usual, split it if you want, and tick "Placeholder until the bank's record arrives". It counts everywhere like any other transaction and has the small word "note" in the lists. When the bank's row is imported, it is merged into the note if you confirm that. The "Note" field of a payment is something else: a comment, as before. [`docs/notes-as-transactions.md`](docs/notes-as-transactions.md) has the rest, and the assumptions that are still open.
+
+## Ask
+
+"Ask", behind "More", takes one question about your books and shows the answer of Claude. It needs your own Anthropic API key, which you type on that page. The key is kept in this browser only; it goes with each question through the app's server to Anthropic, and the server does not keep it and has no key of its own. Once a key is saved, a button on every page opens Ask.
+
+With the question go, as of today: your accounts with their balances, the categories, the budgets of this month, cash flow and what was spent against budgets for this month and the three before, and the latest transactions with their descriptions and comments. The transactions are those you see in the app, so also those of accounts that others share with you.
+
 ## Import a bank file
 
 Open "Import", choose the account and the CSV file. Then look through the rows, change what is not right, and save.
@@ -77,7 +117,8 @@ Open "Import", choose the account and the CSV file. Then look through the rows, 
 - **Possible duplicates** have the day and amount of a transaction that is on the account already. They are not ticked, so they are saved only if you tick them.
 - **Categories:** first come your rules, "contains these words": all the words of the rule, whole, in any order. The rule with the most words wins. Without a rule, a row gets the category that you last gave the same merchant, on any account. Numbers in the description do not count for that.
 - **Suggested rules:** when you have given two transactions of one merchant the same category by hand, the category rules page offers a rule, with the words that their descriptions share. It is also named on the Transactions page. "Add rule" saves it, "Dismiss" stops it. Setting a category on a saved transaction counts, and so does choosing another one than offered while looking through a file. Parts of a split and transfers do not count, and they also teach no merchant its category.
-- **Undo** deletes all transactions of an import, also those that you changed or moved since.
+- **Notes:** a row that matches one of your note placeholders is flagged "Matches your note", and merging is recommended: the transaction takes the bank's date, description and amount, keeps its parts and categories, and is no note any more. You can import the row separately or skip it instead. See [`docs/notes-as-transactions.md`](docs/notes-as-transactions.md).
+- **Undo** deletes all transactions of an import, also those that you changed or moved since. A row merged into a note is not of the import: undo leaves it, and does not bring the note back.
 
 The file is read in the browser and is not kept. The rows go to your own server and nowhere else. One import can have 10,000 rows.
 
@@ -90,7 +131,7 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | `BudgetItemized` | Code, Category, Budget, Type, Budget To Date, Used, Remaining, Usage % |
 | `Itemization` | Date, Year-Month, Amount, Code, Description, Account |
 | `Categories` | Code, Item, Category, Type (`Inflow` or `Outflow`) |
-| `Notes` | Date, Description, Amount, Category (a code) |
+| `Notes` | Date, Description, Amount, Category (a code): the open note placeholders, one line for each part, and the entries in no account |
 
 - **One currency in a file.** Formulas made for the sheet know nothing about currencies, so they never add up different ones.
 - **Your own books only:** your accounts, with the notes that others wrote on them, and your budgets and categories. What others share with you is not in it. Projects, opening balances, favourites and category rules are not in it either, because the sheet has no columns for them.
@@ -104,18 +145,17 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the database, applies new migrations, starts the server and the app |
-| `pnpm dev:no-db` | Budgets, Cash Flow, Transactions and Notes with made-up sample data, without a database or sign-in. Only notes can be added; the other pages need the database |
+| `pnpm dev:no-db` | The app with made-up sample data, without a database or sign-in. See [Sample mode](#sample-mode) |
 | `pnpm phone` | Serves the built app to phones in your Tailscale network |
 | `pnpm db:migrate` | Applies new migrations to the running local database, or to `DATABASE_URL` |
 | `pnpm db:seed` | Fills the running local database with made-up data, never `DATABASE_URL`. Stops if `alex@example.com` or `sam@example.com` already has records; `pnpm db:seed --replace` deletes everything of these two first |
 | `pnpm db:stop` | Stops the local database if it was left running |
 | `pnpm people` | Lists who may sign in. Also `allow <address>`, `remove <address>` (ends their sessions at once) and `log` (the last 50 sign-ins). Uses the local database, or `DATABASE_URL` as the owner of the tables |
-| `pnpm check` | Lint, type check and unit tests |
+| `pnpm check` | Lint, type check and unit tests: `pnpm lint`, `pnpm typecheck` and `pnpm test`, which also run alone |
 | `pnpm test:db` | Database tests, in a new database that is removed afterwards. Needs `pnpm dev` running, or `TEST_DATABASE_URL` |
 | `pnpm test:e2e` | Builds the app and tests it in Chromium as phone and desktop. Screenshots go to `test-results/`. Needs the same database as `pnpm test:db` |
-| `pnpm build`, `pnpm start` | Builds the client and the server into `build/` and starts them, on http://127.0.0.1:4273. `DATABASE_URL` must name a login role that is only a member of `ekakeibo_server`; behind proxies, set `TRUSTED_PROXIES` to how many there are. Nobody can sign in to it until sign-in with Google is added at the deploy step |
-
-The sample data of `pnpm dev:no-db` is held in the browser: what you add or delete is gone when the page reloads. The app then still says that the database cannot be reached.
+| `pnpm build`, `pnpm start` | Builds the client and the server into `build/` and starts them, on http://127.0.0.1:4273. `DATABASE_URL` must name a login role that is only a member of `ekakeibo_server`; behind proxies, set `TRUSTED_PROXIES` to how many there are. Sign-in is with Google only, and the server does not start without `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN`. See [Signing in](#signing-in) |
+| `pnpm build:sample` | The same build in sample mode, with the made-up sample data in it |
 
 If Playwright has no browser yet: `pnpm exec playwright install chromium`.
 

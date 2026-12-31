@@ -33,17 +33,17 @@
   /* Behind a dialog, dark in both versions. */
   --color-scrim: rgb(0 0 0 / 45%);
 
-  /* One font, from the app's own server (styles/global.css). Figures and headings are narrower and strong. */
+  /* One font, from the app's own server (styles/global.css). Figures and headings are narrower and semi-bold. */
   --font-body: 'Archivo', system-ui, sans-serif;
   --font-figure: var(--font-body);
   --font-head: var(--font-body);
   --stretch-figure: 80%;
-  --weight-figure: 700;
+  --weight-figure: 600;
 
   /* Type sizes. */
   --text-figure: 50px; /* the one main figure of a page */
   --text-title: 20px; /* page title */
-  --text-amount: 20px;
+  --text-amount: 20px; /* a figure that stands alone. In a row, an amount takes --text-name, like the text beside it. */
   --text-heading: 19px; /* dialogs and sections */
   --text-name: 17px; /* what a row is, and fields. Not under 16px, or some phones zoom in on focus. */
   --text-body: 16px;

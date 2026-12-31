@@ -27,6 +27,11 @@ export function PhoneReportList({
   currency: string
   emptyText: string
 }) {
+  // The words beside the amounts of this report: each amount keeps the room of the widest.
+  const units = useMemo(
+    () => [...new Set(groups.flatMap(({ rows }) => rows.flatMap(({ unit }) => (unit ? [unit] : []))))],
+    [groups],
+  )
   const columns = useMemo(
     (): Column<ReportRow>[] => [
       { header: 'Name', width: 'minmax(0, 1fr)', phone: 'title', cell: (row) => row.name },
@@ -45,11 +50,18 @@ export function PhoneReportList({
           typeof value === 'string' ? (
             value
           ) : (
-            <Amount once signed={value.signed} money={{ amount: value.amount, currency }} tone={tone} unit={unit} />
+            <Amount
+              once
+              signed={value.signed}
+              money={{ amount: value.amount, currency }}
+              tone={tone}
+              unit={unit}
+              units={units.length ? units : undefined}
+            />
           ),
       },
     ],
-    [currency],
+    [currency, units],
   )
   const entries = useMemo(
     (): Entry<ReportRow>[] =>

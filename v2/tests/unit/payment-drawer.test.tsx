@@ -9,6 +9,7 @@ import { DataContext } from '../../app/data/queries.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import type { Seen, Split, Wanted } from '../../app/data/transfer-types.ts'
 import type { LooseEntry, SharedPayment, Transaction } from '../../app/data/types.ts'
+import { moreFromServer } from '../more-from-server.ts'
 
 /** What was sent to the server, in order. */
 let sent: { method: string; path: string; body: unknown }[] = []
@@ -70,6 +71,8 @@ const saved: Transaction = {
   money: { amount: '-180.35', currency: 'CAD' },
   balance: '1000.00',
   isMine: true,
+  isNote: false,
+  splitsToAdjust: false,
 }
 
 const splitParts: Split = {
@@ -80,6 +83,8 @@ const splitParts: Split = {
   accountName: 'Everyday Chequing',
   money: { amount: '-180.35', currency: 'CAD' },
   note: 'Saturday',
+  isNote: false,
+  splitsToAdjust: false,
   parts: [
     { id: 'one', amount: '-100.00', categoryId: 'Groceries', note: 'Rice', isTransfer: false },
     { id: 'two', amount: '-80.35', categoryId: 'Gifts', note: null, isTransfer: false },
@@ -95,6 +100,8 @@ const readOf = (t: Transaction): Split => ({
   accountName: t.accountName,
   money: t.money,
   note: t.note ?? null,
+  isNote: false,
+  splitsToAdjust: false,
   other: t.transfer?.other ?? null,
   parts: [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: t.transfer !== undefined }],
 })
@@ -105,7 +112,7 @@ async function open(transaction?: Transaction, start?: TransactionStart, client 
   if (transaction?.isMine && !transaction.splitId) parts = readOf(transaction)
   const drawer = (shown?: Transaction) => (
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <MemoryRouter>
           <PaymentDrawer transaction={shown} start={start} onClose={onClose} />
         </MemoryRouter>
@@ -142,7 +149,7 @@ test('adds a payment, and an income category says which way the money went', asy
   type('Amount in CAD', '0')
   await submit()
   expect(screen.getByRole('alert').textContent).toBe('Write the amount, like 12.50.')
-  type('Amount in CAD', '12,50')
+  type('Amount in CAD', '12.50')
   await submit()
   expect(screen.getByRole('alert').textContent).toBe('Write what it was for.')
   expect(sent).toEqual([])
@@ -163,6 +170,146 @@ test('adds a payment, and an income category says which way the money went', asy
   await waitFor(() => expect(onClose).toHaveBeenCalled())
 })
 
+const PLACEHOLDER = "Placeholder until the bank's record arrives"
+
+test('a note placeholder is added with its amount and parts, beside the comment that is still called Note', async () => {
+  await open()
+  const tick = field(PLACEHOLDER)
+  expect(tick.type).toBe('checkbox')
+  expect(tick.checked).toBe(false)
+  type('Amount in CAD', '118.43')
+  type('What for', 'Hardware and garden haul')
+  tap('Split into parts')
+  type('Amount of part 1 in CAD', '72.18')
+  type('Category of part 1', 'Hobbies')
+  type('Amount of part 2 in CAD', '46.25')
+  type('Category of part 2', 'Gifts')
+  // The comment is a text of its own and is sent as before.
+  expect(field('Note').type).toBe('text')
+  type('Note', ' receipt in the car ')
+  fireEvent.click(tick)
+  expect(field(PLACEHOLDER).checked).toBe(true)
+  await submit()
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      path: 'transactions',
+      body: expect.objectContaining({
+        accountId: 'chequing',
+        amount: '-118.43',
+        description: 'Hardware and garden haul',
+        isNote: true,
+        note: 'receipt in the car',
+        parts: [
+          { amount: '-72.18', categoryId: 'Hobbies' },
+          { amount: '-46.25', categoryId: 'Gifts' },
+        ],
+      }) as unknown,
+    },
+  ])
+})
+
+test('a payment that is not ticked says nothing about a placeholder, and an entry in no account has no such box', async () => {
+  await open()
+  type('Amount in CAD', '12.50')
+  type('What for', 'Tutoring')
+  type('Note', 'cash')
+  await submit()
+  expect(sent[0]!.body).toMatchObject({ note: 'cash' })
+  expect('isNote' in (sent[0]!.body as object)).toBe(false)
+
+  cleanup()
+  await open()
+  type('Account', 'none:CAD')
+  expect(screen.queryByLabelText(PLACEHOLDER)).toBeNull()
+  expect(field('Note')).toBeTruthy()
+})
+
+test('a saved placeholder opens ticked, and unticking it clears the tag and leaves the comment alone', async () => {
+  parts = { ...splitParts, isNote: true }
+  await open({ ...saved, splitId: 's', isNote: true })
+  expect(field(PLACEHOLDER).checked).toBe(true)
+  expect(field('Note').value).toBe('Saturday')
+  fireEvent.click(field(PLACEHOLDER))
+  await submit()
+  expect(states().seen).toMatchObject({ isNote: true, note: 'Saturday' })
+  expect(states().wanted).toMatchObject({ isNote: false, note: 'Saturday' })
+  expect(states().wanted.rows.map((row) => row.amount)).toEqual(['-100.00', '-80.35'])
+})
+
+test('a new payment can go to an account that is shared with the person, with a category of its owner and no split', async () => {
+  await open()
+  const account = field('Account') as unknown as HTMLSelectElement
+  expect([...account.options].map((option) => option.text)).toContain('Joint Household (Robin Sample, CAD)')
+  type('Category', 'Coffee')
+  type('Account', 'joint')
+  // One's own category does not fit there, and only those of the owner are offered.
+  const category = field('Category') as unknown as HTMLSelectElement
+  expect(category.value).toBe('')
+  expect([...category.options].map((option) => [option.text, option.value])).toEqual([
+    ['Choose', ''],
+    ['Dining out', 'robin:Dining out'],
+    ['Groceries', 'robin:Groceries'],
+    ['Utilities', 'robin:Utilities'],
+  ])
+  expect(screen.queryByRole('button', { name: 'Split into parts' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Pair as transfer…' })).toBeNull()
+  type('Category', 'robin:Groceries')
+  type('Amount in CAD', '40')
+  type('What for', 'Lamp oil')
+  await submit()
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      path: 'transactions',
+      body: expect.objectContaining({ accountId: 'joint', amount: '-40', categoryId: 'robin:Groceries' }) as unknown,
+    },
+  ])
+  expect((sent[0]!.body as { parts?: unknown }).parts).toBeUndefined()
+
+  // Back on one's own account, one's own categories and the split are there again.
+  cleanup()
+  await open()
+  type('Account', 'joint')
+  type('Account', 'chequing')
+  expect(screen.getByRole('option', { name: 'Coffee' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Split into parts' })).toBeTruthy()
+})
+
+test('a split is not moved to an account that is shared with the person', async () => {
+  await open()
+  tap('Split into parts')
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Joint Household (Robin Sample, CAD)' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Rainy Day Savings (CAD)' }).disabled).toBe(false)
+})
+
+test('a saved payment of one\'s own is not offered the account of somebody else', async () => {
+  await open(saved)
+  expect(screen.queryByRole('option', { name: /Joint Household/ })).toBeNull()
+})
+
+test('a payment that the other person added says so, to the owner and to that person', async () => {
+  await open({ ...saved, addedBy: 'Robin Sample' })
+  expect(screen.getByText('Added by Robin Sample')).toBeTruthy()
+  cleanup()
+  await open(saved)
+  expect(screen.queryByText(/Added by/)).toBeNull()
+  cleanup()
+
+  render(
+    <QueryClientProvider client={newClient()}>
+      <DataContext.Provider value={moreFromServer(source)}>
+        <PaymentDrawer transaction={{ ...saved, isMine: false, addedBy: 'Sample Person' }} onClose={onClose} />
+      </DataContext.Provider>
+    </QueryClientProvider>,
+  )
+  const dialog = screen.getByRole('dialog', { name: 'Category and note' })
+  expect(dialog.textContent).toContain('Added by Sample Person')
+  // Still only the category and the note.
+  expect(within(dialog).getAllByRole('textbox')).toHaveLength(1)
+  expect(within(dialog).queryByRole('button', { name: /Delete|Split/ })).toBeNull()
+})
+
 test('splits while adding, and says above Save what is still unassigned', async () => {
   await open()
   type('Amount in CAD', '96.40')
@@ -174,15 +321,15 @@ test('splits while adding, and says above Save what is still unassigned', async 
   // The first part has the category, and the amounts are empty.
   expect(document.activeElement).toBe(field('Amount of part 1 in CAD'))
   expect(field('Category of part 1').value).toBe('Groceries')
-  expect(unassigned()).toBe('CAD 96.40 still unassigned')
+  expect(unassigned()).toBe('C$96.40 still unassigned')
   expect(save().disabled).toBe(true)
 
   type('Amount of part 1 in CAD', '61.90')
   type('Note for part 1', 'Fruit and bread')
   type('Category of part 2', 'Gifts')
-  expect(unassigned()).toBe('CAD 34.50 still unassigned')
+  expect(unassigned()).toBe('C$34.50 still unassigned')
   type('Amount of part 2 in CAD', '40')
-  expect(unassigned()).toBe('CAD 5.50 too much')
+  expect(unassigned()).toBe('C$5.50 too much')
   type('Amount of part 2 in CAD', 'x')
   expect(unassigned()).toBe('Part 2: write an amount like 12.50')
   expect(save().disabled).toBe(true)
@@ -190,7 +337,7 @@ test('splits while adding, and says above Save what is still unassigned', async 
 
   tap('Put it in part 2')
   expect(field('Amount of part 2 in CAD').value).toBe('34.50')
-  expect(unassigned()).toBe('CAD 96.40 adds up')
+  expect(unassigned()).toBe('C$96.40 adds up')
 
   tap('Add a part')
   expect(unassigned()).toBe('Part 3 has no amount yet')
@@ -220,12 +367,12 @@ test('edits everything of a split payment, and sends all that was seen and all t
   await open({ ...saved, splitId: 's', note: 'Saturday', partNote: 'Rice' })
   await screen.findByRole('group', { name: 'Part 2' })
   expect(field('Amount in CAD').value).toBe('180.35')
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
 
   type('What for', 'Big shop')
   type('Date', '2030-06-11')
   type('Amount in CAD', '200.35')
-  expect(unassigned()).toBe('CAD 20.00 still unassigned')
+  expect(unassigned()).toBe('C$20.00 still unassigned')
   tap('Put it in part 2')
   type('Note for part 2', 'Candles')
   await submit()
@@ -300,7 +447,7 @@ test.each([
 
   type('Amount of part 2 in CAD', '50')
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-  expect(unassigned()).toBe('CAD 30.35 still unassigned')
+  expect(unassigned()).toBe('C$30.35 still unassigned')
   expect(save().disabled).toBe(true)
   tap('Put it in part 2')
   expect(field('Amount of part 2 in CAD').value).toBe('80.35')
@@ -332,7 +479,7 @@ test('a part that is changed while a failing save is under way still shows what 
   type('Amount of part 2 in CAD', '50')
   fail()
   expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
-  expect(unassigned()).toBe('CAD 30.35 still unassigned')
+  expect(unassigned()).toBe('C$30.35 still unassigned')
   tap('Put it in part 2')
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   expect(save().disabled).toBe(false)
@@ -456,7 +603,7 @@ test('on a shared account, only what was changed of the category and the notes i
   const client = new QueryClient()
   render(
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <PaymentDrawer transaction={shared} onClose={onClose} />
       </DataContext.Provider>
     </QueryClientProvider>,
@@ -522,7 +669,7 @@ test.each<[string, () => void, () => void]>([
   type('What for', 'Sent')
   type('Date', '2030-06-12')
   type('Note for part 2', 'Fee paid')
-  type('Amount of part 2 in CAD', '80,35')
+  type('Amount of part 2 in CAD', '80.35')
   expect(transferEnds()).toBe(false)
   expect(screen.getByText('A side of a transfer.')).toBeTruthy()
   expect(sent).toEqual([])
@@ -564,7 +711,7 @@ test('the error, the end of a transfer and what is unassigned stand together abo
   await submit()
   const error = await screen.findByRole('alert')
   const lines = [error, screen.getByText(TRANSFER_ENDS), screen.getByRole('status'), save()]
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
   for (const [i, line] of lines.slice(1).entries()) {
     expect(lines[i]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
@@ -634,7 +781,7 @@ test('an older copy of the split is not used, also when the new read fails', asy
   vi.stubGlobal('fetch', offline)
   render(
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <PaymentDrawer transaction={{ ...saved, splitId: 's' }} onClose={onClose} />
       </DataContext.Provider>
     </QueryClientProvider>,
@@ -659,7 +806,7 @@ test('a read that began before the drawer was opened again is not used', async (
   const client = newClient()
   const drawer = (
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <PaymentDrawer transaction={{ ...saved, splitId: 's' }} onClose={onClose} />
       </DataContext.Provider>
     </QueryClientProvider>
@@ -840,7 +987,7 @@ test('member: refused as changed, the drawer keeps the text, and the button read
 function show(transaction: Transaction, start?: TransactionStart, client = newClient()) {
   render(
     <QueryClientProvider client={client}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <MemoryRouter>
           <PaymentDrawer transaction={transaction} start={start} onClose={onClose} />
         </MemoryRouter>
@@ -927,9 +1074,9 @@ test('refused as changed: the text stays, typing does not clear it, and the butt
   type('Amount of part 2 in CAD', '50')
   expect(screen.getByRole('alert').textContent).toBe(CHANGED)
   // What is unassigned stays in sight, and Save stays off, also once the parts add up again.
-  expect(unassigned()).toBe('CAD 30.35 still unassigned')
+  expect(unassigned()).toBe('C$30.35 still unassigned')
   tap('Put it in part 2')
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
   expect(save().disabled).toBe(true)
   fireEvent.submit(document.querySelector('form')!)
   expect(sent).toHaveLength(1)
@@ -960,7 +1107,7 @@ test('refused as changed, the line about a transfer stays', async () => {
   await submit()
   await screen.findByRole('alert')
   expect(transferEnds()).toBe(true)
-  expect(unassigned()).toBe('CAD 180.35 adds up')
+  expect(unassigned()).toBe('C$180.35 adds up')
 })
 
 test('the deletion names the version, and refused as changed it offers the newest version', async () => {
@@ -1037,7 +1184,7 @@ const lent: LooseEntry = {
 async function openEntry(start: TransactionStart = 'edit') {
   render(
     <QueryClientProvider client={newClient()}>
-      <DataContext.Provider value={source}>
+      <DataContext.Provider value={moreFromServer(source)}>
         <MemoryRouter>
           <PaymentDrawer entry={lent} start={start} onClose={onClose} />
         </MemoryRouter>
