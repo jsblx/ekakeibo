@@ -108,9 +108,16 @@ A transaction added by a member belongs to the account's owner and takes one of 
 - **(O)** A backup is taken before every deploy.
 - **(O)** Secrets and settings come only from outside git.
 
+Where the production files are:
+
+- `infra/terraform/`: the AWS infrastructure, and the helper installed on the machine (`files/ekakeibo.sh`). Its `README.md` lists the variables and outputs. Only placeholders are committed; `terraform.tfvars` and `backend.hcl` are ignored by git.
+- `Dockerfile`: the image of the built server and the operational scripts. `pnpm test:image` builds and tries it; it needs the `docker` command and is not part of `pnpm check`.
+- `../.github/workflows/v2-deploy.yml`: the deploy, the rollback and the first image. Started by hand only, and it waits for the owner's approval in the GitHub environment `production`.
+- [`docs/aws-runbook.md`](docs/aws-runbook.md): the owner's steps from an empty AWS account to the running app, with restore, rollback and cost. [`docs/go-live.md`](docs/go-live.md): the checklist for the day.
+
 ## Not built yet
 
-- Production: the host is AWS. The infrastructure files, the image, the deploy workflow and the runbook are being built; nothing runs there yet.
+- Production on AWS is written but never applied or run: no `terraform plan` or `apply`, no run of the deploy workflow, no sign-in with the real Google. The owner does that with [`docs/aws-runbook.md`](docs/aws-runbook.md), which marks every step that nobody has tried.
 
 The built server (`pnpm build`, `pnpm start`) listens on 127.0.0.1 unless `HOST` says otherwise. Add an item here when something is decided but not built, and remove it when it is.
 
@@ -123,5 +130,7 @@ pnpm check
 pnpm test:db     # needs "pnpm dev" running, or TEST_DATABASE_URL
 pnpm test:e2e    # needs the same database
 ```
+
+After a change to `Dockerfile` or to what the image holds, also `pnpm test:image`, where the `docker` command is at hand. After a change in `infra/terraform/`: `terraform fmt -check` and `terraform validate`, with a `terraform` binary from outside the project; never `plan` or `apply`.
 
 For a change that can be seen, look at the phone and desktop screenshots in `test-results/`. They are not committed.
