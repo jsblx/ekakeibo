@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Soroban, app icon">
+  <rect width="512" height="512" fill="#f9fbf5"/>
+  <path d="M110 204H402" stroke="#3b4a22" fill="none" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M116 128L140 108H172L196 128L172 148H140Z" fill="#8fa266" stroke="#8fa266" stroke-width="12" stroke-linejoin="round"/><path d="M216 168L240 148H272L296 168L272 188H240Z" fill="#3b4a22" stroke="#3b4a22" stroke-width="12" stroke-linejoin="round"/><path d="M316 128L340 108H372L396 128L372 148H340Z" fill="#8fa266" stroke="#8fa266" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M116 248L140 228H172L196 248L172 268H140Z" fill="#3b4a22" stroke="#3b4a22" stroke-width="12" stroke-linejoin="round"/><path d="M216 248L240 228H272L296 248L272 268H240Z" fill="#3b4a22" stroke="#3b4a22" stroke-width="12" stroke-linejoin="round"/><path d="M316 324L340 304H372L396 324L372 344H340Z" fill="#8fa266" stroke="#8fa266" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M116 384L140 364H172L196 384L172 404H140Z" fill="#8fa266" stroke="#8fa266" stroke-width="12" stroke-linejoin="round"/><path d="M216 308L240 288H272L296 308L272 328H240Z" fill="#3b4a22" stroke="#3b4a22" stroke-width="12" stroke-linejoin="round"/><path d="M316 384L340 364H372L396 384L372 404H340Z" fill="#8fa266" stroke="#8fa266" stroke-width="12" stroke-linejoin="round"/>
+</svg>

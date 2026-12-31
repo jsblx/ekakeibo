@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="The K, app icon">
+  <rect width="512" height="512" fill="#f9fbf5"/>
+  <path d="M176 132V380" stroke="#3b4a22" fill="none" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M352 132L254 256L352 380" stroke="#8fa266" fill="none" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

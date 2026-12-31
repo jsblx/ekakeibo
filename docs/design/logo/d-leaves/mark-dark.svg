@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Two leaves, mark for dark grounds">
+  <path d="M244 352C244 262 196 180 104 148C92 252 148 336 244 352Z" fill="#b5cc8c"/>
+  <path d="M268 352C268 262 316 180 408 148C420 252 364 336 268 352Z" fill="#6d7f4c"/>
+  <path d="M256 366V404" stroke="#b5cc8c" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
