@@ -30,7 +30,9 @@ test('a question goes out with the key and the sample books, and the answer is s
     </QueryClientProvider>,
   )
   expect(screen.getByRole('heading', { name: 'Ask' })).toBeTruthy()
-  expect(screen.getByText(/key stays on this device.*sent to Anthropic/)).toBeTruthy()
+  expect(
+    screen.getByText(/key stays on this device.*Sent to Anthropic.*latest transactions with their descriptions and notes.*accounts other people share with you/s),
+  ).toBeTruthy()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true)
 
   fireEvent.change(screen.getByLabelText('Anthropic API key'), { target: { value: 'made-up-key' } })

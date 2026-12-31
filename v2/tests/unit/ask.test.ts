@@ -3,6 +3,9 @@ import { createApp } from '../../server/app.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
+// Without a database, as in the sample preview and pnpm dev:no-db: no session can exist there, so Ask
+// is open. With a database it needs a session and has a limit; tests/db/access.test.ts shows that.
+
 const ask = (key: string) =>
   createApp({ checkDatabase: () => Promise.resolve() }).request('/api/ask', {
     method: 'POST',

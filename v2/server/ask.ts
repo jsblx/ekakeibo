@@ -1,4 +1,4 @@
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { readBody } from './input.ts'
@@ -19,14 +19,20 @@ interface AnthropicAnswer {
 /**
  * A proof of concept: one question about the books, answered by Claude. The visitor's own Anthropic
  * key comes with each request and goes only to Anthropic; it is not kept, logged or sent back. The
- * server has no key of its own. Needs no database, so it also works with the sample data.
+ * server has no key of its own.
+ *
+ * `admit` is asked first, before anything of the request is read. With a database it refuses whoever
+ * has no session and whoever asked too often (see addApiRoutes). Without a database (the sample
+ * preview, pnpm dev:no-db) there is none: no session can exist there and no real books exist, so
+ * Ask answers everybody, with the sample data.
  */
-export function addAskRoute(app: Hono) {
+export function addAskRoute(app: Hono, admit?: (c: Context) => Promise<void>) {
   app.post(
     '/api/ask',
     bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }),
     async (c) => {
       if (!isSameOrigin(c)) throw new Refusal(403, 'other_origin')
+      await admit?.(c)
       const key = c.req.header(KEY_HEADER)?.trim()
       if (!key) throw new Refusal(400, 'missing_key')
       const { question, context } = await readBody(c)

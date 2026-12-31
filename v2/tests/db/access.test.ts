@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import type { CategoryDetails } from '../../app/data/books-types.ts'
 import { REPORTS, type RatiosReport } from '../../app/data/report-types.ts'
 import type { AccountDetails, Group, Invitation } from '../../app/data/sharing-types.ts'
@@ -94,6 +94,12 @@ describe.each([
     rateDate: '2030-06-09',
   }
 
+  /** What Ask sends on. Here it is a stub: these tests never call Anthropic. */
+  const anthropic = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+    Promise.resolve(Response.json({ content: [{ type: 'text', text: 'Groceries cost 12.50 CAD.' }] })),
+  )
+  const QUESTION = { question: 'What did groceries cost?', context: '{"accounts":[]}' }
+
   const IMPORTED = { date: '2030-06-11', description: 'Lantern shop 12', amount: '-31.07' }
   const newImport = (accountId: string, more: object = {}) => ({
     id: randomUUID(),
@@ -104,6 +110,7 @@ describe.each([
   })
 
   beforeAll(async () => {
+    vi.stubGlobal('fetch', anthropic)
     t = await createTestApp({ skipRules })
     owner = await t.person('owner')
     shared = await t.person('shared')
@@ -144,7 +151,10 @@ describe.each([
     rule = await owner.make('POST', 'category-rules', { words: 'lantern', categoryId: category })
     imported = await owner.make('POST', 'imports', newImport(privateAccount))
   })
-  afterAll(() => t?.drop())
+  afterAll(async () => {
+    vi.unstubAllGlobals()
+    await t?.drop()
+  })
 
   const accountsOf = (visitor: Visitor) => visitor.get<AccountDetails[]>('accounts')
 
@@ -260,6 +270,7 @@ describe.each([
     ['DELETE', `transactions/${sharedTransaction}/split`],
     ['GET', 'rule-suggestions'],
     ['POST', 'rule-suggestions/dismiss', { words: 'x', categoryId: category }],
+    ['POST', 'ask', QUESTION],
   ]
 
   test('a signed-out visitor gets nothing from any route', async () => {
@@ -283,6 +294,37 @@ describe.each([
     }
     signedOut.cookie = ''
     expect(await signedOut.get('session')).toMatchObject({ person: null })
+    // Also with a key, nothing of a signed-out visitor goes to Anthropic.
+    const asked = await signedOut.request('POST', 'ask', QUESTION, { 'X-Anthropic-Key': 'made-up-key' })
+    expect(asked.status).toBe(401)
+    expect(anthropic).not.toHaveBeenCalled()
+  })
+
+  test('Ask answers a signed-in person, with what their own browser sent, and not too often', async () => {
+    const ask = (visitor: Visitor) => visitor.request('POST', 'ask', QUESTION, { 'X-Anthropic-Key': 'made-up-key' })
+    // The server adds nothing from the database: a stranger gets an answer from what they sent, and no more.
+    anthropic.mockClear()
+    const first = await ask(stranger)
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual({ answer: 'Groceries cost 12.50 CAD.' })
+    expect(anthropic).toHaveBeenCalledTimes(1)
+    const [url, init] = anthropic.mock.calls[0]!
+    expect(url).toBe('https://api.anthropic.com/v1/messages')
+    const sent = init.body as string
+    expect(sent).toContain(QUESTION.question)
+    for (const secret of ['Corner grocery', 'Shared chequing', 'Private savings', 'Hidden from others']) {
+      expect(sent).not.toContain(secret)
+    }
+
+    // 20 a minute for each person, whatever the address.
+    for (let n = 2; n <= 20; n++) expect((await ask(stranger)).status, `question ${n}`).toBe(200)
+    stranger.address = '10.0.0.1'
+    const tooMany = await ask(stranger)
+    expect(tooMany.status).toBe(429)
+    expect(await tooMany.json()).toEqual({ error: 'too_many_requests' })
+    expect(anthropic).toHaveBeenCalledTimes(20)
+    // The limit of one person is not that of another.
+    expect((await ask(member)).status).toBe(200)
   })
 
   /** Everything about money that a person can read, in one text. */

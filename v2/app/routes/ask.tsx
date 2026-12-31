@@ -46,7 +46,9 @@ export default function Ask() {
           </span>
         </label>
         <p className={styles.text}>
-          The key stays on this device. Your question and a summary of your books are sent to Anthropic.
+          The key stays on this device. Sent to Anthropic with your question: your accounts with their balances, your
+          categories and budgets, the cash flow of this month and the three before it, and the latest transactions
+          with their descriptions and notes. That includes the accounts other people share with you.
         </p>
         <label className={controls.field}>
           Question

@@ -32,9 +32,10 @@ A page called Ask, reached from More. It takes an Anthropic API key and one ques
 
 - **The page** is `v2/app/routes/ask.tsx`; its data code is `v2/app/data/ask.ts`.
 - **The key** is kept in the browser's `localStorage` (`ekakeibo.anthropic-key`). "Remove" deletes it.
-- **What is sent:** the browser builds a summary of the books as JSON: accounts with balances, categories, this month's budgets, budgets and cash flow for this month and the three before it, and the latest transactions as the list gives them. It posts the question and that summary to the app's own server, `POST /api/ask`, with the key in the `X-Anthropic-Key` header.
+- **What is sent:** the browser gathers the books as JSON: accounts with balances, categories, this month's budgets, budgets and cash flow for this month and the three before it, and the latest transactions as the list gives them (its first page), each with its date, account, description, category, amount and note. This is not a summary: the transactions go out line by line, and they include those of accounts that other people share with the person. The browser posts the question and that JSON to the app's own server, `POST /api/ask`, with the key in the `X-Anthropic-Key` header.
+- **Who may ask:** where the server has a database, `POST /api/ask` is one of the routes behind sign-in. Without a valid session it answers 401 `signed_out`. Each person may ask 20 times a minute, then it answers 429 `too_many_requests`; the general limit of the API counts as well. Where the server runs without a database (the sample preview, `pnpm dev:no-db`) no session can exist and no real books exist, so the route answers everybody there.
 - **The server** (`v2/server/ask.ts`) forwards them to Anthropic's Messages API with the key. It does not store, log or send back the key, and it has no key of its own. The model is `claude-opus-5-6`, with at most 1000 tokens for the answer. No streaming, no history: each question stands alone.
-- **To Anthropic go** the question and the summary of the books. Nothing else.
+- **To Anthropic go** the question and that JSON of the books. Nothing else.
 - **Errors** from Anthropic, such as a wrong key, are shown on the page in Anthropic's words.
 
 ### Try it on a phone
@@ -49,10 +50,10 @@ On a computer, `pnpm dev:no-db` shows the same page with the sample data held in
 
 ## 3. What a full version would still need
 
-- **All the data.** The model sees a recent summary only. A full version gives it tools that query the books, so it can answer about any period.
+- **All the data.** The model sees recent figures and the latest transactions only. A full version gives it tools that query the books, so it can answer about any period.
 - **Streaming and conversation.** Show the answer as it comes, and keep earlier questions so a follow-up works.
 - **A better place for the key.** `localStorage` can be read by any script on the page. Options are a key kept encrypted on the server per person, or one key of the household.
-- **Cost limits.** A cap per person and per day, and a view of what was spent.
-- **Consent wording.** Real books go to Anthropic. The person must be told what is sent and agree before the first question.
-- **Shared books.** Decide whether what others share with the person may be sent.
+- **Cost limits.** There is a limit of 20 questions a minute per person. Still missing: a cap per person and per day, and a view of what was spent.
+- **Consent.** Real books go to Anthropic. The page says what is sent; the person is not yet asked to agree before the first question.
+- **Shared books.** Today the transactions of accounts that others share with the person are sent too. Decide whether they may be.
 - **Formatting of answers.** The answer is shown as plain text; Markdown from the model is not rendered.

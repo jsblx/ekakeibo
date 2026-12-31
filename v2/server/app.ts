@@ -97,13 +97,15 @@ export function createApp({ checkDatabase, clientDir, database, signInMethod, tr
     }
   })
 
-  // Before the routes behind sign-in: it uses no database, so it also answers when there is none.
-  addAskRoute(app)
-
   if (database) {
     const context = { database, trustedProxies }
+    // Ask is among these: it needs a session and has a limit of its own.
     addApiRoutes(app, context, signInMethod?.url ?? null)
     signInMethod?.addRoutes(app, context)
+  } else {
+    // Without a database (the sample preview, pnpm dev:no-db) no session can exist and no real books
+    // exist: Ask stays open there and answers from the sample data that the browser sends.
+    addAskRoute(app)
   }
 
   // Without this, an unknown API path would fall through to index.html with status 200.
