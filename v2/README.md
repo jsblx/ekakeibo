@@ -148,6 +148,7 @@ Open "Export", choose the currency and download. The `.xlsx` file opens in Googl
 | `pnpm dev:no-db` | The app with made-up sample data, without a database or sign-in. See [Sample mode](#sample-mode) |
 | `pnpm phone` | Serves the built app to phones in your Tailscale network |
 | `pnpm db:migrate` | Applies new migrations to the running local database, or to `DATABASE_URL` |
+| `pnpm db:roles` | Makes the two database roles of production, from settings outside git. Not for local development. See [docs/production-roles.md](docs/production-roles.md) |
 | `pnpm db:seed` | Fills the running local database with made-up data, never `DATABASE_URL`. Stops if `alex@example.com` or `sam@example.com` already has records; `pnpm db:seed --replace` deletes everything of these two first |
 | `pnpm db:stop` | Stops the local database if it was left running |
 | `pnpm people` | Lists who may sign in. Also `allow <address>`, `remove <address>` (ends their sessions at once) and `log` (the last 50 sign-ins). Uses the local database, or `DATABASE_URL` as the owner of the tables |
