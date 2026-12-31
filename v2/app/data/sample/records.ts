@@ -3,7 +3,7 @@
  * person or account. The same day always gives the same records.
  */
 import { addMonths } from '../dates.ts'
-import { fromMinorUnits, negate } from '../money.ts'
+import { addAmounts, fromMinorUnits, negate } from '../money.ts'
 import type { Account, Item, Kind, LooseEntry, Transaction } from '../types.ts'
 
 const mine = { ownerId: 'me', isMine: true }
@@ -147,7 +147,70 @@ function randomNumbers(seed: number) {
 }
 
 /** Without the balance, which needs all of them in order. */
-type SampleTransaction = Omit<Transaction, 'balance'>
+export type SampleTransaction = Omit<Transaction, 'balance'>
+
+const idAt = (place: number) => `t${String(place).padStart(6, '0')}`
+
+/**
+ * The rows of one payment as the list has them: one, or one for each part of a split, which all carry
+ * the placeholder tag. `place` is how many rows there are before it, which makes the ids.
+ */
+export function paymentRows(
+  place: number,
+  payment: { account: Account; date: string; description: string; isNote: boolean; note?: string; addedBy?: string },
+  parts: { amount: string; categoryId: string | null; item: string | null; note?: string | null }[],
+): SampleTransaction[] {
+  const { account, date, description, isNote, note, addedBy } = payment
+  const isSplit = parts.length > 1
+  const whole = addAmounts('0.00', ...parts.map((part) => part.amount))
+  const allParts = parts.map((part, at) => ({
+    id: idAt(place + at),
+    amount: part.amount,
+    categoryId: part.categoryId,
+    note: part.note ?? null,
+    isTransfer: false,
+  }))
+  return parts.map((part, at) => ({
+    id: idAt(place + at),
+    date,
+    description,
+    categoryId: part.categoryId,
+    item: part.item,
+    isMine: account.isMine,
+    isNote,
+    splitsToAdjust: false,
+    accountId: account.id,
+    accountName: account.name,
+    money: { amount: part.amount, currency: account.currency },
+    ...(note && { note }),
+    ...(addedBy && { addedBy }),
+    ...(isSplit && {
+      splitId: `split-${idAt(place)}`,
+      // The balance after all of it is filled in with the balances.
+      split: { amount: whole, parts: parts.length, balance: '' },
+      allParts,
+      ...(part.note && { partNote: part.note }),
+    }),
+  }))
+}
+
+const dayBefore = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+
+/**
+ * Placeholders entered by hand, which the bank's record has not replaced yet. They count like any other
+ * payment. The two on the account of every day have words and amounts that nothing else there has.
+ */
+const NOTES: { accountId: string; daysAgo: number; description: string; parts: [item: string, amount: string][] }[] = [
+  { accountId: 'chequing', daysAgo: 0, description: 'Hardware and garden haul', parts: [['Hobbies', '-72.18'], ['Gifts', '-46.25']] },
+  {
+    accountId: 'chequing',
+    daysAgo: 1,
+    description: 'Warehouse club trip',
+    parts: [['Groceries', '-98.12'], ['Pharmacy', '-22.40'], ['Hobbies', '-22.75']],
+  },
+  { accountId: 'wallet', daysAgo: 3, description: 'Fiesta supplies', parts: [['Groceries', '-1860.55']] },
+]
 
 export function makeRecords(today: string, monthCount = MONTHS): {
   transactions: SampleTransaction[]
@@ -250,6 +313,16 @@ export function makeRecords(today: string, monthCount = MONTHS): {
         })
       }
     }
+  }
+  // The placeholders, made last of all, so that everything else stays as it is.
+  for (const { accountId, daysAgo, description, parts } of NOTES) {
+    transactions.push(
+      ...paymentRows(
+        transactions.length,
+        { account: accounts.get(accountId)!, date: dayBefore(today, daysAgo), description, isNote: true },
+        parts.map(([item, amount]) => ({ amount, categoryId: item, item })),
+      ),
+    )
   }
   return { transactions, looseEntries }
 }

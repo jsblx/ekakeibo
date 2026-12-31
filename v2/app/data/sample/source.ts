@@ -2,7 +2,6 @@ import { budgetFigures, budgetOfMonth } from '../budget-figures.ts'
 import { XLSX_TYPE } from '../export-file.ts'
 import { addMonths, monthEnd, monthsBetween, monthsFrom, today as todayHere } from '../dates.ts'
 import { addAmounts, decimalsOf, fromMinorUnits, negate, signOf, totalsByCurrency } from '../money.ts'
-import { firstPage } from '../note-places.ts'
 import { forecastReport } from '../reports.ts'
 import { budgetTotals, cashFlowTotals } from '../totals.ts'
 import type { NewImport, SavedImport } from '../import-types.ts'
@@ -12,7 +11,7 @@ import { sampleHoldings } from './holdings.ts'
 import { categoryRules, earlierImports, reviewRows, ruleSuggestions, SAMPLE_FILE_ACCOUNT, sampleBankFile } from './imports.ts'
 import { sampleProjects } from './projects.ts'
 import { ApiError } from '../api.ts'
-import { ACCOUNTS, budgetSteps, jointCategory, JOINT_RULES, makeRecords, OPENING, RULES, SUGGESTIONS } from './records.ts'
+import { ACCOUNTS, budgetSteps, jointCategory, JOINT_RULES, makeRecords, OPENING, paymentRows, RULES, SUGGESTIONS } from './records.ts'
 import { sampleReport } from './reports.ts'
 import { SAMPLE_PERSON, sampleSharing } from './sharing.ts'
 import { sampleTransfers } from './transfers.ts'
@@ -27,7 +26,8 @@ interface NewPayment {
   amount: string
   categoryId: string | null
   note?: string
-  parts?: unknown[]
+  isNote?: boolean
+  parts?: { amount: string; categoryId: string | null; note?: string | null }[] | null
 }
 
 /** Whose the joint account is. */
@@ -67,14 +67,21 @@ const chosen = (ids: string[] | undefined, id: string | null) => !ids?.length ||
 
 function withBalances(newestFirst: Omit<Transaction, 'balance'>[]): Transaction[] {
   const balances = new Map(ACCOUNTS.map(({ id }) => [id, fromMinorUnits(OPENING[id] ?? 0n, 2)]))
-  return newestFirst
+  const all = newestFirst
     .toReversed()
-    .map((transaction) => {
+    .map((transaction): Transaction => {
       const balance = addAmounts(balances.get(transaction.accountId)!, transaction.money.amount)
       balances.set(transaction.accountId, balance)
       return { ...transaction, balance }
     })
     .reverse()
+  // A split is one line of the bank: after all of it, the account had what it had after its newest part.
+  const after = new Map<string, string>()
+  return all.map((t) => {
+    if (!t.splitId || !t.split) return t
+    if (!after.has(t.splitId)) after.set(t.splitId, t.balance)
+    return { ...t, split: { ...t.split, balance: after.get(t.splitId)! } }
+  })
 }
 
 /**
@@ -133,31 +140,31 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
 
   /**
    * Adds one payment, as the server does: on the joint account only a plain one, in a category of its
-   * owner or none, with the sample person as the one who added it. A split is not kept in the sample books.
+   * owner or none, with the sample person as the one who added it. A split has a row for each part.
    */
-  function addPayment({ accountId, date, description, amount, categoryId, note, parts }: NewPayment) {
+  function addPayment({ accountId, date, description, amount, categoryId, note, isNote = false, parts }: NewPayment) {
     const account = ACCOUNTS.find((one) => one.id === accountId)
     if (!account) return
-    const category = categories.find((one) => one.id === categoryId && one.ownerId === account.ownerId)
-    if (!account.isMine && (parts || (categoryId && !category))) throw new ApiError(403)
-    if (parts) return
-    put([
-      {
-        id: `t${String(transactions.length).padStart(6, '0')}`,
-        date,
-        description,
-        categoryId: category?.id ?? null,
-        item: category?.item ?? null,
-        isMine: account.isMine,
-        isNote: false,
-        splitsToAdjust: false,
-        accountId: account.id,
-        accountName: account.name,
-        money: { amount, currency: account.currency },
-        ...(note && { note }),
-        ...(!account.isMine && { addedBy: SAMPLE_PERSON.name }),
-      },
-    ])
+    const categoryOf = (id: string | null) => categories.find((one) => one.id === id && one.ownerId === account.ownerId)
+    if (!account.isMine && (parts || (categoryId && !categoryOf(categoryId)))) throw new ApiError(403)
+    put(
+      paymentRows(
+        transactions.length,
+        { account, date, description, isNote, note, ...(!account.isMine && { addedBy: SAMPLE_PERSON.name }) },
+        (parts ?? [{ amount, categoryId }]).map((part) => {
+          const category = categoryOf(part.categoryId)
+          return { amount: part.amount, categoryId: category?.id ?? null, item: category?.item ?? null, note: part.note }
+        }),
+      ),
+    )
+  }
+
+  /** Sets or clears the placeholder tag of a payment, on all of its parts. */
+  function setIsNote(id: string, isNote: boolean) {
+    const one = transactions.find((t) => t.id === id)
+    for (const [at, t] of transactions.entries()) {
+      if (one && (t.id === id || (t.splitId !== undefined && t.splitId === one.splitId))) transactions[at] = { ...t, isNote }
+    }
   }
 
   function saveImport({ id, accountId, fileName, rows }: NewImport) {
@@ -301,14 +308,15 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
       return Promise.resolve(months)
     },
 
-    listTransactions({ search, accountIds, categoryIds, currency, month, cursor }) {
+    listTransactions({ search, accountIds, categoryIds, currency, month, notes, cursor }) {
       const found = transactions.filter(
         (t) =>
           matches(t.description, search) &&
           (!accountIds?.length || accountIds.includes(t.accountId)) &&
           chosen(categoryIds, t.categoryId) &&
           (!currency || t.money.currency === currency) &&
-          (!month || t.date.startsWith(month)),
+          (!month || t.date.startsWith(month)) &&
+          (notes !== 'open' || t.isNote),
       )
       const totals = totalsByCurrency(found.map((t) => t.money))
       const flows = totals.map((total) => {
@@ -322,17 +330,17 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
         return { currency: total.currency, in: sumOf(1), out: sumOf(-1) }
       })
       const [date = '', id = ''] = cursor?.split('|') ?? []
-      const { rows, last } = firstPage(
-        found.filter((t) => !cursor || newestFirst(t, { date, id }) > 0),
-        [],
-        PAGE_SIZE,
-      )
+      const rest = found.filter((t) => !cursor || newestFirst(t, { date, id }) > 0)
+      // A few more where the page would end between the parts of a split.
+      let end = Math.min(PAGE_SIZE, rest.length)
+      while (end < rest.length && rest[end]!.splitId && rest[end]!.splitId === rest[end - 1]!.splitId) end++
+      const last = end < rest.length ? rest[end - 1] : undefined
       const page = {
-        items: rows,
+        items: rest.slice(0, end),
         total: found.length,
-        nextCursor: last && 'row' in last ? `${last.row.date}|${last.row.id}` : null,
+        nextCursor: last ? `${last.date}|${last.id}` : null,
       }
-      // Nothing here is split or a transfer, so a day is the sum of what is on the chosen accounts.
+      // Nothing here is a transfer, so a day is the sum of what is on the chosen accounts.
       const days = [...new Set(page.items.map((t) => t.date))].map((date) => ({
         date,
         totals: totalsByCurrency(
@@ -346,7 +354,8 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
             .map((t) => t.money),
         ),
       }))
-      return Promise.resolve({ ...page, totals, flows, payments: found.length, days })
+      const payments = new Set(found.map((t) => t.splitId ?? t.id)).size
+      return Promise.resolve({ ...page, totals, flows, payments, days })
     },
 
     getAccountSummary({ accountId, month }) {
@@ -473,7 +482,7 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
     getLooseEntry: (id) => Promise.resolve(transfers.looseEntry(id)),
     getSharedPayment: (id) => Promise.resolve(transfers.sharedPayment(id)),
 
-    // An import is added for the session. Nothing else is kept: the page goes on as if it were saved.
+    // An import, a new payment and the placeholder tag are kept for the session. Nothing else is: the page goes on as if it were saved.
     change({ method, path, body }) {
       if (method === 'POST' && path === 'imports') saveImport(body as NewImport)
       try {
@@ -481,6 +490,9 @@ export function createSampleSource({ today = todayHere() } = {}): DataSource {
         // On the account of somebody else, a payment is neither changed, split nor deleted.
         const id = /^transactions\/([^/]+)$/.exec(path)?.[1]
         if (id && transactions.find((t) => t.id === id)?.isMine === false) throw new ApiError(403)
+        // Of a change to a payment, the placeholder tag is kept.
+        const { isNote } = (body as { wanted?: { isNote?: boolean } } | undefined)?.wanted ?? {}
+        if (method === 'PATCH' && id && isNote !== undefined) setIsNote(id, isNote)
       } catch (error) {
         return Promise.reject(error as Error)
       }

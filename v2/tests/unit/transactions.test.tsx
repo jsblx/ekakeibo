@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Bars } from '../../app/components/AccountHeader.tsx'
 import { balanceFigures } from '../../app/components/AccountMore.tsx'
 import { lineDetails, toLines } from '../../app/components/transactionLines.tsx'
 import { totalsByCurrency } from '../../app/data/money.ts'
 import { DataContext } from '../../app/data/queries.ts'
-import type { Note } from '../../app/data/note-places.ts'
 import type { AccountSummary, DataSource, LooseEntry, LooseEntryFilter, Transaction, TransactionFilter } from '../../app/data/types.ts'
+import Moved from '../../app/routes/moved.tsx'
 import Transactions from '../../app/routes/transactions.tsx'
 
 // jsdom has no layout, so every row is given a height and the list is narrow, as on a phone.
@@ -64,6 +64,13 @@ const ITEMS = [
   transaction({ id: 'fare', date: '2030-06-16', description: 'Fare', accountId: 'island', accountName: 'Island', money: { amount: '-415.00', currency: 'PHP' } }),
 ]
 
+/** Only listed with the filter "Open notes", so that every other list here stays as it is. */
+const PLACEHOLDERS = [
+  transaction({ id: 'haul', date: '2030-06-15', description: 'Garden haul', isNote: true, note: 'Ask about the receipt' }),
+  transaction({ id: 'd', date: '2030-06-14', ...market, description: 'Club trip', splitId: 'n', isNote: true, splitsToAdjust: true, money: { amount: '-40.00', currency: 'CAD' } }),
+  transaction({ id: 'c', date: '2030-06-14', ...market, description: 'Club trip', splitId: 'n', isNote: true, splitsToAdjust: true }),
+]
+
 const summaryOf = (accountId?: string): AccountSummary => {
   const cad = { currency: 'CAD', balance: '2443.00', in: '30.00', out: '112.50', months: ['0.00', '0.00', '0.00', '0.00', '8.00', '-82.50'], cash: { before: '2517.50', months: ['2517.50', '2517.50', '2517.50', '2517.50', '2525.50', '2443.00'] } }
   const php = { currency: 'PHP', balance: '950.00', in: '0.00', out: '415.00', months: ['0.00', '0.00', '0.00', '0.00', '0.00', '-415.00'], cash: { before: '1365.00', months: ['1365.00', '1365.00', '1365.00', '1365.00', '1365.00', '950.00'] } }
@@ -74,18 +81,6 @@ const summaryOf = (accountId?: string): AccountSummary => {
     ],
     currencies: accountId === 'daily' ? [cad] : accountId === 'island' ? [php] : [cad, php],
   }
-}
-
-const NOTE: Note = {
-  id: 'old',
-  date: '2030-06-17',
-  description: 'Was this for us?',
-  item: 'Food',
-  money: { amount: '-3.00', currency: 'CAD' },
-  accountId: 'daily',
-  accountName: 'Daily',
-  authorName: 'Sam',
-  canDelete: true,
 }
 
 const entry = (values: Partial<LooseEntry> & { id: string }): LooseEntry => ({
@@ -119,8 +114,9 @@ function show(at = '/', { savesBooks = false, entries = ENTRIES, accounts = ACCO
     listTransactions: (filter: TransactionFilter) => {
       asked = filter
       const { accountIds, categoryIds } = filter
-      const items = ITEMS.filter(
+      const items = [...ITEMS, ...PLACEHOLDERS].filter(
         (item) =>
+          (filter.notes === 'open' ? item.isNote : !PLACEHOLDERS.includes(item)) &&
           (!accountIds?.length || accountIds.includes(item.accountId)) &&
           (!categoryIds?.length || categoryIds.includes(item.categoryId ?? '')),
       )
@@ -378,17 +374,67 @@ test('without accounts and entries, "Not in an account" can still be opened', as
   expect((await screen.findByLabelText<HTMLSelectElement>('Account')).value).toBe('none:CAD')
 })
 
-test('an old note can only be deleted, and only by who may', () => {
-  const onDeleteNote = vi.fn()
-  const actions = (canDelete: boolean, may = true) => {
-    const line = toLines([], [{ ...NOTE, canDelete }])[0]!
-    return lineDetails(line, { once: false, suggested: new Set(), onDeleteNote: may ? onDeleteNote : undefined }).actions!
+test('a note placeholder is a normal row with a small marker, and so is one whose split is to be adjusted', async () => {
+  show('/?notes=open')
+  const table = await list()
+  expect(asked.notes).toBe('open')
+  const rows = texts(table)
+  // Only the placeholders, with their amount and balance like any other row. The comment is said as before.
+  expect(rows.filter((row) => !/^(Date|\w{3}, )/.test(row ?? ''))).toHaveLength(4)
+  expect(rows[2]).toContain('Garden haulFood, note, with a note')
+  expect(rows[2]).toContain('-C$12.50')
+  expect(rows[4]).toContain('Club tripSplit in 2: Food, note, adjust split')
+  expect(table.textContent).not.toMatch(/note only|Not in the balance/)
+  expect(table.querySelector('s, del, [data-tone="done"]')).toBeNull()
+
+  const [one, bank] = toLines(PLACEHOLDERS)
+  const facts = (line: typeof one) => lineDetails(line!, { once: false, suggested: new Set(), onOpen: vi.fn() })
+  expect(facts(one).facts).toContainEqual(['Placeholder', "a note, until the bank's record arrives"])
+  expect(facts(one).facts).toContainEqual(['Note', 'Ask about the receipt'])
+  expect(facts(bank).facts!.map(([label]) => label)).toEqual(expect.arrayContaining(['Placeholder', 'Adjust split']))
+  // It is changed and deleted like any other.
+  expect(facts(one).actions!.map(({ label }) => label)).toEqual(['Edit', 'Split into parts…', 'Pair as transfer…', 'Delete…'])
+  const plainRow = lineDetails(toLines(ITEMS)[0]!, { once: false, suggested: new Set() })
+  expect(plainRow.facts!.map(([label]) => label)).toEqual(['Date', 'Account'])
+})
+
+test('the filter "Open notes" lists only the placeholders, and can be taken off again', async () => {
+  show()
+  expect(texts(await list()).join()).not.toContain('Garden haul')
+  expect(asked.notes).toBeUndefined()
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open notes' }))
+  await waitFor(() => expect(asked.notes).toBe('open'))
+  await screen.findByText('Garden haul')
+  expect(texts(await list()).join()).not.toContain('Coffee stand')
+  expect(screen.getByText(/^2 transactions/)).toBeTruthy()
+
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open notes' }))
+  await waitFor(() => expect(asked.notes).toBeUndefined())
+  await screen.findByText('Coffee stand')
+})
+
+test('the old address of Notes leads to Transactions with the open notes', () => {
+  const Where = () => {
+    const { pathname, search } = useLocation()
+    return <p>{pathname + search}</p>
   }
-  expect(actions(true).map(({ label }) => label)).toEqual(['Delete note…'])
-  actions(true)[0]!.onSelect()
-  expect(onDeleteNote).toHaveBeenCalledWith(NOTE)
-  expect(actions(false)).toEqual([])
-  expect(actions(true, false)).toEqual([])
+  const at = (path: string) => {
+    cleanup()
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="notes" element={<Moved />} />
+          <Route path="ledgers" element={<Moved />} />
+          <Route path="transactions" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+  at('/notes')
+  expect(screen.getByText('/transactions?notes=open')).toBeTruthy()
+  at('/ledgers')
+  expect(screen.getByText('/transactions')).toBeTruthy()
 })
 
 test('the numbers behind the balance: change, highest and lowest with when, and each month with its change', () => {

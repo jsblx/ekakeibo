@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  combined,
   endedTransfers,
   fillIn,
   isChanged,
@@ -9,6 +10,7 @@ import {
   newPayment,
   partsState,
   savedEntry,
+  savedFromList,
   savedSplit,
   startDraft,
   toRequest,
@@ -120,6 +122,53 @@ describe('whether a transfer ends', () => {
     const plain = savedSplit('one', splitOf([{}, {}]))
     expect(endedTransfers(plain, after(startDraft(plain), edit({ accountId: 'jar' }), { type: 'join' }))).toEqual([])
     expect(endedTransfers(newPayment(''), startDraft(newPayment('')))).toEqual([])
+  })
+})
+
+describe('a placeholder until the bank\'s record arrives', () => {
+  const draftOf = (saved: Saved, ...actions: DraftAction[]) => fillIn(saved, after(startDraft(saved), ...actions), mine, categories)
+
+  test('a new one is sent with its parts, and nothing about it when it is not ticked', () => {
+    const blank = newPayment('daily')
+    const typed = [edit({ amount: '10', description: 'Market hall' }), { type: 'split' } as const, part(0, { amount: '6', categoryId: 'food' }), part(1, { amount: '4', categoryId: 'fun' })]
+    expect(request(blank, after(startDraft(blank), ...typed)).body.isNote).toBeUndefined()
+    const { method, path, body } = request(blank, after(startDraft(blank), ...typed, edit({ isNote: true, note: 'Receipt in the drawer' })))
+    expect([method, path]).toEqual(['POST', 'transactions'])
+    expect(body).toMatchObject({
+      isNote: true,
+      amount: '-10',
+      note: 'Receipt in the drawer',
+      parts: [{ amount: '-6', categoryId: 'food' }, { amount: '-4', categoryId: 'fun' }],
+    })
+  })
+
+  test('a saved one opens ticked, and unticking it clears the tag by hand', () => {
+    const saved = savedSplit('one', splitOf([{}, {}], { isNote: true }))
+    expect(startDraft(saved).isNote).toBe(true)
+    expect(savedFromList({ ...payment, isNote: true })!.isNote).toBe(true)
+    expect(isChanged(saved, startDraft(saved))).toBe(false)
+    const cleared = after(startDraft(saved), edit({ isNote: false }))
+    expect(isChanged(saved, cleared)).toBe(true)
+    const draft = draftOf(saved, edit({ isNote: false }))
+    const { body } = combined(request(saved, cleared), saved, draft, String)
+    expect(body.seen.isNote).toBe(true)
+    expect(body.wanted.isNote).toBe(false)
+    expect(body.wanted.rows).toHaveLength(2)
+  })
+
+  test('what leaves it alone says nothing about it, so that the server keeps it as it is saved', () => {
+    const saved = savedSplit('one', splitOf([{}, {}], { isNote: true }))
+    const draft = draftOf(saved, edit({ note: 'Sunday' }))
+    const { body } = combined(request(saved, draft), saved, draft, String)
+    expect('isNote' in body.seen).toBe(false)
+    expect('isNote' in body.wanted).toBe(false)
+    expect(body.wanted.note).toBe('Sunday')
+  })
+
+  test('an entry in no account is never one', () => {
+    const blank = newPayment('none:CAD')
+    const draft = after(startDraft(blank), edit({ amount: '10', description: 'Lent', isNote: true }))
+    expect('isNote' in request(blank, draft).body).toBe(false)
   })
 })
 

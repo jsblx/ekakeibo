@@ -127,7 +127,8 @@ describe('transfers', () => {
 
   test('a payment is read as it is in the list, whole', async () => {
     const data = source()
-    const [t] = await allTransactions()
+    const all = await allTransactions()
+    const t = all.find((one) => !one.splitId)
     expect(await data.getSplit(t!.id)).toEqual({
       date: t!.date,
       description: t!.description,
@@ -141,6 +142,13 @@ describe('transfers', () => {
       version: 'sample',
     })
     expect(await data.getSharedPayment(t!.id)).toMatchObject({ id: t!.id, description: t!.description, money: t!.money })
+    // One that is split is read with all its parts, from any of them.
+    const part = all.find((one) => one.splitId)!
+    expect(await data.getSplit(part.id)).toMatchObject({
+      money: { amount: part.split!.amount, currency: part.money.currency },
+      isNote: part.isNote,
+      parts: part.allParts,
+    })
   })
 
   test('an entry that is in no account is read as it is in the list', async () => {
@@ -151,7 +159,7 @@ describe('transfers', () => {
 
   test('what is asked for by an unknown id is answered with a record of the books all the same', async () => {
     const data = source()
-    expect((await data.getSplit('nothing')).parts).toHaveLength(1)
+    expect((await data.getSplit('nothing')).parts.length).toBeGreaterThan(0)
     expect((await data.getLooseEntry('nothing')).description).not.toBe('')
     expect((await data.getSharedPayment('nothing')).description).not.toBe('')
     expect(Array.isArray(await data.listTransferCandidates('nothing', ''))).toBe(true)

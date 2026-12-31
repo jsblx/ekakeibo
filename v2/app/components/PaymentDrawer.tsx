@@ -18,6 +18,7 @@ import {
 } from '../data/types.ts'
 import { ChangedElsewhere } from './ChangedElsewhere.tsx'
 import controls from './Controls.module.css'
+import { TickField } from './Controls.tsx'
 import { Dialog } from './Dialog.tsx'
 import { CategoryField, CategoryOptions } from './Fields.tsx'
 import { Icon } from './Icon.tsx'
@@ -713,6 +714,16 @@ function OwnPayment({
               onChange={(event) => edit({ note: event.target.value })}
             />
           </label>
+          {!draft.isLoose && !saved.isTransfer && (
+            // Not called a note: that is the comment above.
+            <div className={styles.text}>
+              <TickField
+                label="Placeholder until the bank's record arrives"
+                value={draft.isNote}
+                onChange={(isNote) => edit({ isNote })}
+              />
+            </div>
+          )}
           {saved.addedBy && <p className={styles.text}>Added by {saved.addedBy}</p>}
           {saved.isTransfer && (
             <p className={styles.text}>

@@ -152,7 +152,120 @@ describe('cash flow month by month', () => {
   })
 })
 
-describe('what is in no account, and old notes', () => {
+describe('note placeholders', () => {
+  const openNotes = (data: DataSource) => allTransactions(data, { notes: 'open' })
+  /** Each payment once, with all of its parts. */
+  const payments = (rows: Transaction[]) => [...new Map(rows.map((row) => [row.splitId ?? row.id, row])).values()]
+
+  test('there are a few, some split, two of them new on the account of every day with words and amounts of their own', async () => {
+    const data = source()
+    const rows = await openNotes(data)
+    expect(rows.every((row) => row.isNote)).toBe(true)
+    const notes = payments(rows)
+    expect(notes.length).toBeGreaterThanOrEqual(3)
+    expect(notes.filter((note) => (note.split?.parts ?? 1) >= 2).length).toBeGreaterThanOrEqual(2)
+    const recent = notes.filter((note) => note.accountId === 'chequing' && note.date >= '2030-06-13')
+    expect(recent.length).toBeGreaterThanOrEqual(2)
+
+    const all = await allTransactions(data)
+    expect(all.filter((row) => row.isNote)).toEqual(rows)
+    for (const note of recent) {
+      const whole = note.split?.amount ?? note.money.amount
+      const others = all.filter((row) => !row.isNote)
+      expect(others.some((row) => row.description === note.description)).toBe(false)
+      expect(others.some((row) => row.accountId === 'chequing' && row.money.amount === whole)).toBe(false)
+    }
+    // The parts of each add up, share the tag and the day, and stand together.
+    for (const note of notes.filter((one) => one.splitId)) {
+      const parts = rows.filter((row) => row.splitId === note.splitId)
+      expect(parts).toHaveLength(note.split!.parts)
+      expect(addAmounts('0.00', ...parts.map((part) => part.money.amount))).toBe(note.split!.amount)
+      expect(note.allParts!.map((part) => part.id).sort()).toEqual(parts.map((part) => part.id).sort())
+      expect((await data.getSplit(note.id)).isNote).toBe(true)
+      expect((await data.getSplit(note.id)).parts).toHaveLength(parts.length)
+    }
+    // None is in the made-up bank file as a row of the bank.
+    expect(data.sampleBankFile!().text).not.toMatch(/Hardware and garden haul|Warehouse club trip/)
+  })
+
+  test('the filter counts and sums only them', async () => {
+    const data = source()
+    const rows = await openNotes(data)
+    const page = await data.listTransactions({ notes: 'open' })
+    expect(page.total).toBe(rows.length)
+    expect(page.payments).toBe(payments(rows).length)
+    expect(page.totals).toEqual(totalsByCurrency(rows.map((row) => row.money)))
+    expect((await data.listTransactions({ notes: 'open', accountIds: ['wallet'] })).items.every((row) => row.accountId === 'wallet')).toBe(true)
+    expect((await data.listTransactions({})).total).toBeGreaterThan(page.total)
+  })
+
+  test('they count in the balance, the budget and the cash flow like any other', async () => {
+    const data = source()
+    const all = await allTransactions(data, { accountIds: ['chequing'] })
+    const { balances } = await data.getAccountSummary({ month: '2030-06' })
+    // The newest row has the balance of the account, and a placeholder is among what led to it.
+    expect(all[0]!.isNote).toBe(true)
+    expect(balances.find((one) => one.accountId === 'chequing')!.balance).toBe(all[0]!.split!.balance)
+    const hobbies = all.filter((row) => row.item === 'Hobbies' && row.date.startsWith('2030-06'))
+    expect(hobbies.some((row) => row.isNote)).toBe(true)
+    const flow = (await data.getCashFlow({ month: '2030-06' })).lines.find((line) => line.item === 'Hobbies')!
+    expect(flow.money.amount).toBe(addAmounts('0.00', ...hobbies.map((row) => row.money.amount)))
+    const year = all.filter((row) => row.item === 'Hobbies' && row.date.startsWith('2030'))
+    const budget = (await data.listBudgets({})).lines.find((line) => line.item === 'Hobbies')!
+    expect(budget.used).toBe(negate(addAmounts('0.00', ...year.map((row) => row.money.amount))))
+  })
+
+  test('one that is added with parts is saved with the tag, shows in the list and counts in the balance', async () => {
+    const data = source()
+    const balance = async () => (await data.getAccountSummary({ month: '2030-06' })).balances.find((one) => one.accountId === 'chequing')!.balance
+    const before = await balance()
+    const count = (await openNotes(data)).length
+    await data.change(
+      {
+        method: 'POST',
+        path: 'transactions',
+        body: {
+          accountId: 'chequing',
+          date: TODAY,
+          description: 'Camping gear',
+          amount: '-90.00',
+          categoryId: null,
+          note: 'Tent pegs too',
+          isNote: true,
+          parts: [
+            { amount: '-60.00', categoryId: 'Hobbies' },
+            { amount: '-30.00', categoryId: 'Gifts', note: 'For Kim' },
+          ],
+        },
+      },
+      {},
+    )
+    const rows = (await openNotes(data)).filter((row) => row.description === 'Camping gear')
+    expect(await openNotes(data)).toHaveLength(count + 2)
+    expect(rows.map((row) => [row.item, row.money.amount, row.isNote, row.note])).toEqual([
+      ['Gifts', '-30.00', true, 'Tent pegs too'],
+      ['Hobbies', '-60.00', true, 'Tent pegs too'],
+    ])
+    expect(rows[0]).toMatchObject({ partNote: 'For Kim', split: { amount: '-90.00', parts: 2 } })
+    expect(await balance()).toBe(subtract(before, '90.00'))
+    expect(rows[0]!.split!.balance).toBe(await balance())
+    expect((await data.listTransactions({ search: 'Camping gear' })).payments).toBe(1)
+
+    // A plain payment is none unless it says so.
+    await data.change({ method: 'POST', path: 'transactions', body: { accountId: 'chequing', date: TODAY, description: 'Bus', amount: '-3.00', categoryId: 'Transit' } }, {})
+    expect(await openNotes(data)).toHaveLength(count + 2)
+
+    // Unticked by hand, all its parts stay and none is a placeholder any more.
+    const seen = { isNote: true }
+    await data.change({ method: 'PATCH', path: `transactions/${rows[1]!.id}`, body: { seen, wanted: { isNote: false } } }, {})
+    expect(await openNotes(data)).toHaveLength(count)
+    const kept = (await data.listTransactions({ search: 'Camping gear' })).items
+    expect(kept.map((row) => row.isNote)).toEqual([false, false])
+    expect(await balance()).toBe(subtract(before, '93.00'))
+  })
+})
+
+describe('what is in no account', () => {
   test('entries come in pages, each once, with a sum for each currency', async () => {
     const data = source()
     const first = await data.listLooseEntries({})

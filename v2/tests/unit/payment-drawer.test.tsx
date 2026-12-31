@@ -170,6 +170,73 @@ test('adds a payment, and an income category says which way the money went', asy
   await waitFor(() => expect(onClose).toHaveBeenCalled())
 })
 
+const PLACEHOLDER = "Placeholder until the bank's record arrives"
+
+test('a note placeholder is added with its amount and parts, beside the comment that is still called Note', async () => {
+  await open()
+  const tick = field(PLACEHOLDER)
+  expect(tick.type).toBe('checkbox')
+  expect(tick.checked).toBe(false)
+  type('Amount in CAD', '118.43')
+  type('What for', 'Hardware and garden haul')
+  tap('Split into parts')
+  type('Amount of part 1 in CAD', '72.18')
+  type('Category of part 1', 'Hobbies')
+  type('Amount of part 2 in CAD', '46.25')
+  type('Category of part 2', 'Gifts')
+  // The comment is a text of its own and is sent as before.
+  expect(field('Note').type).toBe('text')
+  type('Note', ' receipt in the car ')
+  fireEvent.click(tick)
+  expect(field(PLACEHOLDER).checked).toBe(true)
+  await submit()
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      path: 'transactions',
+      body: expect.objectContaining({
+        accountId: 'chequing',
+        amount: '-118.43',
+        description: 'Hardware and garden haul',
+        isNote: true,
+        note: 'receipt in the car',
+        parts: [
+          { amount: '-72.18', categoryId: 'Hobbies' },
+          { amount: '-46.25', categoryId: 'Gifts' },
+        ],
+      }) as unknown,
+    },
+  ])
+})
+
+test('a payment that is not ticked says nothing about a placeholder, and an entry in no account has no such box', async () => {
+  await open()
+  type('Amount in CAD', '12.50')
+  type('What for', 'Tutoring')
+  type('Note', 'cash')
+  await submit()
+  expect(sent[0]!.body).toMatchObject({ note: 'cash' })
+  expect('isNote' in (sent[0]!.body as object)).toBe(false)
+
+  cleanup()
+  await open()
+  type('Account', 'none:CAD')
+  expect(screen.queryByLabelText(PLACEHOLDER)).toBeNull()
+  expect(field('Note')).toBeTruthy()
+})
+
+test('a saved placeholder opens ticked, and unticking it clears the tag and leaves the comment alone', async () => {
+  parts = { ...splitParts, isNote: true }
+  await open({ ...saved, splitId: 's', isNote: true })
+  expect(field(PLACEHOLDER).checked).toBe(true)
+  expect(field('Note').value).toBe('Saturday')
+  fireEvent.click(field(PLACEHOLDER))
+  await submit()
+  expect(states().seen).toMatchObject({ isNote: true, note: 'Saturday' })
+  expect(states().wanted).toMatchObject({ isNote: false, note: 'Saturday' })
+  expect(states().wanted.rows.map((row) => row.amount)).toEqual(['-100.00', '-80.35'])
+})
+
 test('a new payment can go to an account that is shared with the person, with a category of its owner and no split', async () => {
   await open()
   const account = field('Account') as unknown as HTMLSelectElement

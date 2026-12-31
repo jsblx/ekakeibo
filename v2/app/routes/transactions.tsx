@@ -54,6 +54,8 @@ export default function Transactions() {
   const [categoryIds, setChosenCategoryIds] = useState(() => asked.getAll('category'))
   const currency = CURRENCIES.find((known) => known === asked.get('currency'))
   const month = monthAsked(asked.get('month'))
+  // Only the placeholders that the bank's record has not replaced yet. The old address /notes leads here.
+  const notes = asked.get('notes') === 'open' ? 'open' : undefined
   const [view, setView] = useState<AccountView>('flow')
   const [open, setOpen] = useState<{ transaction?: Transaction; entry?: LooseEntry; start: TransactionStart } | null>(null)
   const savesBooks = useSavesBooks()
@@ -65,7 +67,7 @@ export default function Transactions() {
   // While what is in no account is on its way, the account before stays asked for.
   const listedId = looseChosen ? (isLoose ? '' : accountId) : chosenId
   const accountIds = useMemo(() => (listedId ? [listedId] : []), [listedId])
-  const query = useTransactions({ search, accountIds, categoryIds, currency, month }, { enabled: !looseChosen })
+  const query = useTransactions({ search, accountIds, categoryIds, currency, month, notes }, { enabled: !looseChosen })
   const looseQuery = useLooseEntries({ search, categoryIds, currency, month }, { enabled: looseChosen })
   // All that is in no account, for the header and the choice, whatever the list is filtered by.
   const allLoose = useLooseEntries({})
@@ -103,7 +105,7 @@ export default function Transactions() {
   const columns = useMemo(() => lineColumns(options), [options])
 
   // A day can reach over two pages. Its sum is of everything, so it is left out while only part is shown.
-  const filtered = Boolean(search || categoryIds.length || currency || month)
+  const filtered = Boolean(search || categoryIds.length || currency || month || notes)
   const entries = useMemo(() => {
     const now = today()
     const headingOf = (date: string) => formatDayHeading(date, now)
@@ -119,7 +121,7 @@ export default function Transactions() {
     })
   }, [items, query.data, filtered, once])
 
-  function changeAddress(name: 'category' | 'currency', value?: string) {
+  function changeAddress(name: 'category' | 'currency' | 'notes', value?: string) {
     if ((asked.get(name) ?? undefined) === value) return
     const next = new URLSearchParams(asked)
     if (value) next.set(name, value)
@@ -194,6 +196,7 @@ export default function Transactions() {
             ...categories.filter(({ id }) => categoryIds.includes(id)).map(({ label }) => label),
             ...(currency ? [currency] : []),
             ...(month ? [formatMonth(month)] : []),
+            ...(notes ? ['Open notes'] : []),
           ],
           onClear: () => {
             // All at once: one change of the address would undo the other.
@@ -203,6 +206,15 @@ export default function Transactions() {
           children: (
             <>
               <Chips label="Category" allLabel="All categories" options={categories} selected={categoryIds} onChange={setCategoryIds} />
+              {!isLoose && (
+                <Chips
+                  label="Notes"
+                  allLabel="All transactions"
+                  options={[{ id: 'open', label: 'Open notes' }]}
+                  selected={notes ? [notes] : []}
+                  onChange={(chosen) => changeAddress('notes', chosen[0])}
+                />
+              )}
               {(!accountId || isLoose) && currencies.length > 1 && (
                 // One at a time: the last one that is tapped.
                 <Chips

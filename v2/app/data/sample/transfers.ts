@@ -70,7 +70,7 @@ export function sampleTransfers(all: Transaction[], looseEntries: LooseEntry[]) 
         .map(side)
     },
 
-    /** Nothing in the sample books is split: the payment is its one part. */
+    /** The payment with its parts. One that is not split is its one part. */
     split(id: string): Split {
       const t = transactionOf(id)
       return {
@@ -78,11 +78,11 @@ export function sampleTransfers(all: Transaction[], looseEntries: LooseEntry[]) 
         description: t.description,
         accountId: t.accountId,
         accountName: t.accountName,
-        money: t.money,
+        money: t.split ? { amount: t.split.amount, currency: t.money.currency } : t.money,
         note: t.note ?? null,
-        isNote: false,
-        splitsToAdjust: false,
-        parts: [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: false }],
+        isNote: t.isNote,
+        splitsToAdjust: t.splitsToAdjust,
+        parts: t.allParts ?? [{ id: t.id, amount: t.money.amount, categoryId: t.categoryId, note: null, isTransfer: false }],
         version: 'sample',
       }
     },
@@ -90,8 +90,8 @@ export function sampleTransfers(all: Transaction[], looseEntries: LooseEntry[]) 
     looseEntry: (id: string): LooseEntry => looseEntries.find((entry) => entry.id === id) ?? looseEntries[0]!,
 
     sharedPayment(id: string): SharedPayment {
-      const { date, description, categoryId, accountId, accountName, money, isMine, note, addedBy } = transactionOf(id)
-      return { id, date, description, categoryId, accountId, accountName, money, isMine, isNote: false, splitsToAdjust: false, ...(note && { note }), ...(addedBy && { addedBy }) }
+      const { date, description, categoryId, accountId, accountName, money, isMine, isNote, splitsToAdjust, note, addedBy } = transactionOf(id)
+      return { id, date, description, categoryId, accountId, accountName, money, isMine, isNote, splitsToAdjust, ...(note && { note }), ...(addedBy && { addedBy }) }
     },
   }
 }

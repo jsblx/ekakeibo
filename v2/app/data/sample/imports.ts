@@ -71,7 +71,8 @@ const dayBefore = (date: string, days = 1) =>
  */
 export function sampleBankFile(today: string) {
   const own = makeRecords(today)
-    .transactions.filter((t) => t.accountId === SAMPLE_FILE_ACCOUNT)
+    // A placeholder is not what the bank sent.
+    .transactions.filter((t) => t.accountId === SAMPLE_FILE_ACCOUNT && !t.isNote)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
   const exact = own.slice(0, 6)
   // With a word more, most words are still shared only if there were two or more.
