@@ -55,7 +55,7 @@ Use Chrome or Firefox for `http://localhost`: Safari may refuse the secure sessi
 - **Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_ORIGIN` (the public address, such as `https://money.example.com`), from the environment and never from git. The server refuses to start without all three. [`docs/production-settings.md`](docs/production-settings.md) lists every setting of the production server, which are secret and which are required; the server checks them at start and names each one that is missing or malformed. [`.env.example`](.env.example) has the same list with placeholders.
 - **Setting it up:** [`docs/google-sign-in.md`](docs/google-sign-in.md) says step by step what to create in the Google Cloud console and which redirect URI to enter, and what has not been tried against the real Google yet.
 
-There are two environments only, local and production, and no staging. Production is not set up yet: no host is chosen, and the repository has no deploy tooling for v2. The rules for deploying are in [AGENTS.md](AGENTS.md#deploying).
+There are two environments only, local and production, and no staging. Production is not set up yet: no host is chosen, and the repository has no deploy tooling for v2. The rules for deploying are in [AGENTS.md](AGENTS.md#deploying). What to do on the day, in order, is in [`docs/go-live.md`](docs/go-live.md): the steps that are the same on both hosts first, then a short section for each.
 
 ### Health answer
 
