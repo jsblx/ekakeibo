@@ -23,8 +23,7 @@ test('the navigation marks the current page', () => {
     'Reports',
     'Projects',
     'Categories',
-    'Import',
-    'Export',
+    'Import and export',
     'More',
   ])
   expect(screen.getByRole('link', { current: 'page' }).textContent).toBe('Cash Flow')
@@ -32,8 +31,8 @@ test('the navigation marks the current page', () => {
 
 test('Net worth is listed only with the sample data', () => {
   const labels = (isSample: boolean) => moreItems(isSample).map(({ label }) => label)
-  expect(labels(true)).toEqual(['Reports', 'Projects', 'Categories', 'Net worth', 'Import', 'Export'])
-  expect(labels(false)).toEqual(['Reports', 'Projects', 'Categories', 'Import', 'Export'])
+  expect(labels(true)).toEqual(['Reports', 'Projects', 'Categories', 'Net worth', 'Import and export'])
+  expect(labels(false)).toEqual(['Reports', 'Projects', 'Categories', 'Import and export'])
 })
 
 test('on a phone a swipe under the header goes to the page beside this one in the bar', async () => {

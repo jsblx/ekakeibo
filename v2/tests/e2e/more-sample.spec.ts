@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { expectGoodLayout, screenshot } from './running-app.ts'
 
 /** Nothing failed to load, nothing failed to save, and the page is not the one for errors. */
 async function expectNoError(page: Page) {
@@ -102,18 +104,64 @@ test('on a phone, More and every page behind it open with sample data and withou
   // Nothing lasting: the group is called as before.
   await expectPage('Accounts and sharing', 'Household')
 
-  await openFromMore('Import')
-  await expectPage('Import', 'chequing-2026-11.csv')
+  // The import of bank files is reached from the plus of Transactions, not from here.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More' }).click()
+  await expect(heading('More')).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Import', exact: true })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Export', exact: true })).toHaveCount(0)
 
   await openFromMore('Category rules')
   await expectPage('Category rules', 'pizza night')
 
-  await openFromMore('Export')
-  await expectPage('Export', /One spreadsheet with your CAD budgets/)
+  await openFromMore('Import and export')
+  await expectPage('Import and export', /One spreadsheet with your CAD budgets/)
   const download = page.waitForEvent('download')
   await main.getByRole('button', { name: 'Download CAD file' }).click()
   expect((await download).suggestedFilename()).toMatch(/^ekakeibo-CAD-.*\.xlsx$/)
-  await expectPage('Export', /One spreadsheet with your CAD budgets/)
+  await expectPage('Import and export', /One spreadsheet with your CAD budgets/)
+})
+
+test('Import and export: the sample books go out as one file, and importing it is a rehearsal', async ({ page }) => {
+  await page.goto('/import-export')
+  const main = page.getByRole('main')
+  await expect(page.getByRole('heading', { level: 1, name: 'Import and export' })).toBeVisible()
+  await expect(main.getByText('Sample books: this is a rehearsal, nothing is kept')).toBeVisible()
+  await expect(main.getByText(/Importing bank files is now on Transactions/)).toBeVisible()
+  await screenshot(page, 'import-export-sample')
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    main.getByRole('button', { name: 'Download everything' }).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/^ekakeibo-books-\d{4}-\d\d-\d\d\.json$/)
+  await expect(page.getByRole('status')).toHaveText('Your books were downloaded as one file.')
+  const text = await readFile(await download.path(), 'utf8')
+  const file = JSON.parse(text) as { accounts: unknown[]; transactions: unknown[]; contains: string }
+  expect(file.accounts).toHaveLength(5)
+  expect(file.contains).toContain('Not inside')
+
+  // A damaged file first: said plainly, with nothing to confirm.
+  const input = main.getByLabel('File with all books')
+  await input.setInputFiles({ name: 'damaged.json', mimeType: 'application/json', buffer: Buffer.from(text.slice(0, 500)) })
+  await expect(main.getByRole('alert')).toHaveText('This file cannot be read. It is damaged or not an eKakeibo books file.')
+  await expect(main.getByRole('button', { name: 'Confirm' })).toHaveCount(0)
+
+  await input.setInputFiles({ name: 'sample-books.json', mimeType: 'application/json', buffer: Buffer.from(text) })
+  const found = main.getByRole('region', { name: 'What the file holds' })
+  await expect(found.getByText('5 accounts')).toBeVisible()
+  await expect(found.getByText(`${file.transactions.length.toLocaleString('en-CA')} transactions`)).toBeVisible()
+  await expect(found.getByText(/Robin Sample, robin\.sample@example\.com/)).toBeVisible()
+  await expectGoodLayout(page)
+  await screenshot(page, 'import-export-sample-found')
+  await found.getByRole('button', { name: 'Confirm' }).click()
+
+  const after = main.getByRole('region', { name: 'After the import' })
+  await expect(after.getByText('Rehearsed. The file would load as below; nothing was kept.')).toBeVisible()
+  await expect(after.getByRole('row', { name: /^Total of Everyday Chequing/ })).toContainText('Matches')
+  await expect(after.getByRole('row').filter({ hasText: 'Differs' })).toHaveCount(0)
+  await expectGoodLayout(page)
+  await screenshot(page, 'import-export-sample-result')
+  await expectNoError(page)
 })
 
 test('Accounts and sharing and Export look as in the proposal: the name is on More on a phone', async ({
@@ -141,7 +189,9 @@ test('Accounts and sharing and Export look as in the proposal: the name is on Mo
     await expect(you.getByRole('button', { name: 'Rename yourself' })).toBeVisible()
   }
 
+  // The old address of Export leads to the page about the whole app.
   await page.goto('/export')
+  await expect(page).toHaveURL(/\/import-export$/)
   await expect(main.getByRole('group', { name: 'Currency' }).getByRole('button')).toHaveText(['CAD', 'PHP', 'USD'])
   await expect(main.getByText(/One spreadsheet with your CAD budgets/)).toBeVisible()
   await expect(main.getByRole('button', { name: 'Download CAD file' })).toBeVisible()

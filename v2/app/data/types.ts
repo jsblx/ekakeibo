@@ -1,3 +1,4 @@
+import type { WholeImportCheck, WholeImportResult } from './whole-file.ts'
 import type { CategoryDetails } from './books-types.ts'
 import type { BankRow, CategoryRule, ReviewedRow, RuleSuggestion, SavedImport } from './import-types.ts'
 import type { Currency, Money } from './money.ts'
@@ -435,6 +436,15 @@ export interface DataSource {
   signOut(path: 'sign-out' | 'sign-out-everywhere'): Promise<void>
   /** The books in one currency, as an xlsx file. */
   exportFile(currency: Currency, today: string): Promise<Blob>
+
+  /** All books of the person as one file (whole-file.ts). */
+  exportWhole(today: string): Promise<Blob>
+  /** What such a file holds and whether it can be loaded here. Writes nothing. Fails in plain words on a file that cannot be read. */
+  checkWholeImport(text: string): Promise<WholeImportCheck>
+  /** Loads the file into blank books, and answers with the figures of the file and of the books after it. */
+  importWhole(text: string): Promise<WholeImportResult>
+  /** Only with the sample data: an import is checked and compared as in the real app, and nothing of it is kept. */
+  rehearsesWholeImport?: boolean
 
   /** Whether holdings can be added and changed. */
   savesHoldings: boolean

@@ -22,6 +22,9 @@ export const MORE_METHODS = [
   'change',
   'signOut',
   'exportFile',
+  'exportWhole',
+  'checkWholeImport',
+  'importWhole',
 ] as const satisfies (keyof DataSource)[]
 
 const made = new WeakMap<object, DataSource>()

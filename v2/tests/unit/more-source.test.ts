@@ -3,7 +3,32 @@ import { XLSX_TYPE } from '../../app/data/export-file.ts'
 import { createSampleSource } from '../../app/data/sample/source.ts'
 import { createServerSource, createUnavailableSource } from '../../app/data/server-source.ts'
 import type { DataSource } from '../../app/data/types.ts'
+import { makeWholeFile, type WholeFileSections } from '../../app/data/whole-file.ts'
 import { MORE_METHODS } from '../more-from-server.ts'
+
+/** A file with all books of somebody who has none. */
+const EMPTY_FILE = makeWholeFile(
+  {
+    accounts: [],
+    categories: [],
+    transactions: [],
+    looseEntries: [],
+    budgets: [],
+    budgetMonths: [],
+    projects: [],
+    projectEntries: [],
+    favourites: [],
+    imports: [],
+    categoryRules: [],
+    dismissedSuggestions: [],
+    groups: [],
+    invitations: [],
+    shares: [],
+  } satisfies WholeFileSections,
+  { email: 'made.up@example.com', name: 'Made Up' },
+  '2030-06-15T12:00:00.000Z',
+)
+const EMPTY_TEXT = JSON.stringify(EMPTY_FILE)
 
 /** What the pages behind More ask for, each asked once. The same questions for every source. */
 const ASKED: { [Name in (typeof MORE_METHODS)[number]]: (source: DataSource) => Promise<unknown> } = {
@@ -28,10 +53,14 @@ const ASKED: { [Name in (typeof MORE_METHODS)[number]]: (source: DataSource) => 
     source.change({ method: 'PATCH', path: 'groups/g1', body: { name: 'Made up' } }, { 'Idempotency-Key': 'key-1' }),
   signOut: (source) => source.signOut('sign-out-everywhere'),
   exportFile: (source) => source.exportFile('CAD', '2030-06-15'),
+  exportWhole: (source) => source.exportWhole('2030-06-15'),
+  checkWholeImport: (source) => source.checkWholeImport(EMPTY_TEXT),
+  importWhole: (source) => source.importWhole(EMPTY_TEXT),
 }
 
 const json = { 'Content-Type': 'application/json' }
 const day = { 'X-Today': '2030-06-15' }
+const text = { 'Content-Type': 'text/plain; charset=utf-8' }
 const row = { date: '2030-06-01', description: 'Made-up kiosk', amount: '-4.50' }
 
 /** What the app sent for each before it went through the source: [method, path, headers, body]. */
@@ -56,6 +85,10 @@ const SENT: { [Name in keyof typeof ASKED]: [string | undefined, string, object 
   signOut: ['POST', 'sign-out-everywhere', day],
   // A file is asked for as a browser asks for any address.
   exportFile: [undefined, 'export?currency=CAD&today=2030-06-15', undefined],
+  exportWhole: [undefined, 'whole-export?today=2030-06-15', undefined],
+  // The file goes as it is, and is JSON.
+  checkWholeImport: ['POST', 'whole-import/check', { ...text, ...day }, EMPTY_FILE],
+  importWhole: ['POST', 'whole-import', { ...text, ...day }, EMPTY_FILE],
 }
 
 describe('the server source', () => {
@@ -140,6 +173,37 @@ describe('the sample source', () => {
     const ids = (list: { id: string }[]) => list.map(({ id }) => id)
     expect(ids(await data.listCategoryDetails())).toEqual(ids(await data.listCategories()))
     expect(ids(await data.listAccountDetails())).toEqual(ids(await data.listAccounts()))
+  })
+
+  test('the file with all books holds the sample books of the person alone, and can be read back', async () => {
+    const data = source()
+    const text = await (await data.exportWhole('2030-06-15')).text()
+    const file = JSON.parse(text) as typeof EMPTY_FILE
+    expect(file.exportedBy.email).toBe('sample.person@example.com')
+    // Not the joint account of somebody else, and no holdings.
+    expect(file.accounts.map(({ id }) => id)).toEqual(['chequing', 'savings', 'peso', 'wallet', 'travel'])
+    expect(Object.keys(file)).not.toContain('holdings')
+    expect(file.transactions.length).toBeGreaterThan(100)
+    expect(file.transactions.some(({ splitId }) => splitId)).toBe(true)
+    expect(file.groups[0]!.members.map(({ email }) => email)).toContain('robin.sample@example.com')
+    expect(file.shares).toEqual([expect.objectContaining({ accountId: 'chequing', email: 'robin.sample@example.com' })])
+
+    const check = await data.checkWholeImport(text)
+    expect(check.blank).toBe(true)
+    expect(check.cannotPlace).toEqual([])
+    expect(check.summary.counts).toEqual(file.counts)
+    // The totals of the file are the balances of the sample accounts.
+    const balances = new Map((await data.listAccountDetails()).map(({ id, balance }) => [id, balance]))
+    for (const { accountId, total } of check.summary.accountTotals) expect(total).toBe(balances.get(accountId))
+    const result = await data.importWhole(text)
+    expect(result.database).toEqual(result.file)
+    // Nothing is kept.
+    expect((await data.listAccountDetails()).length).toBe(balances.size)
+  })
+
+  test('a file that cannot be read is refused in plain words', async () => {
+    await expect(source().checkWholeImport('{')).rejects.toThrow('It is damaged or not an eKakeibo books file.')
+    await expect(source().importWhole(JSON.stringify({ ...EMPTY_FILE, version: 2 }))).rejects.toThrow('newer version')
   })
 
   test('the exported file is an empty spreadsheet file', async () => {

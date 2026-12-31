@@ -5,7 +5,7 @@ import type { Currency } from './money.ts'
 import { useSource } from './queries.ts'
 
 /** Hands a file to the browser to save. It stays in memory until then and is stored nowhere else. */
-function save(file: Blob, name: string) {
+export function save(file: Blob, name: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
   link.download = name

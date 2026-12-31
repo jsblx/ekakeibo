@@ -110,13 +110,8 @@ test.describe('in a wide window', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
   test('a file is looked through, saved, recognised the second time, and undone', async ({ page }) => {
-    // The way to it, first.
-    await page.goto(app.origin)
-    const link = page.getByRole('link', { name: 'Import', exact: true })
-    const more = page.getByRole('link', { name: 'More', exact: true })
-    await expect(link.or(more).filter({ visible: true }).first()).toBeVisible()
-    if (await more.isVisible()) await more.click()
-    await link.filter({ visible: true }).click()
+    // The way to it, from the plus of Transactions, is in add-menu.spec.ts. More has no entry for it.
+    await page.goto(`${app.origin}/import`)
     await expect(page.getByText('Nothing imported yet.')).toBeVisible()
     await expectGoodLayout(page)
     await screenshot(page, 'import-start', { fullPage: false })
@@ -398,7 +393,8 @@ test.describe('at the size of a phone', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Category rules' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Back to More' }).click()
-    await page.getByRole('main').getByRole('link', { name: 'Import', exact: true }).click()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Import', exact: true })).toHaveCount(0)
+    await page.goto(`${app.origin}/import`)
     await expect(page.getByRole('main')).not.toContainText(/computer|bigger screen/i)
     await expect(page.getByLabel('Into account')).toBeVisible()
     await expect(page.getByLabel('CSV file from your bank')).toBeVisible()
