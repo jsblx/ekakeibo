@@ -85,7 +85,7 @@ test('Import on a phone: a chosen file goes through the three steps to confirm',
   await expect(page.getByRole('table', { name: 'Earlier imports' })).toContainText('phone.csv')
 })
 
-test('Category rules: for reading on a phone, the tables with their buttons from 769px', async ({ page, isMobile }) => {
+test('Category rules: held rows on a phone, the tables with their buttons from 769px', async ({ page, isMobile }) => {
   if (!isMobile) await page.setViewportSize({ width: 769, height: 900 })
   await page.goto('/category-rules')
   const main = page.getByRole('main')
@@ -93,10 +93,9 @@ test('Category rules: for reading on a phone, the tables with their buttons from
   const suggested = page.getByRole('table', { name: 'Suggested rules' })
   await expect(suggested).toContainText('pizza night')
   if (isMobile) {
-    await expect(main.getByText(/written and changed on a bigger screen/)).toBeVisible()
+    await expect(main.getByText(/Hold a rule to change or delete it/)).toBeVisible()
     await expect(suggested).toContainText('Comes from')
-    await expect(rules.getByRole('button', { name: /^Edit rule/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Add rule', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add rule', exact: true })).toBeVisible()
     return
   }
   await expect(rules.getByRole('columnheader', { name: 'Category' })).toBeInViewport()

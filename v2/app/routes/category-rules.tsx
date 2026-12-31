@@ -10,7 +10,7 @@ import { useIsPhone } from '../components/useIsPhone.ts'
 import type { CategoryRule } from '../data/import-types.ts'
 import { useCategoryRules, useRuleSuggestions } from '../data/imports.ts'
 
-/** What a rule says, to read. A wide screen adds what can be done with it. */
+/** What a rule says, to read. */
 const READING: Column<CategoryRule>[] = [
   { header: 'Contains these words', width: 'minmax(0, 1fr)', phone: 'title', cell: (rule) => rule.words },
   { header: 'Category', width: 'minmax(0, 1fr)', phone: 'hidden', cell: (rule) => `${rule.category}: ${rule.item}` },
@@ -26,40 +26,39 @@ const READING: Column<CategoryRule>[] = [
 export default function CategoryRules() {
   const { data, isError, refetch } = useCategoryRules()
   const [open, setOpen] = useState<{ rule?: CategoryRule; remove?: boolean } | null>(null)
-  // A rule only acts on an import, so rules are written and changed where that is: on a bigger screen.
+  // Only the way back and the words above the lists differ on a phone: a rule is written and changed there too.
   const phone = useIsPhone()
   const suggested = useRuleSuggestions().data?.length ?? 0
   const entries = useMemo(() => toEntries(data ?? [], { labelOf: () => 'Rules' }), [data])
-  const columns = useMemo((): Column<CategoryRule>[] => {
-    if (phone) return READING
-    const actions: Column<CategoryRule> = {
-      header: 'Actions',
-      hideHeader: true,
-      width: '44px',
-      phone: 'action',
-      cell: (rule) => (
-        <button
-          type="button"
-          className={controls.iconButton}
-          aria-label={`Edit rule: ${rule.words}`}
-          onClick={() => setOpen({ rule })}
-        >
-          <EditIcon />
-        </button>
-      ),
-    }
-    return [...READING, actions]
-  }, [phone])
+  const columns = useMemo(
+    (): Column<CategoryRule>[] => [
+      ...READING,
+      {
+        header: 'Actions',
+        hideHeader: true,
+        width: '44px',
+        phone: 'action',
+        cell: (rule) => (
+          <button
+            type="button"
+            className={controls.iconButton}
+            aria-label={`Edit rule: ${rule.words}`}
+            onClick={() => setOpen({ rule })}
+          >
+            <EditIcon />
+          </button>
+        ),
+      },
+    ],
+    [],
+  )
 
-  // On a phone a rule is only for reading: its row already says all there is.
   const rowOf = (rule: CategoryRule): RowDetails => ({
     name: rule.words,
-    actions: phone
-      ? []
-      : [
-          { label: 'Edit rule', onSelect: () => setOpen({ rule }) },
-          { label: 'Delete rule…', danger: true, onSelect: () => setOpen({ rule, remove: true }) },
-        ],
+    actions: [
+      { label: 'Edit rule', onSelect: () => setOpen({ rule }) },
+      { label: 'Delete rule…', danger: true, onSelect: () => setOpen({ rule, remove: true }) },
+    ],
   })
 
   return (
@@ -67,13 +66,13 @@ export default function CategoryRules() {
       <PageHeader
         title="Category rules"
         back={phone ? { to: '/more', label: 'Back to More' } : { to: '/import', label: 'Back to Import' }}
-        add={phone ? undefined : { label: 'Add rule', onClick: () => setOpen({}) }}
+        add={{ label: 'Add rule', onClick: () => setOpen({}) }}
         short={data && `${data.length.toLocaleString('en-CA')} ${data.length === 1 ? 'rule' : 'rules'}`}
       />
       {phone ? (
         <p className={`${styles.text} ${styles.after}`}>
           {suggested > 0 && <strong>Hold {suggested === 1 ? 'the' : 'a'} suggestion to add or dismiss it. </strong>}
-          Rules sort the rows of a bank file, so they are written and changed on a bigger screen, next to Import.
+          Rules give the rows of a bank file their category when it is imported. Hold a rule to change or delete it.
         </p>
       ) : (
         <p className={styles.text}>

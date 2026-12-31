@@ -52,9 +52,9 @@ export default function More() {
     ...MORE_ITEMS.filter(({ to }) => to !== '/import-export'),
     { to: '/sharing', label: 'Accounts and sharing' },
     page('/import-export'),
+    { to: '/category-rules', label: 'Category rules' },
     { to: '/ask', label: 'Ask' },
   ]
-  const bigger = [{ to: '/category-rules', label: 'Category rules' }]
 
   const list = (items: { to: string; label: string }[]) => (
     <ul className={styles.list}>
@@ -79,8 +79,6 @@ export default function More() {
     <>
       <PageHeader title="More" short="All pages" />
       {list(pages)}
-      <h2 className={styles.band}>On a bigger screen</h2>
-      {list(bigger)}
       {isSample && (
         <>
           <h2 className={styles.band}>Preview</h2>

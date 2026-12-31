@@ -391,7 +391,6 @@ test.describe('at the size of a phone', () => {
     // The way to it: "More", where the category rules are too.
     await page.goto(`${app.origin}/category-rules`)
     await expect(page.getByRole('heading', { level: 1, name: 'Category rules' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Back to More' }).click()
     await expect(page.getByRole('main').getByRole('link', { name: 'Import', exact: true })).toHaveCount(0)
     await page.goto(`${app.origin}/import`)
@@ -439,7 +438,7 @@ test.describe('at the size of a phone', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible()
   })
 
-  test('Category rules are for reading, and a suggested one can be added', async ({ page }) => {
+  test('a suggested category rule is added, and a rule is added, changed and deleted', async ({ page }) => {
     // Two rows of one merchant given a category by hand make a suggestion.
     await page.setViewportSize(WIDE)
     await openImport(page)
@@ -457,8 +456,6 @@ test.describe('at the size of a phone', () => {
     await page.goto(`${app.origin}/category-rules`)
     const suggested = page.getByRole('table', { name: 'Suggested rules' }).getByRole('row').filter({ hasText: /lantern/i })
     await expect(suggested).toContainText('Becomes Dining out')
-    await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^(Edit|Delete) rule/ })).toHaveCount(0)
     await expectGoodLayout(page)
     await screenshot(page, 'category-rules-phone', { fullPage: false })
 
@@ -468,8 +465,25 @@ test.describe('at the size of a phone', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Add rule' }).click()
     const rules = page.getByRole('table', { name: 'Category rules' })
     await expect(rules.getByRole('row').filter({ hasText: /lantern/i })).toContainText('Becomes Dining out')
-    await expect(rules.getByRole('button')).toHaveCount(0)
     await expectGoodLayout(page)
+
+    // A rule of one's own: written, changed and deleted on the phone.
+    const dialog = page.getByRole('dialog')
+    await page.getByRole('button', { name: 'Add rule', exact: true }).click()
+    await dialog.getByLabel(/Contains these words/).fill('kite stall')
+    await dialog.getByLabel('Category').selectOption('Dining out')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const own = rules.getByRole('row').filter({ hasText: /kite/i })
+    await expect(own).toContainText('Becomes Dining out')
+    await hold(own)
+    await dialog.getByRole('button', { name: 'Edit rule' }).click()
+    await dialog.getByLabel(/Contains these words/).fill('kite market')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(own).toContainText('kite market')
+    await hold(own)
+    await dialog.getByRole('button', { name: 'Delete rule…' }).click()
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(own).toHaveCount(0)
   })
 
   test('an open file and the question about undoing keep their choices on the narrower screen', async ({ page }) => {
