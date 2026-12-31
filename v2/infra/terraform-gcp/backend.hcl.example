@@ -1,0 +1,5 @@
+# Copy to backend.hcl (ignored by git), fill in, then: terraform init -backend-config=backend.hcl
+# The owner creates this bucket once, by hand, before the first init, with versioning on.
+# Cloud Storage locks the state by itself.
+bucket = "YOUR-STATE-BUCKET"
+prefix = "ekakeibo/production"

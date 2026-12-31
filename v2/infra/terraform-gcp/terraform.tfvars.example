@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. Placeholders only here.
+project_id        = "YOUR-PROJECT-ID"
+github_repository = "YOUR-GITHUB-NAME/ekakeibo"
+domain_name       = "money.example.com"
+
+# Defaults, shown for reference.
+# region    = "us-central1"
+# image_tag = ""
