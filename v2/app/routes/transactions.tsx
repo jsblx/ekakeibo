@@ -158,6 +158,8 @@ export default function Transactions() {
           label: 'Account',
           value: isLoose ? NOT_IN_ACCOUNT_LABEL : (account?.name ?? 'All accounts'),
           title: 'Which account?',
+          // A long name does not fit beside the title, so every name stands below it.
+          below: true,
           about: 'With the balance now. Currencies are never added up.',
           options: (close) => (
             <ChoiceList

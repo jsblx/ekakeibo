@@ -35,6 +35,8 @@ interface Props {
     title: string
     /** A line under that title. */
     about?: string
+    /** Always below the title, also where it would fit beside it: one layout for short and long values. */
+    below?: boolean
     options: (close: () => void) => ReactNode
   }
   /** While something is searched for, the field takes the place of the header. */
@@ -245,20 +247,21 @@ export function PageHeader({ title, back, choice, search, filter, combine, add, 
   }, [preview])
 
   // A choice that does not fit beside the title goes below it, instead of being cut off.
+  const below = choice?.below ?? false
   useLayoutEffect(() => {
     const box = titles.current
     const text = chosen.current
     if (!box || !text) return
     const fit = () => {
       box.classList.remove(styles.stack!)
-      box.classList.toggle(styles.stack!, text.scrollWidth > text.clientWidth)
+      box.classList.toggle(styles.stack!, below || text.scrollWidth > text.clientWidth)
     }
     fit()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(fit)
     observer.observe(box.parentElement!)
     return () => observer.disconnect()
-  }, [choice?.value, searching])
+  }, [choice?.value, below, searching])
 
   const joined = Boolean(combine && search && filter)
   const filterButton = filter && (
