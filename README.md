@@ -2,7 +2,7 @@
 
 A personal finance app that tracks budgets, cash flow and transactions.
 
-The current app is in `v2/`: an installable web app with its own small server and PostgreSQL. It is meant for production in the cloud, where people sign in with Google. Development and testing happen locally, on made-up data and with a test-only sign-in. No host is chosen yet. See [v2/README.md](v2/README.md) for what it does and how to start it, and [v2/AGENTS.md](v2/AGENTS.md) for its rules.
+The current app is in `v2/`: an installable web app with its own small server and PostgreSQL. It is meant for production in the cloud, where people sign in with Google. Development and testing happen locally, on made-up data and with a test-only sign-in. The host is AWS, described in Terraform (`v2/infra/terraform`), and not yet applied. See [v2/README.md](v2/README.md) for what it does and how to start it, and [v2/AGENTS.md](v2/AGENTS.md) for its rules.
 
 ## v1 (the earlier app)
 
