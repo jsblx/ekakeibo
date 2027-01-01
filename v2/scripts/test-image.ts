@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -8,6 +8,8 @@ import path from 'node:path'
 // and a throwaway PostgreSQL container. Not part of "pnpm check": it needs a container runtime.
 // POSTGRES_MAJOR=17 builds with the client of 17 and tries it against a server of 17.
 // POSTGRES_SERVER_MAJOR is the server inside the image, for the rehearsal: 17 unless set.
+// The server and the rehearsal are started as Cloud Run starts them (infra/terraform-gcp): one CPU,
+// the server with PORT=8080 and 512 MB, the rehearsal within 1 GB with its files counted as memory.
 
 const root = path.resolve(import.meta.dirname, '..')
 const major = process.env.POSTGRES_MAJOR ?? '18'
@@ -92,14 +94,23 @@ try {
   // address under its own name, the server's as DATABASE_URL, and the bucket mounted at /dumps.
   console.log('The job commands: roles, migrate, people, backup, rehearse, restore')
   const jobSettings = { ...roles, OWNER_DATABASE_URL: ownerUrl, DATABASE_URL: settings.DATABASE_URL! }
-  const job = (args: string[], values: Record<string, string> = jobSettings) =>
-    must(['run', '--rm', '--network', network, '--volume', `${dumps}:/dumps`, ...env(values), image, 'node', 'scripts/job.ts', ...args])
+  const job = (args: string[], values: Record<string, string> = jobSettings, limits: string[] = []) =>
+    must(['run', '--rm', '--network', network, '--volume', `${dumps}:/dumps`, ...limits, ...env(values), image, 'node', 'scripts/job.ts', ...args])
   job(['roles'])
   const migrated = job(['migrate'])
   expect(migrated.includes('up to date'), `"job.ts migrate" did not find the database up to date:\n${migrated}`)
   job(['people', 'allow', 'made-up@example.com'])
   const listed = job(['people', 'list'])
   expect(listed.includes('made-up@example.com'), `"job.ts people list" does not name the address:\n${listed}`)
+
+  // Five years of made-up books, so that the dump and the rehearsal have something to carry.
+  const fill =
+    `import { createPool } from './server/database.ts'; import { addMadeUpBooks } from './scripts/made-up-books.ts'; ` +
+    `const pool = createPool(process.env.DATABASE_URL); ` +
+    `const made = await addMadeUpBooks(pool, { today: new Date().toISOString().slice(0, 10) }); ` +
+    `console.log(made.transactions + ' transactions'); await pool.end()`
+  const filled = must(['run', '--rm', '--network', network, ...env({ DATABASE_URL: ownerUrl }), image, 'node', '--input-type=module', '--eval', fill])
+  console.log(`Made-up books: ${filled}`)
 
   const backedUp = job(['backup'])
   const files = readdirSync(path.join(dumps, 'dumps'))
@@ -108,7 +119,11 @@ try {
     `"job.ts backup" did not write one dump into /dumps/dumps: ${files.join(', ')}\n${backedUp}`,
   )
   // The rehearsal gets no address at all: it runs on the PostgreSQL that it starts in its own container.
-  const rehearsed = job(['rehearse'], {})
+  // As a Cloud Run job: the user of the image (not root, checked above), one CPU, and 1 GB that also
+  // holds the files of that PostgreSQL, since a container's own files are kept in memory there.
+  const rehearsalStart = Date.now()
+  const rehearsed = job(['rehearse'], {}, ['--memory=1g', '--memory-swap=1g', '--cpus=1', '--tmpfs', '/tmp:mode=1777'])
+  const rehearsalSeconds = ((Date.now() - rehearsalStart) / 1000).toFixed(1)
   expect(
     rehearsed.includes(`Rehearsed on /dumps/dumps/${files[0]}`) && rehearsed.includes('SUCCESS') && rehearsed.includes('ekakeibo.allowed_emails'),
     `"job.ts rehearse" did not succeed on the dump:\n${rehearsed}`,
@@ -124,12 +139,18 @@ try {
   const loaded = job(['restore', files[0]!], restoredInto)
   expect(loaded.includes(`highest migration ${migration}`), `"job.ts restore" did not load the dump:\n${loaded}`)
 
-  console.log('Starting the server with a complete set of settings')
-  must(['run', '--detach', '--name', server, '--network', network, '--publish', '127.0.0.1::3000', ...env(settings), image])
-  const port = must(['port', server, '3000/tcp']).split('\n')[0]!.split(':').pop()
+  // As Cloud Run starts it: the port is given from outside, with one CPU and 512 MB. The time runs
+  // from "docker run" to the first healthy answer, so it includes creating the container.
+  console.log('Starting the server with a complete set of settings, PORT=8080, one CPU and 512 MB')
+  const serverStart = Date.now()
+  must([
+    ...['run', '--detach', '--name', server, '--network', network, '--publish', '127.0.0.1::8080'],
+    ...['--memory=512m', '--memory-swap=512m', '--cpus=1', ...env({ ...settings, PORT: '8080' }), image],
+  ])
+  const port = must(['port', server, '8080/tcp']).split('\n')[0]!.split(':').pop()
   let health: { status: number; body: unknown } | undefined
-  for (let tries = 0; tries < 30 && health?.status !== 200; tries++) {
-    await sleep(1000)
+  while (Date.now() - serverStart < 30_000 && health?.status !== 200) {
+    await sleep(100)
     try {
       const response = await fetch(`http://127.0.0.1:${port}/api/health`)
       health = { status: response.status, body: await response.json() }
@@ -142,7 +163,16 @@ try {
     health?.status === 200 && JSON.stringify(health.body) === JSON.stringify(expected),
     `The health check did not answer ${JSON.stringify(expected)} but ${JSON.stringify(health)}.\n${docker(['logs', server]).output}`,
   )
+  const startSeconds = ((Date.now() - serverStart) / 1000).toFixed(1)
   console.log(`The health check answers: ${JSON.stringify(health!.body)}`)
+  const measured = [
+    `Image for ${process.arch}, PostgreSQL ${major} client:`,
+    `- Server with PORT=8080, one CPU and 512 MB: healthy ${startSeconds} seconds after "docker run".`,
+    `- Rehearsal on ${filled}, as the user of the image, one CPU, within 1 GB with /tmp in memory: succeeded in ${rehearsalSeconds} seconds.`,
+  ].join('\n')
+  console.log(measured)
+  // On GitHub the numbers also go on the page of the run.
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${measured}\n`)
 
   console.log('Starting it once more without GOOGLE_CLIENT_SECRET')
   const incomplete = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'GOOGLE_CLIENT_SECRET'))

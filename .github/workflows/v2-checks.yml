@@ -148,6 +148,116 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5417/postgres
 
+  supabase:
+    name: V2 Supabase PostgreSQL Image
+    # Not a required check. The roles script, the migrations, a dump and the restores against the
+    # PostgreSQL image that Supabase publishes for its projects: its admin user "postgres" is no
+    # superuser, as on a hosted project. No account, no pooler. (v2/docs/production-roles.md)
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.v2 == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2
+    env:
+      SUPABASE_ADMIN: postgres://postgres:throwaway@127.0.0.1:5433
+      SUPABASE_OWNER: postgres://ekakeibo_owner:throwaway-owner@127.0.0.1:5433
+      PLAIN_ADMIN: postgres://postgres:throwaway@127.0.0.1:5417
+      OWNER_PASSWORD: throwaway-owner
+      SERVER_PASSWORD: throwaway-server
+    services:
+      # Both are thrown away with the job.
+      supabase:
+        image: supabase/postgres:17.12.0.013
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 60
+      plain17:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ['5417:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: v2/.node-version
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # As in the database tests: pg_dump must be at least as new as the server.
+      - name: Install the PostgreSQL 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+
+      # If "postgres" were a superuser in this image, the steps below would show nothing.
+      - name: The admin user of the Supabase image is no superuser
+        run: |
+          psql "$SUPABASE_ADMIN/postgres" --no-psqlrc -c "select version()" \
+            -c "select rolname, rolsuper, rolcreaterole, rolcreatedb from pg_roles where rolname = current_user" \
+            -c "select datname, datdba::regrole as owner from pg_database" \
+            -c "select nspname, nspowner::regrole as owner from pg_namespace where nspname = 'public'"
+          test "$(psql "$SUPABASE_ADMIN/postgres" --no-psqlrc -Atc "select rolsuper from pg_roles where rolname = current_user")" = f
+
+      - name: Roles script, as the admin user
+        run: pnpm db:roles
+        env:
+          ADMIN_DATABASE_URL: ${{ env.SUPABASE_ADMIN }}/postgres
+
+      - name: Migrations, as the owner role
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ env.SUPABASE_OWNER }}/postgres
+
+      - name: One made-up person, so that the dump holds a row
+        run: pnpm people allow made-up@example.com
+        env:
+          DATABASE_URL: ${{ env.SUPABASE_OWNER }}/postgres
+
+      - name: Dump, as the owner role
+        run: pnpm db:backup "$RUNNER_TEMP/supabase.sql"
+        env:
+          BACKUP_DATABASE_URL: ${{ env.SUPABASE_OWNER }}/postgres
+
+      - name: Restore into a second database of the Supabase image
+        run: |
+          psql "$SUPABASE_ADMIN/postgres" --no-psqlrc -c "create database restored"
+          pnpm db:restore "$RUNNER_TEMP/supabase.sql"
+        env:
+          ADMIN_DATABASE_URL: ${{ env.SUPABASE_ADMIN }}/restored
+
+      # The way out: a dump taken from Supabase loads on a PostgreSQL that is not Supabase.
+      - name: Restore into a plain PostgreSQL 17
+        run: pnpm db:restore "$RUNNER_TEMP/supabase.sql"
+        env:
+          ADMIN_DATABASE_URL: ${{ env.PLAIN_ADMIN }}/postgres
+
+      - name: Rehearse the dump on the plain PostgreSQL 17
+        run: pnpm db:rehearse "$RUNNER_TEMP/supabase.sql"
+        env:
+          REHEARSAL_DATABASE_URL: ${{ env.PLAIN_ADMIN }}/postgres
+
   image:
     name: V2 Container Image (${{ matrix.platform }}, PostgreSQL ${{ matrix.postgres }} client)
     # Not one of the three suites and not meant to be a required check, so a matrix is fine here.

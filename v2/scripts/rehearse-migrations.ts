@@ -44,12 +44,14 @@ async function state(owner: Pool) {
  * `roles` are those of a restore: the dump names the owner role, so it has the same name here, and
  * the roles script makes it on that server or gives it this password. Drops the database at the
  * end, also after a failure, unless `keep` is set. Never touches another database; the roles stay.
+ * `ownerUser` is the user name that the owner role logs in with, as for a restore: through a pooler
+ * that serves many databases it is ROLE.PROJECT.
  */
 export async function rehearse(
   serverUrl: string,
   file: string,
   roles: RoleSettings,
-  options: { dir?: string; keep?: boolean } = {},
+  options: { dir?: string; keep?: boolean; ownerUser?: string } = {},
 ): Promise<Rehearsal> {
   const database = `ekakeibo_rehearsal_${randomBytes(6).toString('hex')}`
   const server = createPool(serverUrl)
@@ -59,10 +61,11 @@ export async function rehearse(
     try {
       const adminUrl = new URL(serverUrl)
       adminUrl.pathname = `/${database}`
-      const before = await restore(adminUrl.href, file, roles)
+      const ownerUser = options.ownerUser ?? roles.ownerRole
+      const before = await restore(adminUrl.href, file, roles, ownerUser)
 
       const ownerUrl = new URL(adminUrl)
-      ownerUrl.username = encodeURIComponent(roles.ownerRole)
+      ownerUrl.username = encodeURIComponent(ownerUser)
       ownerUrl.password = encodeURIComponent(roles.ownerPassword)
       owner = createPool(ownerUrl.href)
       const start = await state(owner)
@@ -146,6 +149,7 @@ if (import.meta.main) {
     const report = await rehearse(need('REHEARSAL_DATABASE_URL'), file, roles, {
       dir: dir ? path.resolve(dir) : migrationsDir,
       keep: args.includes('--keep'),
+      ownerUser: process.env.OWNER_USER || undefined,
     })
     console.log(describeReport(report))
     if (report.failure) process.exitCode = 1
