@@ -10,7 +10,7 @@ import { buildWholeBooks } from './whole-books.ts'
 const TODAY = '2030-06-15'
 
 /** Never in a file: signing in, limits, and requests kept only to answer a repeated one. */
-const LEFT_OUT = ['allowed_emails', 'sessions', 'sign_in_log', 'rate_limits', 'saved_requests']
+const LEFT_OUT = ['allowed_emails', 'identities', 'sessions', 'sign_in_log', 'rate_limits', 'saved_requests']
 
 let t: TestApp
 let alex: Visitor

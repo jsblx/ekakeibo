@@ -97,7 +97,7 @@ const SAVED = 'saved_requests'
 // Written by triggers. The server may read it, and nothing else.
 const KEPT = 'budget_months'
 const TABLES = ['people', 'groups', 'group_members', 'invitations', 'accounts', 'account_shares', ...BOOKS, DISMISSED, KEPT, SAVED]
-const INTERNAL = ['allowed_emails', 'sessions', 'sign_in_log', 'rate_limits']
+const INTERNAL = ['allowed_emails', 'identities', 'sessions', 'sign_in_log', 'rate_limits']
 
 test('every table has row level security, and is known here', async () => {
   const { rows } = await t.owner.query<{ name: string; secured: boolean }>(

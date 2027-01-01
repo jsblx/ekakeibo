@@ -813,7 +813,7 @@ not tried.)
   ```
 
   Prints: `Applied 0001_…` with every
-  migration up to `0496`. This is also
+  migration up to `0497`. This is also
   the first login of
   `ekakeibo_owner.PROJECTREF` through
   the pooler.
@@ -866,7 +866,7 @@ not tried.)
   at the first failure, and a failed
   job names the page of its log. The
   last step prints:
-  `Healthy: commit HASH, migration 0496.`
+  `Healthy: commit HASH, migration 0497.`
 
 - [ ] **34. Check it yourself.** (not
   tried)
@@ -877,7 +877,7 @@ not tried.)
 
   Prints: `"server":"ok"`,
   `"database":"ok"`, the commit and
-  `"migration":"0496"`. The first
+  `"migration":"0497"`. The first
   answer after a quiet time takes some
   seconds: an instance starts.
 
@@ -938,7 +938,7 @@ step 13. All of part J: (not tried).
 
   Prints: `Wrote
   /dumps/dumps/ekakeibo-DATE.sql: …
-  bytes, highest migration 0496.`
+  bytes, highest migration 0497.`
 
   Then the same through the scheduler
   that runs it every night, to see
@@ -1024,7 +1024,7 @@ step 13. All of part J: (not tried).
 
   Prints: `Loaded
   /dumps/dumps/FILE: highest migration
-  0496. ekakeibo_owner owns
+  0497. ekakeibo_owner owns
   everything.`
 
 - [ ] **42. Check that the books are
@@ -1035,7 +1035,7 @@ step 13. All of part J: (not tried).
   ```
 
   Prints: `"database":"ok"` and
-  `"migration":"0496"`.
+  `"migration":"0497"`.
 
   Open the app, both of you. The
   accounts and transactions of step 36
