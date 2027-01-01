@@ -77,6 +77,7 @@ Before a deploy, in order:
 | `SERVER_PASSWORD` | Yes | Yes | Password of the server's role on the rehearsal server |
 | `OWNER_ROLE` | No | No | Another name than `ekakeibo_owner`. The same as in the database that was backed up: the dump names it |
 | `SERVER_ROLE` | No | No | Another name than `ekakeibo_app` |
+| `OWNER_USER` | No | No | As for the restore above: the user name that the owner role logs in with, where it is more than the role's name |
 
 The roles belong to the whole server, not to one database. The roles script makes them there if they are missing and otherwise **gives them these passwords**, and they stay after the rehearsal. On a server that has them already, give the passwords they have.
 
