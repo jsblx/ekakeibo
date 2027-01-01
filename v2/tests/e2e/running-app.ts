@@ -27,7 +27,7 @@ export async function startApp(fill?: (owner: Pool) => Promise<unknown>): Promis
   const app = createApp({
     checkDatabase: database.check,
     database,
-    signInMethod: localSignIn(),
+    signInMethods: [localSignIn()],
     clientDir: path.resolve(import.meta.dirname, '../../build/client'),
   })
   const { server, port } = await new Promise<{ server: ReturnType<typeof serve>; port: number }>((resolve) => {

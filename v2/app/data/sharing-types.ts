@@ -8,11 +8,18 @@ export interface Person {
   email: string
 }
 
+/** One way to sign in: the provider's name, what the screen calls it, and where it starts. */
+export interface SignInMethodInfo {
+  id: string
+  label: string
+  url: string
+}
+
 export interface SessionInfo {
   /** Null when signed out. */
   person: Person | null
-  /** Where to sign in, or null if this server has no way to. */
-  signInUrl: string | null
+  /** The ways to sign in on this server. Empty if it has none. */
+  signInMethods: SignInMethodInfo[]
 }
 
 export interface GroupMember extends Person {

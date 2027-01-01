@@ -14,9 +14,9 @@ if (isPreview && !code?.trim()) throw new Error('A preview needs a sign-in code.
 
 await listen({
   databaseUrl: process.env.DATABASE_URL,
-  signInMethod: isPreview
-    ? localSignIn({ code, email: 'alex@example.com', codeLabel: 'Preview code' })
-    : localSignIn({ code }),
+  signInMethods: [
+    isPreview ? localSignIn({ code, email: 'alex@example.com', codeLabel: 'Preview code' }) : localSignIn({ code }),
+  ],
   guard: isPreview
     ? (context) => requirePreviewSession(context, { withoutAsking: true })
     : (context) => async (c, next) => (await signInWithoutAsking(c, context)) ?? next(),

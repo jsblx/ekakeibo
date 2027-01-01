@@ -2,7 +2,7 @@ import { serve } from '@hono/node-server'
 import { createApp, type AppOptions } from './app.ts'
 import { createDatabase, createPool, UnsafeDatabaseRole } from './database.ts'
 
-type Options = Pick<AppOptions, 'clientDir' | 'signInMethod' | 'trustedProxies' | 'guard'> & {
+type Options = Pick<AppOptions, 'clientDir' | 'signInMethods' | 'trustedProxies' | 'guard'> & {
   /** PostgreSQL, as the server's role. */
   databaseUrl: string | undefined
   hostname: string

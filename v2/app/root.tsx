@@ -174,7 +174,7 @@ function SessionGate() {
   if (!data && !isFetched) return <Shell />
   if (data && !data.person) {
     return (
-      <SignIn url={data.signInUrl}>
+      <SignIn methods={data.signInMethods}>
         <Toasts connection />
       </SignIn>
     )

@@ -27,7 +27,7 @@ beforeAll(async () => {
   app = createApp({
     checkDatabase: t.database.check,
     database: t.database,
-    signInMethod: localSignIn({ code: CODE, email: 'alex@example.com', codeLabel: 'Preview code' }),
+    signInMethods: [localSignIn({ code: CODE, email: 'alex@example.com', codeLabel: 'Preview code' })],
     clientDir,
     trustedProxies: 1,
     guard: requirePreviewSession,
@@ -71,7 +71,7 @@ test.each<Record<string, string>>([{}, { Cookie: '__Host-session=made-up' }])('w
   }
   expect((await ask('/api/groups', { method: 'POST', headers: { ...headers, Origin: `https://${HOST}` } })).status).toBe(401)
   // The app asks this when a session has ended, to show the way back.
-  expect(await (await ask('/api/session', { headers })).json()).toEqual({ person: null, signInUrl: '/api/local-sign-in' })
+  expect(await (await ask('/api/session', { headers })).json()).toEqual({ person: null, signInMethods: [{ id: 'local', label: 'a test account', url: '/api/local-sign-in' }] })
 
   const page = await ask('/api/local-sign-in', { headers })
   expect(page.status).toBe(200)

@@ -90,6 +90,8 @@ export function localSignIn({
     )
 
   return {
+    id: 'local',
+    label: 'a test account',
     url: URL_PATH,
     addRoutes(app, context) {
       app.get(URL_PATH, (c) =>

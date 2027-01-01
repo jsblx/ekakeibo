@@ -20,8 +20,8 @@ export interface AppOptions {
   clientDir?: string
   /** Everything behind sign-in. Without it there are only the health check and the client. */
   database?: Database
-  /** Without it, nobody can sign in. */
-  signInMethod?: SignInMethod
+  /** The ways to sign in. Empty or left out: nobody can sign in. */
+  signInMethods?: SignInMethod[]
   /** How many proxies of our own are in front of the server. */
   trustedProxies?: number
   /** Asked before every request, also those for the client and the health check. It needs `database`. */
@@ -69,7 +69,7 @@ function contentSecurityPolicy(clientDir: string) {
   }
 }
 
-export function createApp({ checkDatabase, clientDir, database, signInMethod, trustedProxies = 0, guard }: AppOptions) {
+export function createApp({ checkDatabase, clientDir, database, signInMethods = [], trustedProxies = 0, guard }: AppOptions) {
   const app = new Hono()
 
   app.onError((error, c) => {
@@ -110,8 +110,12 @@ export function createApp({ checkDatabase, clientDir, database, signInMethod, tr
   if (database) {
     const context = { database, trustedProxies }
     // Ask is among these: it needs a session and has a limit of its own.
-    addApiRoutes(app, context, signInMethod?.url ?? null)
-    signInMethod?.addRoutes(app, context)
+    addApiRoutes(
+      app,
+      context,
+      signInMethods.map(({ id, label, url }) => ({ id, label, url })),
+    )
+    for (const method of signInMethods) method.addRoutes(app, context)
   } else {
     // Without a database (the sample preview, pnpm dev:no-db) no session can exist and no real books
     // exist: Ask stays open there and answers from the sample data that the browser sends.

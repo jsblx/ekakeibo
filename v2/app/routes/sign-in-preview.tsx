@@ -9,8 +9,8 @@ const SIGN_IN_URL = '/api/sign-in/google'
 
 /** The states the screen has. The address names the one that is shown. */
 const STATES = [
-  { key: 'ready', label: 'Ready', url: SIGN_IN_URL },
-  { key: 'not-set-up', label: 'Not set up', url: null },
+  { key: 'ready', label: 'Ready', methods: [{ id: 'google', label: 'Google', url: SIGN_IN_URL }] },
+  { key: 'not-set-up', label: 'Not set up', methods: [] },
 ]
 
 /**
@@ -31,7 +31,7 @@ export default function SignInPreview() {
 
   return (
     <div onClickCapture={stop}>
-      <SignIn url={shown.url}>
+      <SignIn methods={shown.methods}>
         <div className={notice.toasts}>
           {tapped && (
             <p className={notice.notice} role="status">
