@@ -6,7 +6,7 @@ variable "project_id" {
 variable "region" {
   description = "GCP region of everything. Cloud Run's and Cloud Storage's free allowances count only in us-central1, us-east1 and us-west1."
   type        = string
-  default     = "us-central1"
+  default     = "us-east1"
 }
 
 variable "github_repository" {

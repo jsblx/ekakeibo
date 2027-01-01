@@ -26,7 +26,7 @@ The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not m
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `project_id` | none | The id of the GCP project |
-| `region` | `us-central1` | Region of everything. The free allowances of Cloud Run and Cloud Storage count in `us-central1`, `us-east1` and `us-west1` only |
+| `region` | `us-east1` | Region of everything. The free allowances of Cloud Run and Cloud Storage count in `us-central1`, `us-east1` and `us-west1` only |
 | `github_repository` | none | `OWNER/NAME`: the only repository that may sign in as the deploy account |
 | `domain_name` | none | The name of the app: a subdomain such as `money.example.com`, or the bare domain |
 | `image_tag` | empty | Tag of the image the service and jobs are created with. Empty: Google's sample container, until the deploy workflow puts the first real image in. Terraform never changes the image afterwards |
