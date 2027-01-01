@@ -99,7 +99,7 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 **(O)** V2 goes straight to a real production in the cloud. Development and testing happen locally, on made-up data.
 
-**(O)** The host is AWS, and the infrastructure is described in Terraform. The owner runs `terraform` themselves; no agent applies anything.
+**(O)** The host is GCP Cloud Run, with the database on Supabase, by the owner's decision: "let us go with GCP plus Supabase". The infrastructure is described in Terraform. The owner runs `terraform` themselves; no agent applies anything. The AWS files stay in the repository, unapplied: do not change or remove them without asking the owner. The database stays plain PostgreSQL with nothing tied to Supabase (Database, above).
 
 - **(O)** Two environments only: local and production. There is no staging environment.
 - **(O)** A deploy is started and approved only by the owner. No agent and no automatic step deploys.
@@ -110,14 +110,15 @@ A transaction added by a member belongs to the account's owner and takes one of 
 
 Where the production files are:
 
-- `infra/terraform/`: the AWS infrastructure, and the helper installed on the machine (`files/ekakeibo.sh`). Its `README.md` lists the variables and outputs. Only placeholders are committed; `terraform.tfvars` and `backend.hcl` are ignored by git.
-- `Dockerfile`: the image of the built server and the operational scripts. `pnpm test:image` builds and tries it; it needs the `docker` command and is not part of `pnpm check`. `scripts/job.ts` is the scripts as one command of the image, for a host that runs it as jobs (Cloud Run): [`docs/production-settings.md`](docs/production-settings.md).
-- `../.github/workflows/v2-deploy.yml`: the deploy, the rollback and the first image. Started by hand only, and it waits for the owner's approval in the GitHub environment `production`.
-- [`docs/aws-runbook.md`](docs/aws-runbook.md): the owner's steps from an empty AWS account to the running app, with restore, rollback and cost. [`docs/go-live.md`](docs/go-live.md): the checklist for the day.
+- `infra/terraform-gcp/`: the GCP infrastructure: the Cloud Run service and jobs, the nightly backup's scheduler, the dump bucket, the image registry, the names in Secret Manager, the domain mapping and the keyless sign-in for GitHub. The Supabase database is not in it. Its `README.md` lists the variables and outputs. Only placeholders are committed; `terraform.tfvars` and `backend.hcl` are ignored by git.
+- `Dockerfile`: the image of the built server and the operational scripts. `pnpm test:image` builds and tries it; it needs the `docker` command and is not part of `pnpm check`. `scripts/job.ts` is the scripts as one command of the image, which Cloud Run runs as jobs: [`docs/production-settings.md`](docs/production-settings.md).
+- `../.github/workflows/v2-deploy-gcp.yml`: the deploy, the rollback and the first image. Started by hand only, and it waits for the owner's approval in the GitHub environment `production`.
+- [`docs/gcp-runbook.md`](docs/gcp-runbook.md): the owner's steps from nothing to the running app on their own domain, with the rehearsal, restore, rollback and cost. [`docs/go-live.md`](docs/go-live.md): the checklist for the day.
+- Kept, unapplied and unused: `infra/terraform/` (the AWS infrastructure and the helper for its machine, `files/ekakeibo.sh`), `../.github/workflows/v2-deploy.yml` and [`docs/aws-runbook.md`](docs/aws-runbook.md).
 
 ## Not built yet
 
-- Production on AWS is written but never applied or run: no `terraform plan` or `apply`, no run of the deploy workflow, no sign-in with the real Google. The owner does that with [`docs/aws-runbook.md`](docs/aws-runbook.md), which marks every step that nobody has tried.
+- Production on GCP with Supabase is written but never applied or run: no `terraform plan` or `apply`, no Supabase project, no run of the deploy workflow or of a Cloud Run job, no sign-in with the real Google. The owner does that with [`docs/gcp-runbook.md`](docs/gcp-runbook.md), which marks every step that nobody has tried.
 
 The built server (`pnpm build`, `pnpm start`) listens on 127.0.0.1 unless `HOST` says otherwise. Add an item here when something is decided but not built, and remove it when it is.
 
@@ -131,6 +132,6 @@ pnpm test:db     # needs "pnpm dev" running, or TEST_DATABASE_URL
 pnpm test:e2e    # needs the same database
 ```
 
-After a change to `Dockerfile` or to what the image holds, also `pnpm test:image`, where the `docker` command is at hand. After a change in `infra/terraform/`: `terraform fmt -check` and `terraform validate`, with a `terraform` binary from outside the project; never `plan` or `apply`.
+After a change to `Dockerfile` or to what the image holds, also `pnpm test:image`, where the `docker` command is at hand. After a change in `infra/terraform-gcp/` or `infra/terraform/`: `terraform fmt -check` and `terraform validate`, with a `terraform` binary from outside the project; never `plan` or `apply`.
 
 For a change that can be seen, look at the phone and desktop screenshots in `test-results/`. They are not committed.

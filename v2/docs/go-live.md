@@ -1,14 +1,14 @@
 # Go-live checklist
 
-For the owner, on the day, from top to bottom. Every value is a placeholder: the real ones stay at AWS, never in git, because this repository is public.
+For the owner, on the day, from top to bottom. Every value is a placeholder: the real ones stay at Google and Supabase, never in git, because this repository is public.
 
-Production is on AWS, described in Terraform. **[aws-runbook.md](aws-runbook.md) is the way from an empty AWS account to the running app**, with the exact command for each step; this list says what must be true on the day and in which order. The commands shown here are the plain ones, as on a computer that reaches the database. On AWS the database is private, so read [On AWS](#on-aws) before you start: it says which runbook step does each of them.
+Production is on GCP Cloud Run with the database at Supabase, described in Terraform. **[gcp-runbook.md](gcp-runbook.md) is the way from nothing to the running app**, with the exact command for each step; this list says what must be true on the day and in which order. The commands shown here are the plain ones, as on a computer with the scripts and the database address. On Cloud Run the scripts run as jobs, so read [On GCP with Supabase](#on-gcp-with-supabase) before you start: it says which runbook step does each of them. The AWS shape written before stays in the repository, unapplied: [aws-runbook.md](aws-runbook.md) and [On AWS](#on-aws) below.
 
-"Not verified" marks what the two reports behind this list (the production plan and the host comparison) could not confirm. Nothing was ever run on AWS. Treat such a line as something to try, not as a fact.
+"Not verified" marks what the two reports behind this list (the production plan and the host comparison) could not confirm. Nothing was ever run on GCP, on Supabase or on AWS. Treat such a line as something to try, not as a fact.
 
 ## Before the day
 
-- [ ] Parts A to D of [aws-runbook.md](aws-runbook.md) are done: the account, the state bucket, the domain, the Google client, the GitHub environment `production`, `terraform apply`, and the secret values in Parameter Store. The public address of the app (`https://…`) is called `<PUBLIC_ORIGIN>` below.
+- [ ] Parts A to H of [gcp-runbook.md](gcp-runbook.md) are done: the GCP project with billing upgraded and a budget alert, the state bucket, the Supabase project, the Google client, `terraform apply`, the secret values in Secret Manager, the GitHub environment `production`, and the domain. The public address of the app (`https://…`) is called `<PUBLIC_ORIGIN>` below.
 - [ ] Nothing to install for the database: `pg_dump` and `psql` are in the image, and the dumps go to the bucket that Terraform made.
 
 ## The steps
@@ -41,7 +41,7 @@ Production is on AWS, described in Terraform. **[aws-runbook.md](aws-runbook.md)
 
 ### Server
 
-- [ ] **8. Settings entered** in Parameter Store, from the table in [production-settings.md](production-settings.md): `DATABASE_URL` (as `ekakeibo_app`, the server's role), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_ORIGIN`, and `HOST`, `PORT`, `TRUSTED_PROXIES`, which the helper on the machine sets. The owner role's address is not a setting of the server.
+- [ ] **8. Settings entered** in Secret Manager, from the table in [production-settings.md](production-settings.md): `DATABASE_URL` (as `ekakeibo_app`, the server's role), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_ORIGIN`, and `HOST`, `PORT`, `TRUSTED_PROXIES`, which the helper on the machine sets. The owner role's address is not a setting of the server.
 - [ ] **9. Build and start** the commit of step 1: `pnpm build`, then `pnpm start`. If the build runs where there is no git folder, give it `APP_COMMIT=<hash>`. A missing or malformed setting stops the start with a message that names it.
 - [ ] **10. The health answer shows the commit and the migration:**
 
@@ -49,7 +49,7 @@ Production is on AWS, described in Terraform. **[aws-runbook.md](aws-runbook.md)
   curl -s <PUBLIC_ORIGIN>/api/health
   ```
 
-  Expect `"server":"ok"`, `"database":"ok"`, `"commit"` equal to the hash of step 1, and `"migration"` equal to the highest number in `migrations/` (today `0495`).
+  Expect `"server":"ok"`, `"database":"ok"`, `"commit"` equal to the hash of step 1, and `"migration"` equal to the highest number in `migrations/` (today `0496`).
 - [ ] **11. A signed-out request is refused:**
 
   ```bash
@@ -90,7 +90,7 @@ Nothing real is in the database yet. Everything in this part is actually done, n
 
   On a server that already has the two roles, give the passwords they have: the rehearsal sets them.
 - [ ] **13f. One way back tried:** deploy the same commit a second time, or the one before, and repeat steps 10 and 11.
-- [ ] **13g. Restore to a point in time tried once** (see [On AWS](#on-aws)).
+- [ ] **13g. Restore to a point in time tried once.** On AWS only (see [On AWS](#on-aws)). Supabase's free plan has none: skip it.
 
 ### Real data
 
@@ -105,7 +105,7 @@ Nothing real is in the database yet. Everything in this part is actually done, n
 
   Drop the second database of step 13d, and delete `rehearsal.sql`. Repeat step 10, then sign in once each: the loader needs you to be in the database.
 - [ ] **15. Real data, with the sheet loader, last.** Stop editing the sheet, export it, and follow [load-from-sheet.md](load-from-sheet.md) from start to end: the dry run until the profile is right, a load into a scratch database, then the real load. It is kept only when it prints `Everything matches. The load is written.` Take a backup right after (step 13c with a new file name), then delete the snapshot.
-- [ ] **15b. Or: real data from another eKakeibo, as one file.** Instead of step 15, when the books are already in an eKakeibo (for example a local one that the sheet was loaded into). Not tried on AWS.
+- [ ] **15b. Or: real data from another eKakeibo, as one file.** Instead of step 15, when the books are already in an eKakeibo (for example a local one that the sheet was loaded into). Not tried on GCP or AWS.
   1. There, each of you: More, Import and export, "Download everything". The file is readable by anybody who has it: keep it out of the repository.
   2. Here the database is migrated and blank (step 14), and `pnpm people allow` was run for each address.
   3. Sign in here. More, Import and export, choose the file, read what it holds, Confirm. Every line of the table afterwards must say "Matches".
@@ -117,16 +117,37 @@ Nothing real is in the database yet. Everything in this part is actually done, n
 ## Every deploy after that
 
 - [ ] Steps 1 and 3 for the new commit, on `main`.
-- [ ] Start the workflow `v2-deploy` with the action `deploy` and approve it (runbook, step 24). It refuses a commit on which the three suites are not green, takes the backup, rehearses the pending migrations on a restored copy inside AWS, migrates as the owner role, starts the new image and checks the health answer. It stops at the first failure.
+- [ ] Start the workflow `v2-deploy-gcp` with the action `deploy` and approve it ([gcp-runbook.md](gcp-runbook.md), step 33). It refuses a commit on which the three suites are not green, takes the backup, rehearses the pending migrations on a restored copy inside the job's own container, migrates as the owner role, starts the new image and checks the health answer. It stops at the first failure.
 - [ ] Steps 10 and 11.
 
 ## How to go back
 
-- **The app is wrong, no migration ran, or the old version still works with the new tables:** the workflow `v2-deploy` with the action `rollback` and the tag of an earlier image (runbook, part J), then step 10. The health answer names the commit that is live.
+- **The app is wrong, no migration ran, or the old version still works with the new tables:** the workflow `v2-deploy-gcp` with the action `rollback` and the tag of an earlier image ([gcp-runbook.md](gcp-runbook.md), part M), then step 10. The health answer names the commit that is live.
 - **A migration failed:** nothing changed, its transaction was undone, and the old version keeps running. Fix it and rehearse again.
-- **Data is damaged:** load the dump taken before the deploy into a new, empty database (runbook, part H); entries made since that dump are lost. Or restore RDS to a minute before the damage (runbook, part I).
+- **Data is damaged:** load the dump taken before the deploy into the emptied database ([gcp-runbook.md](gcp-runbook.md), part L); entries made since that dump are lost. Supabase's free plan cannot go back to a point in time.
+
+## On GCP with Supabase
+
+A Cloud Run service and four Cloud Run jobs from one image, and PostgreSQL on Supabase's free plan behind its pooler, built by `v2/infra/terraform-gcp` and by hand at Supabase. **None of it was ever applied or run.** The runbook below is [gcp-runbook.md](gcp-runbook.md). How each step above is done there:
+
+- **There is no machine and no shell.** Steps 6, 7, 12, 13c to 13e and 14 are not run with `pnpm` but as Cloud Run jobs started from your computer with `gcloud`; a job gets its settings from Secret Manager, so no address or password is typed. What a job printed is read from the log (runbook, part I).
+- **Step 5, Google:** runbook, step 13.
+- **Step 6, roles:** runbook, step 29. Supabase's user `postgres` is the admin user. What only the first run shows: [production-roles.md](production-roles.md), "On Supabase".
+- **Step 7, migrations:** the first time by hand (runbook, step 30), afterwards by the deploy workflow.
+- **Step 8, settings:** runbook, step 19, with a hidden prompt. Terraform sets `HOST=0.0.0.0` and `TRUSTED_PROXIES=1`, and Cloud Run sets `PORT`. After step 13a, `people log` must show your real address (runbook, step 35).
+- **Step 9, build and start:** not `pnpm build` and `pnpm start`. The deploy workflow builds the image on GitHub and starts it on Cloud Run (runbook, steps 27, 28 and 33).
+- **Step 12, people:** runbook, steps 31 and 32.
+- **Steps 13a to 13f, the dress rehearsal:** runbook, step 35 and part J. The free plan has one database, so the restore of step 13d goes into the same database after it was emptied: the made-up books must come back from the dump. The rehearsal of step 13e runs on a PostgreSQL inside the job's own container.
+- **Step 13g:** not on Supabase's free plan. The nightly dump, kept 90 nights, is the way back.
+- **Step 14, emptying:** in Supabase's SQL Editor, then the migrate job and the people again (runbook, steps 40 and 44).
+- **Step 15, the sheet loader:** on your computer, which reaches Supabase's pooler; the scratch database is the local one (runbook, step 45a). **Step 15b:** in the browser (runbook, step 45b).
+- **A backup** runs every night at 09:00 UTC and before every deploy.
+- **The domain** stays at Route 53; the records are added by hand (runbook, part H).
+- **Cost:** 0 USD a month expected, partly **not verified** (runbook, part P).
 
 ## On AWS
+
+Not the host: the owner chose GCP with Supabase. This part describes the AWS shape that stays in the repository, and "runbook" in it means [aws-runbook.md](aws-runbook.md).
 
 One small machine (Caddy for TLS, the app as a container) and RDS PostgreSQL on a private network, built by `v2/infra/terraform`. **None of it was ever applied or run.** How each step above is done there:
 
