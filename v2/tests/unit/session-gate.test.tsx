@@ -53,7 +53,7 @@ test('shows only the empty frame until the first answer', async () => {
   expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
   expect(screen.queryByRole('heading')).toBeNull()
 
-  await settle(() => sessionRequests[0]!.answer({ person: null, signInUrl: '/api/sign-in' }))
+  await settle(() => sessionRequests[0]!.answer({ person: null, signInMethods: [{ id: 'google', label: 'Google', url: '/api/sign-in' }] }))
   expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy()
 })
 
@@ -101,7 +101,7 @@ test('the page stays in place while the server is asked again and cannot be reac
 
   // The first answer still replaces the page.
   await pass(15_000)
-  await settle(() => sessionRequests.at(-1)!.answer({ person: null, signInUrl: '/api/sign-in' }))
+  await settle(() => sessionRequests.at(-1)!.answer({ person: null, signInMethods: [{ id: 'google', label: 'Google', url: '/api/sign-in' }] }))
   expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy()
   expect(screen.queryByRole('searchbox')).toBeNull()
 })

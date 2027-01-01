@@ -18,8 +18,13 @@ export interface SignInContext {
   trustedProxies: number
 }
 
-/** A way to sign in: where the app sends the visitor, and the routes behind that. */
+/**
+ * A way to sign in: its provider name as signIn() gets it ('google'), what the sign-in screen calls
+ * it ('Google'), where the app sends the visitor, and the routes behind that.
+ */
 export interface SignInMethod {
+  id: string
+  label: string
   url: string
   addRoutes: (app: Hono, context: SignInContext) => void
 }

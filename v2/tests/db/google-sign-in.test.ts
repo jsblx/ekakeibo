@@ -54,13 +54,15 @@ const fakeFetch = ((input: string | URL | Request, init?: RequestInit) => {
 let t: TestApp
 beforeAll(async () => {
   t = await createTestApp({
-    signInMethod: googleSignIn({
-      clientId: CLIENT_ID,
-      clientSecret: CLIENT_SECRET,
-      publicOrigin: ORIGIN,
-      fetch: fakeFetch,
-      now: () => NOW,
-    }),
+    signInMethods: [
+      googleSignIn({
+        clientId: CLIENT_ID,
+        clientSecret: CLIENT_SECRET,
+        publicOrigin: ORIGIN,
+        fetch: fakeFetch,
+        now: () => NOW,
+      }),
+    ],
   })
   await t.owner.query(`insert into ekakeibo.allowed_emails values ('listed@example.com')`)
 })
@@ -146,7 +148,10 @@ async function expectNothing(browser: Browser, response: Response) {
 test('a signed-out visitor gets nothing, and is sent to Google', async () => {
   const browser = new Browser()
   expect(await browser.getsData()).toBe(false)
-  expect(await (await browser.request('/api/session')).json()).toEqual({ person: null, signInUrl: GOOGLE_SIGN_IN_URL })
+  expect(await (await browser.request('/api/session')).json()).toEqual({
+    person: null,
+    signInMethods: [{ id: 'google', label: 'Google', url: GOOGLE_SIGN_IN_URL }],
+  })
 
   const { response, to } = await browser.start()
   expect(to.origin + to.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')

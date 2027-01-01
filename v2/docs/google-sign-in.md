@@ -2,6 +2,8 @@
 
 The built server (`pnpm build`, then `pnpm start`) lets people in only through Google, and only those on the list of allowed addresses. It does not start without the three settings below. Local development (`pnpm dev`, `pnpm phone`, the tests) keeps its test-only sign-in and needs none of this.
 
+Google is one entry in a list of sign-in methods, and today the only one. [sign-in.md](sign-in.md) describes that structure and what adding a second method would need.
+
 The server does the whole exchange with Google itself: the browser is sent to Google, comes back with a code, and the server swaps that code for a signed answer and checks it (signature, issuer, audience, expiry, a verified email address). The page loads no script from Google. So Google needs a **redirect URI**, not a "JavaScript origin" as V1's button does.
 
 Below, `<PUBLIC_ORIGIN>` is the public address of the app, such as `https://money.example.com`: `https`, no path, no slash at the end.

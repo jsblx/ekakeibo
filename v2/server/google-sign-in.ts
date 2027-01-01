@@ -142,6 +142,8 @@ export function googleSignIn({ clientId, clientSecret, publicOrigin, fetch: fetc
     )
 
   return {
+    id: 'google',
+    label: 'Google',
     url: GOOGLE_SIGN_IN_URL,
     addRoutes(app, context) {
       app.get(GOOGLE_SIGN_IN_URL, (c) => {

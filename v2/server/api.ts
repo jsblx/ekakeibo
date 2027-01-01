@@ -33,7 +33,7 @@ export interface PersonRoutes {
  * The routes behind sign-in. Every query names the person it is for, as if there were no row level
  * security, which then checks the same again in the database.
  */
-export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: string | null) {
+export function addApiRoutes(app: Hono, context: SignInContext, signInMethods: SessionInfo['signInMethods']) {
   const { database, trustedProxies } = context
 
   const limitBody = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: 'too_large' }, 413) })
@@ -92,7 +92,7 @@ export function addApiRoutes(app: Hono, context: SignInContext, signInUrl: strin
           return rows[0]!
         })
       : null
-    return c.json({ person: done?.result ?? null, signInUrl } satisfies SessionInfo)
+    return c.json({ person: done?.result ?? null, signInMethods } satisfies SessionInfo)
   })
 
   app.post('/api/sign-out', async (c) => {
