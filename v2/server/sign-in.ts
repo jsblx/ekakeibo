@@ -31,21 +31,24 @@ export const sessionToken = (c: Context) => getCookie(c, SESSION_COOKIE)
 export const clearSessionCookie = (c: Context) => deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true })
 
 /**
- * The end of every way to sign in: limits, the list of addresses, the log and the session. `prove`
- * says whether the visitor has shown that the address is theirs; it is not asked over the limit.
+ * The end of every way to sign in: limits, the list of addresses, the log and the session. `provider`
+ * names the way ('google') and `subject` is that provider's own id for the account. `prove` says
+ * whether the visitor has shown that the account and the address are theirs; it is not asked over
+ * the limit.
  */
 export async function signIn(
   c: Context,
   { database, trustedProxies }: SignInContext,
-  claim: { email: string; name?: string },
+  claim: { provider: string; subject: string; email: string; name?: string },
   prove: () => boolean,
 ): Promise<SignInOutcome> {
   const address = addressOf(c, trustedProxies)
   const userAgent = c.req.header('User-Agent') ?? null
   const email = normalizeEmail(claim.email)
   const log = (outcome: SignInOutcome) =>
-    database.query('select ekakeibo.log_sign_in($1, $2, $3, $4)', [
+    database.query('select ekakeibo.log_sign_in($1, $2, $3, $4, $5)', [
       outcome,
+      claim.provider,
       email ?? claim.email.replaceAll('\0', ''),
       address,
       userAgent,
@@ -64,8 +67,8 @@ export async function signIn(
 
   const token = randomBytes(32).toString('base64url')
   const { rows } = await database.query<{ started: boolean }>(
-    'select ekakeibo.start_session($1, $2, $3, $4, $5) as started',
-    [email, claim.name?.trim() || email.split('@')[0], hashToken(token), address, userAgent],
+    'select ekakeibo.start_session($1, $2, $3, $4, $5, $6, $7) as started',
+    [claim.provider, claim.subject, email, claim.name?.trim() || email.split('@')[0], hashToken(token), address, userAgent],
   )
   if (!rows[0]?.started) return 'not_listed'
 

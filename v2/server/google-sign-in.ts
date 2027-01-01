@@ -48,6 +48,7 @@ interface Options extends GoogleSettings {
 interface Claims {
   iss?: unknown
   aud?: unknown
+  sub?: unknown
   exp?: unknown
   nonce?: unknown
   email?: unknown
@@ -93,6 +94,8 @@ export function googleSignIn({ clientId, clientSecret, publicOrigin, fetch: fetc
       verify('RSA-SHA256', Buffer.from(`${head}.${body}`), createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(signature ?? '', 'base64url')) &&
       ISSUERS.includes(claims.iss as string) &&
       claims.aud === clientId &&
+      typeof claims.sub === 'string' &&
+      !!claims.sub &&
       typeof claims.exp === 'number' &&
       claims.exp * 1000 > now() &&
       typeof claims.nonce === 'string' &&
@@ -182,7 +185,13 @@ export function googleSignIn({ clientId, clientSecret, publicOrigin, fetch: fetc
           await signIn(
             c,
             context,
-            { email: claims.email, name: typeof claims.name === 'string' ? claims.name : undefined },
+            {
+              provider: 'google',
+              // Google's own id for the account, which stays the same when the address changes.
+              subject: typeof claims.sub === 'string' ? claims.sub : '',
+              email: claims.email,
+              name: typeof claims.name === 'string' ? claims.name : undefined,
+            },
             () => valid,
           )
         }

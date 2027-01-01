@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { Context } from 'hono'
 import { html } from 'hono/html'
+import { normalizeEmail } from '../server/input.ts'
 import { sessionToken, signIn, type SignInContext, type SignInMethod, type SignInOutcome } from '../server/sign-in.ts'
 
 export const URL_PATH = '/api/local-sign-in'
@@ -37,10 +38,13 @@ export async function signInWithoutAsking(c: Context, context: SignInContext) {
   if (c.req.method !== 'GET' || !isStart) return undefined
   const token = sessionToken(c)
   if (token && (await context.database.asPerson(token, () => Promise.resolve(true)))) return undefined
-  if ((await signIn(c, context, { email: OPEN_AS }, () => true)) !== 'signed_in') return undefined
+  if ((await signIn(c, context, localClaim(OPEN_AS), () => true)) !== 'signed_in') return undefined
   c.header('Cache-Control', 'no-store')
   return c.redirect(c.req.path + new URL(c.req.url).search, 307)
 }
+
+/** This sign-in has no accounts of its own: the address is the id. */
+const localClaim = (email: string) => ({ provider: 'local', subject: normalizeEmail(email) ?? '', email })
 
 function sameText(a: string, b: string) {
   const [left, right] = [Buffer.from(a), Buffer.from(b)]
@@ -97,7 +101,7 @@ export function localSignIn({
         const outcome = await signIn(
           c,
           context,
-          { email: text('email') },
+          localClaim(text('email')),
           () => isCode(text('code').trim()),
         )
         if (outcome === 'signed_in') return c.redirect('/', 303)

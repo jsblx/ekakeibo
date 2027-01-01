@@ -99,7 +99,8 @@ class Browser {
       {
         iss: 'https://accounts.google.com',
         aud: CLIENT_ID,
-        sub: '1234567890',
+        // Google's id for the account: one for each address here.
+        sub: `sub-${String(claims.email).toLowerCase()}`,
         iat: NOW / 1000 - 10,
         exp: NOW / 1000 + 3600,
         nonce: to.searchParams.get('nonce'),
@@ -202,6 +203,27 @@ test('a listed address is signed in', async () => {
   expect(keyRequests).toBe(asked)
 })
 
+test('the person is known by the sub of Google, and the session says which identity opened it', async () => {
+  await t.owner.query(`insert into ekakeibo.allowed_emails values ('sub@example.com')`)
+  const identities = async () =>
+    (
+      await t.owner.query<Record<string, unknown>>(
+        `select i.provider, i.subject, i.email, p.email as person,
+           (select count(*)::int from ekakeibo.sessions s where s.identity_id = i.id and s.person_id = i.person_id) as sessions
+         from ekakeibo.identities i join ekakeibo.people p on p.id = i.person_id
+         where p.email = 'sub@example.com' order by i.created_at`,
+      )
+    ).rows
+  await new Browser().signIn({ email: 'sub@example.com', sub: 'google-account-1' })
+  const first = { provider: 'google', subject: 'google-account-1', email: 'sub@example.com', person: 'sub@example.com', sessions: 1 }
+  expect(await identities()).toEqual([first])
+  // Again: the same person and the same identity, with one more session.
+  await new Browser().signIn({ email: 'sub@example.com', sub: 'google-account-1' })
+  expect(await identities()).toEqual([{ ...first, sessions: 2 }])
+  const { rows } = await t.owner.query(`select provider from ekakeibo.sign_in_log where email = 'sub@example.com'`)
+  expect(rows).toEqual([{ provider: 'google' }, { provider: 'google' }])
+})
+
 test('a correctly signed token for an address not on the list gets nothing, and is in the log', async () => {
   const browser = new Browser()
   await expectNothing(browser, await browser.signIn({ email: 'not-listed@example.com' }))
@@ -216,6 +238,9 @@ describe('a token that fails a check gets nothing, also for a listed address, an
     ['from a wrong issuer', { iss: 'https://accounts.example.com' }],
     ['with email_verified false', { email_verified: false }],
     ['with email_verified as text', { email_verified: 'true' }],
+    ['without a sub', { sub: undefined }],
+    ['with an empty sub', { sub: '' }],
+    ['with a sub that is no text', { sub: 1234567890 }],
     ['with the nonce of another sign-in', { nonce: 'another' }],
   ])('%s', async (name, claims, options) => {
     const email = `${name.replaceAll(/\W+/g, '-')}@example.com`

@@ -49,7 +49,7 @@ Production is on GCP Cloud Run with the database at Supabase, described in Terra
   curl -s <PUBLIC_ORIGIN>/api/health
   ```
 
-  Expect `"server":"ok"`, `"database":"ok"`, `"commit"` equal to the hash of step 1, and `"migration"` equal to the highest number in `migrations/` (today `0496`).
+  Expect `"server":"ok"`, `"database":"ok"`, `"commit"` equal to the hash of step 1, and `"migration"` equal to the highest number in `migrations/` (today `0497`).
 - [ ] **11. A signed-out request is refused:**
 
   ```bash
