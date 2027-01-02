@@ -114,12 +114,12 @@ Where the production files are:
 - `infra/terraform-gcp/`: the GCP infrastructure: the Cloud Run service and jobs, the nightly backup's scheduler, the dump bucket, the image registry, the names in Secret Manager, the domain mapping, the DNS zone of the app's own name and the keyless sign-in for GitHub. The zone of the domain itself is the owner's, by hand, and is in no repository. The Supabase database is not in it. Its `README.md` lists the variables and outputs. Only placeholders are committed; `terraform.tfvars` and `backend.hcl` are ignored by git.
 - `Dockerfile`: the image of the built server and the operational scripts. `pnpm test:image` builds and tries it; it needs the `docker` command and is not part of `pnpm check`. `scripts/job.ts` is the scripts as one command of the image, which Cloud Run runs as jobs: [`docs/production-settings.md`](docs/production-settings.md).
 - `../.github/workflows/v2-deploy-gcp.yml`: the deploy, the rollback and the first image. Started by hand only, and it waits for the owner's approval in the GitHub environment `production`.
-- [`docs/gcp-runbook.md`](docs/gcp-runbook.md): the owner's steps from nothing to the running app on their own domain, with the rehearsal, restore, rollback and cost. [`docs/go-live.md`](docs/go-live.md): the checklist for the day.
+- The owner's steps for setting up and deploying (from nothing to the running app on their own domain, with the rehearsal, restore, rollback and cost) are kept by the owner outside the repository. [`docs/go-live.md`](docs/go-live.md): the checklist for the day.
 - Kept, unapplied and unused: `infra/terraform/` (the AWS infrastructure and the helper for its machine, `files/ekakeibo.sh`), `../.github/workflows/v2-deploy.yml` and [`docs/aws-runbook.md`](docs/aws-runbook.md).
 
 ## Not built yet
 
-- Production on GCP with Supabase is written but never applied or run: no `terraform plan` or `apply`, no Supabase project, no run of the deploy workflow or of a Cloud Run job, no sign-in with the real Google. The owner does that with [`docs/gcp-runbook.md`](docs/gcp-runbook.md), which marks every step that nobody has tried.
+- Production on GCP with Supabase is written but never applied or run: no `terraform plan` or `apply`, no Supabase project, no run of the deploy workflow or of a Cloud Run job, no sign-in with the real Google. The owner does that with their own steps for setting up and deploying, which are kept outside the repository.
 
 The built server (`pnpm build`, `pnpm start`) listens on 127.0.0.1 unless `HOST` says otherwise. Add an item here when something is decided but not built, and remove it when it is.
 

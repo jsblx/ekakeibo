@@ -14,8 +14,9 @@ name: v2-deploy-gcp
 # another commit, start the run from a tag on it.
 #
 # Before the first deploy: "image only", which also puts the image into the jobs; then the owner
-# runs the roles and the first migration by hand as Cloud Run jobs (the runbook). A deploy needs a
-# database that the backup can read.
+# runs the roles and the first migration by hand as Cloud Run jobs (the owner's steps for setting
+# up and deploying, kept outside the repository). A deploy needs a database that the backup can
+# read.
 on:
   workflow_dispatch:
     inputs:
