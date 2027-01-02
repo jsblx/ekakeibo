@@ -119,7 +119,7 @@ Where the production files are:
 
 ## Not built yet
 
-- Production on GCP with Supabase is written but never applied or run: no `terraform plan` or `apply`, no Supabase project, no run of the deploy workflow or of a Cloud Run job, no sign-in with the real Google. The owner does that with their own steps for setting up and deploying, which are kept outside the repository.
+- Production on GCP with Supabase is written but never applied or run: no `terraform plan` or `apply`, no run of the deploy workflow or of a Cloud Run job, no sign-in with the real Google. The Supabase project does exist: the owner made it by hand, outside Terraform. The owner does the rest with their own steps for setting up and deploying, which are kept outside the repository.
 
 The built server (`pnpm build`, `pnpm start`) listens on 127.0.0.1 unless `HOST` says otherwise. Add an item here when something is decided but not built, and remove it when it is.
 
