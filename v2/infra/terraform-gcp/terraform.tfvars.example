@@ -6,3 +6,8 @@ domain_name       = "money.example.com"
 # Defaults, shown for reference.
 # region    = "us-west1"
 # image_tag = ""
+
+# More names under domain_name, if any. Here: preview.money.example.com.
+# extra_names = {
+#   preview = { type = "CNAME", rrdatas = ["ghs.googlehosted.com."] }
+# }

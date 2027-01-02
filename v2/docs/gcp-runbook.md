@@ -61,8 +61,9 @@ steps it points to are done.
 - **The Squarespace domains page.**
   https://account.squarespace.com/domains
   in the browser, signed in to
-  Squarespace. The DNS records of the
-  domain are there (step 23).
+  Squarespace. The domain is registered
+  there; its DNS records are not (steps
+  23 and 23a).
 - **GitHub.** The page of this
   repository at https://github.com in
   the browser, signed in. The steps use
@@ -172,12 +173,14 @@ What runs in the end:
     only** (they go into an address),
     30 or more long.
   - The name for the app: a subdomain
-    such as `app.example.com`, or the
+    such as `app.example.com`, not the
     bare domain `example.com`. Below it
     is YOUR-DOMAIN, and `example.com`
     is the domain it belongs to.
   - Your sign-in to Squarespace, where
-    the domain and its DNS are.
+    the domain is registered, and to
+    where its DNS is run today if that
+    is elsewhere (step 23).
   - The two Google addresses that may
     sign in to the app.
 
@@ -525,11 +528,10 @@ All of part E runs in the terminal, in
   successfully initialized!`
 
 - [ ] **16. Prove the domain first.**
-  **Where:** the browser: Search Console
-  and the Squarespace domains page. Do
-  step 24
-  of part H now, then come back. Without
-  it the apply is refused at the domain
+  **Where:** as the steps say. Do steps
+  23, 23a and 24 of part H now, then
+  come back. Without the proof of step
+  24 the apply is refused at the domain
   mapping.
 
 - [ ] **17. Plan.** (not tried)
@@ -753,79 +755,260 @@ git, a task or a chat.
 
 ## H. The domain
 
-The DNS of your domain is at
-Squarespace and stays there. Nothing
-moves to Google. Two things happen, in
-this order:
+DNS has two levels, by the owner's
+decision of 1 January 2027.
 
-1. **Google wants proof that the
-   domain is yours.** It gives you a
-   line of text. You put it into the
-   DNS of the domain as a TXT record.
-   Only the holder of a domain can do
-   that, so Google then believes you.
-   This is needed once, before
-   `terraform apply`.
-2. **The name of the app is pointed at
-   Google.** `terraform apply` tells
-   Cloud Run to serve the app under
-   YOUR-DOMAIN: this is the "domain
-   mapping". It answers with the
-   records to add. You add them by
-   hand at Squarespace.
-   - For a subdomain such as
-     `app.example.com`: **one CNAME**
-     record, to `ghs.googlehosted.com`.
-     A CNAME says "this name is
-     another name for that one".
-   - For the bare domain
-     `example.com`: the **A and AAAA
-     records** that Google lists,
-     which are plain addresses. DNS
-     does not allow a CNAME at the top
-     of a domain, so Squarespace
-     cannot put one there.
+1. **The domain itself**, `example.com`.
+   Its records are in one zone at Google
+   (Cloud DNS) that you make and change
+   by hand, in a GCP project of its own.
+   It is in no app's repository, and
+   nothing automated ever holds a right
+   on it. It holds what belongs to the
+   whole domain (mail, proofs of
+   ownership) and one record for each
+   app, which hands the app's name down.
+2. **Each app's own name**, such as
+   `app.example.com`, and everything
+   under it. That is a zone of the app's
+   own, made by the app's Terraform. The
+   app changes it without you.
 
-After that Google gets the certificate
-for `https` by itself and renews it by
-itself. You install nothing.
+Squarespace stays the place where the
+domain is registered and billed. It
+holds no records any more: it only says
+which name servers answer for the
+domain. The records are not kept there
+because Squarespace has no usable
+command line, so every new address would
+wait for your hands.
 
-**Domain mapping is a Preview feature
-of Cloud Run.** Google calls it not
+What happens, in this order:
+
+1. **See where the DNS of the domain is
+   run today** (step 23).
+2. **The domain's zone, by hand, once**
+   for the domain and all its apps (step
+   23a): make the zone at Google, copy
+   the old records into it, point
+   Squarespace at it.
+3. **Google wants proof that the domain
+   is yours** (step 24), once. It gives
+   you a line of text, and you put it
+   into the domain's zone as a TXT
+   record. Only the holder of a domain
+   can do that, so Google then believes
+   you. Before `terraform apply`.
+4. **One hand-down record for the app**
+   (step 25), once for each app, after
+   `terraform apply`: an NS record in
+   the domain's zone that says "for
+   `app.example.com` and everything
+   under it, ask the app's zone".
+5. **The rest is the app's.** `terraform
+   apply` has made the app's zone and
+   put into it the records that point
+   YOUR-DOMAIN at Cloud Run (the "domain
+   mapping"). Google gets the
+   certificate for `https` by itself and
+   renews it by itself. You install
+   nothing.
+
+**Domain mapping is a Preview feature of
+Cloud Run.** Google calls it not
 production-ready and may change it. It
-is the free way; for two people that
-is the choice the owner made (option J
-of the host comparison). If it
-disappoints, the other ways are named
-in that comparison.
+is the free way; for two people that is
+the choice the owner made (option J of
+the host comparison). If it disappoints,
+the other ways are named in that
+comparison.
 
-- [ ] **23. Find the DNS settings at
-  Squarespace.** (not tried) **Where:**
+- [ ] **23. Check where your domain's
+  DNS is run.** (not tried) **Where:**
   the Squarespace domains page, in the
   browser. Open
   https://account.squarespace.com/domains
   and sign in. Click the name
-  `example.com` in the list. In the
-  menu on the left click **DNS**, then
-  **DNS Settings**. The page that opens
-  lists the records of the domain.
-  Scroll down to the part **Custom
-  records**: every record below is made
-  there with the button **Add record**.
-  Keep the tab open.
+  `example.com` in the list. In the menu
+  on the left click **DNS**, then
+  **Domain Nameservers**. The page shows
+  one of two things:
 
-  If the page says that the domain uses
-  other nameservers and shows no
-  records, the DNS is not at
-  Squarespace: stop and ask, the
-  records then go where the nameservers
-  are.
+  - **Squarespace's own name servers**,
+    and **DNS Settings** in the same
+    menu lists the records of the
+    domain: the DNS is run at
+    Squarespace.
+  - **Custom name servers**, and no
+    records: the DNS is run elsewhere,
+    and the names say where. Names with
+    `awsdns` in them are AWS Route 53,
+    where this domain was before. Names
+    that end in `googledomains.com` are
+    Cloud DNS at Google: if they are
+    those of step 23a d, that step is
+    done.
+
+  Write down which it is: that place is
+  "the old provider" in step 23a.
+
+  **Switching name servers drops every
+  record the old provider held.** The
+  new servers know only what you put
+  into them. A mail record (MX) that is
+  missing means mail does not arrive. So
+  step 23a copies first and switches
+  last.
+
+- [ ] **23a. The domain's zone, by hand,
+  once.** (not tried) **Where:** the
+  Google Cloud console and Terminal, the
+  old provider's page, and the
+  Squarespace domains page. Once for the
+  domain: a second app starts at step 24
+  or 25.
+
+  **a. A project of its own.** In the
+  Google Cloud console, as in step 3:
+  **New project**, with a name such as
+  `domains`. Write down its id:
+  YOUR-DOMAIN-PROJECT. It is not the
+  project of the app, so the app's
+  Terraform and the app's accounts never
+  come near it. If the console asks for
+  a billing account, choose the same
+  one. Then, in the terminal, in any
+  folder:
+
+  ```bash
+  gcloud services enable dns.googleapis.com \
+    --project YOUR-DOMAIN-PROJECT
+  ```
+
+  Prints: `Operation … finished
+  successfully.`
+
+  **b. The zone.** Choose a name for it,
+  such as `example-com`: DOMAIN-ZONE.
+  Mind the dot at the end of
+  `example.com.`
+
+  ```bash
+  gcloud dns managed-zones create DOMAIN-ZONE \
+    --project YOUR-DOMAIN-PROJECT \
+    --dns-name example.com. \
+    --description "The domain itself. By hand only."
+  ```
+
+  Prints: `Created
+  […/managedZones/DOMAIN-ZONE].`
+
+  **c. Copy the old records.** Open the
+  list of records at the old provider.
+  At Route 53: the AWS console, **Route
+  53**, **Hosted zones**, `example.com`.
+  At Squarespace: **DNS**, **DNS
+  Settings**. Copy every record, except:
+
+  - the NS and SOA records of
+    `example.com` itself: the new zone
+    has its own;
+  - an old record for YOUR-DOMAIN, the
+    name of the app: step 25 takes its
+    place;
+  - at Squarespace, the block of
+    Squarespace's own records
+    (**Squarespace Defaults** or
+    similar), unless a Squarespace site
+    runs on the domain.
+
+  Look above all for mail and proofs:
+  every `MX` record, and every `TXT`
+  record (a line that begins with
+  `v=spf1`, names that begin with
+  `_dmarc` or end in `_domainkey`, lines
+  that begin with
+  `google-site-verification=` or another
+  service's name), and every `CNAME` a
+  mail or other service asked for.
+
+  One command for each name and type.
+  Two examples, a mail record and a text
+  record of the domain itself:
+
+  ```bash
+  gcloud dns record-sets create example.com. \
+    --project YOUR-DOMAIN-PROJECT \
+    --zone DOMAIN-ZONE \
+    --type MX --ttl 3600 \
+    --rrdatas "10 mail.example.net."
+  gcloud dns record-sets create example.com. \
+    --project YOUR-DOMAIN-PROJECT \
+    --zone DOMAIN-ZONE \
+    --type TXT --ttl 3600 \
+    --rrdatas '"v=spf1 include:example.net ~all"'
+  ```
+
+  Prints, each: a line with the name,
+  the type and the value. Every name
+  ends in a dot, also inside a value. A
+  text value stands in double quotes
+  inside single quotes. A name that has
+  several values of one type gets them
+  in one command, with commas between
+  them.
+
+  Then compare, line by line, with the
+  list at the old provider:
+
+  ```bash
+  gcloud dns record-sets list \
+    --project YOUR-DOMAIN-PROJECT \
+    --zone DOMAIN-ZONE
+  ```
+
+  **d. The zone's name servers.**
+
+  ```bash
+  gcloud dns managed-zones describe DOMAIN-ZONE \
+    --project YOUR-DOMAIN-PROJECT \
+    --format 'value(nameServers)'
+  ```
+
+  Prints: four names such as
+  `ns-cloud-a1.googledomains.com.`
+
+  **e. Point Squarespace at them.** On
+  the Squarespace domains page,
+  `example.com`, **DNS**, **Domain
+  Nameservers**: choose **Use custom
+  nameservers**, type the four names,
+  without the dot at the end, in place
+  of what is there, and save. If
+  **DNSSEC** in the same menu is
+  switched on, switch it off first: the
+  new zone does not sign, and the domain
+  would stop answering.
+
+  **f. Check.** In the terminal:
+
+  ```bash
+  dig +short NS example.com
+  dig +short MX example.com
+  ```
+
+  Prints: the four names of **d**, then
+  the mail record as it was. The switch
+  mostly shows within an hour and can
+  take two days. Keep the old provider's
+  zone for some days, then delete it
+  there: Route 53 bills a zone every
+  month.
 
 - [ ] **24. The proof.** (not tried)
-  **Where:** the browser, in two tabs:
-  Google's Search Console and the
-  Squarespace domains page. Nothing is typed in the
-  terminal. Before step 17.
+  **Where:** the browser, in Google's
+  Search Console, and Terminal. After
+  step 23a, before step 17.
 
   **a. Start it, at Google.** Open
   https://search.google.com/search-console,
@@ -845,8 +1028,10 @@ in that comparison.
   In the left box, **Domain**, type
   `example.com`: the bare domain,
   without `https://` and without `www`,
-  also when the app gets a subdomain.
-  Click **Continue**.
+  though the app gets a subdomain. Click
+  **Continue**. If the domain is proven
+  already (for an earlier app, with the
+  same Google account), go to **e**.
 
   **b. Where the record comes from.** A
   window opens: "Verify domain ownership
@@ -859,31 +1044,34 @@ in that comparison.
   the record you add. It is no secret.
   Leave this tab open.
 
-  **c. Add it at Squarespace.** In the
-  other tab, on the page **DNS
-  Settings** of `example.com` (step
-  23), under **Custom records**, click
-  **Add record**. A new row opens. Fill
-  in:
+  **c. Add it to the domain's zone.** In
+  the terminal, with the line pasted
+  between the double quotes:
 
-  - Host: `@`. That sign means the
-    domain itself.
-  - Type: **TXT**.
-  - Priority: leave empty.
-  - TTL: leave as it is.
-  - Data: the line pasted, as it is,
-    without quotes:
-    `google-site-verification=…`
+  ```bash
+  gcloud dns record-sets create example.com. \
+    --project YOUR-DOMAIN-PROJECT \
+    --zone DOMAIN-ZONE \
+    --type TXT --ttl 300 \
+    --rrdatas '"google-site-verification=…"'
+  ```
 
-  Click **Save**. It worked when the
-  list under **Custom records** shows a
-  row with the host `@`, the type `TXT`
-  and your line as its data.
+  Prints: a line with `example.com.`,
+  `TXT` and your line.
 
-  If there is already a row with the
-  host `@` and the type `TXT` (for
-  mail, for example), leave it as it
-  is and add yours as one more row.
+  If it says that the record already
+  exists, `example.com` has text records
+  already (for mail, copied in step
+  23a). A name holds all its text values
+  in one record: type the same command
+  with `update` in place of `create`,
+  and after `--rrdatas` every old value
+  and yours, each in its own quotes,
+  with commas between them:
+
+  ```bash
+    --rrdatas '"v=spf1 include:example.net ~all"','"google-site-verification=…"'
+  ```
 
   **d. Confirm that it took.** Wait a
   minute. Back in the tab of Search
@@ -894,19 +1082,22 @@ in that comparison.
   If it says that the verification
   failed or that the record was not
   found, the record has not arrived at
-  Google yet: wait some minutes and
-  click **Verify** again. If you closed
-  the window meanwhile, add the property
-  again as in **a**: Google shows the
-  same line, and **Verify** is there
-  again.
+  Google yet, or the name servers of
+  step 23a have not switched yet: wait
+  and click **Verify** again. If you
+  closed the window meanwhile, add the
+  property again as in **a**: Google
+  shows the same line, and **Verify** is
+  there again.
 
   To see without Google's verdict
-  whether the record is out: open
-  https://toolbox.googleapps.com/apps/dig/
-  in the browser, type `example.com`
-  into the box and click **TXT**. The
-  answer must show your line.
+  whether the record is out:
+
+  ```bash
+  dig +short TXT example.com
+  ```
+
+  Prints: your line, among the others.
 
   Leave the TXT record in place
   afterwards. Google looks for it again
@@ -921,80 +1112,89 @@ in that comparison.
 
   Then back to step 17.
 
-- [ ] **25. The records for the app.**
-  (not tried) **Where:** Terminal, in
-  `v2/infra/terraform-gcp`. Then the
-  Squarespace domains page. After step
-  18. In
-  `v2/infra/terraform-gcp`:
+- [ ] **25. The hand-down record for the
+  app.** (not tried) **Where:**
+  Terminal, in `v2/infra/terraform-gcp`.
+  After step 18. Once for this app.
 
   ```bash
-  terraform output dns_records
+  terraform output name_servers
   ```
 
-  Prints: the records, each with
-  `name`, `type` and `rrdata`.
-
-  **A subdomain:** one line, type
-  `CNAME`, `rrdata` =
-  `ghs.googlehosted.com.` At
-  Squarespace, on the page **DNS
-  Settings** (step 23), under **Custom
-  records**, **Add record**:
-
-  - Host: the first part only, such as
-    `app`.
-  - Type: **CNAME**.
-  - TTL: leave as it is.
-  - Data: `ghs.googlehosted.com`
-
-  **Save.** It worked when the list
-  shows a row with the host `app` and
-  the type `CNAME`.
-
-  **The bare domain:** several lines
-  of type `A` and several of type
-  `AAAA` (four each are expected). At
-  Squarespace a record holds one
-  address, so each line becomes a row
-  of its own. On the page **DNS
-  Settings** (step 23), under **Custom
-  records**, **Add record**:
-
-  - Host: `@`.
-  - Type: **A**.
-  - TTL: leave as it is.
-  - Data: the `rrdata` of the first
-    `A` line.
-
-  **Save.** Do the same for every other
-  `A` line, then for every `AAAA` line
-  with the type **AAAA**. It worked
-  when the list shows one row with the
-  host `@` for each line of the output
-  (eight are expected).
-
-  If the page has, above the custom
-  records, a block of Squarespace's own
-  records for the host `@` (named
-  **Squarespace Defaults** or similar),
-  delete that block with the bin beside
-  it: those records point the bare
-  domain at a Squarespace site, and the
-  app would be reached only some of the
-  time. Leave records for mail (type
-  `MX`) alone.
-
-  Back in the terminal, check that the
-  name answers:
+  Prints: four names such as
+  `ns-cloud-b1.googledomains.com.` They
+  are the name servers of the app's
+  zone, and mostly not the same four as
+  those of the domain's zone. Put them
+  into the domain's zone as one NS
+  record for the name of the app. Mind
+  the dot after YOUR-DOMAIN:
 
   ```bash
+  NS=$(terraform output -json name_servers \
+    | tr -d '[]"\n')
+  echo $NS
+  gcloud dns record-sets create YOUR-DOMAIN. \
+    --project YOUR-DOMAIN-PROJECT \
+    --zone DOMAIN-ZONE \
+    --type NS --ttl 3600 \
+    --rrdatas "$NS"
+  ```
+
+  Prints: the four names in one line
+  with commas between them, then a line
+  with YOUR-DOMAIN, `NS` and the four
+  names.
+
+  Check that the name is handed down and
+  answers:
+
+  ```bash
+  dig +short NS YOUR-DOMAIN
   dig +short YOUR-DOMAIN
   ```
 
-  Prints: `ghs.googlehosted.com.` and
-  an address, or the addresses you
-  entered.
+  Prints: the four names, then four
+  addresses that begin with `216.239.`
+
+  That was the last time this app needs
+  your hands in the domain's zone.
+
+  **What the app does by itself.**
+  Nothing to do here; this is what to
+  expect.
+
+  - `terraform apply` made the zone
+    `ekakeibo-app` for YOUR-DOMAIN, in
+    the project of the app, and put four
+    A and four AAAA records into it: the
+    addresses of Google's front end,
+    which is what the domain mapping
+    needs. To compare with what Cloud
+    Run itself asks for: `terraform
+    output domain_mapping_records`. For
+    a subdomain it is expected to name a
+    CNAME to `ghs.googlehosted.com.`;
+    the top of a zone cannot hold a
+    CNAME, so the zone holds the
+    addresses instead.
+  - Another name under the app's, such
+    as `preview.YOUR-DOMAIN` or
+    `api.YOUR-DOMAIN`: a line in
+    `extra_names` in `terraform.tfvars`
+    (the example file shows one), then
+    `terraform apply`. No record at
+    Squarespace, none in the domain's
+    zone.
+  - For anything automated that changes
+    DNS there is one service account,
+    `ekakeibo-dns`. Its only right is
+    the role `roles/dns.admin` on the
+    zone `ekakeibo-app`. It has no DNS
+    right on the project and none on the
+    domain's zone, which is in another
+    project. It has no key, and nobody
+    may act as it until you say who.
 
 - [ ] **26. Wait for the certificate.**
   (not tried) **Where:** Terminal.
@@ -1716,14 +1916,17 @@ tried), after the last dump is copied
 away. Then delete the Supabase project
 (Supabase dashboard, **Project
 Settings**, **General**, **Delete
-project**) and the DNS records of part
-H (Squarespace domains page, **DNS
-Settings**, **Custom records**: the
-bin beside each record).
+project**) and the hand-down record of
+step 25 in the domain's zone (`gcloud
+dns record-sets delete YOUR-DOMAIN.
+--type NS`, with the project and zone
+of step 23a). The domain's zone itself
+stays: it serves the whole domain.
 
 ## P. The monthly cost
 
-**0 USD a month is expected**, with no
+**0 USD a month is expected** but for
+DNS (about 0.50 USD, below), with no
 end date, from the host comparison
 (option J). Read in the last days of
 December 2026; partly not verified.
@@ -1757,6 +1960,12 @@ What would cost money:
 - **Images:** 0.5 GB is free, and
   three images are more. Cents (rate
   not verified).
+- **DNS:** Cloud DNS has no free
+  amount. A zone is 0.20 USD a month,
+  and there are two: the domain's and
+  the app's. With the questions asked
+  of them, expect about 0.50 USD a
+  month (rates not verified).
 - **More use than two people:** above
   the free amounts Cloud Run bills
   0.40 USD for a million requests and

@@ -58,7 +58,22 @@ output "secret_names" {
   value       = sort(keys(google_secret_manager_secret.settings))
 }
 
-output "dns_records" {
-  description = "The records to add by hand at Route 53 for the domain: one CNAME for a subdomain, A and AAAA records for the bare domain."
+output "dns_zone" {
+  description = "The Cloud DNS zone of the app: its own name and everything under it."
+  value       = google_dns_managed_zone.app.name
+}
+
+output "name_servers" {
+  description = "The name servers of the app's zone. The owner adds them by hand, once, as one NS record for the app's name in the zone of the domain itself."
+  value       = google_dns_managed_zone.app.name_servers
+}
+
+output "dns_service_account" {
+  description = "The account for anything automated that changes DNS: roles/dns.admin on the app's zone only."
+  value       = google_service_account.dns.email
+}
+
+output "domain_mapping_records" {
+  description = "What Cloud Run says the name of the app must point at. Nothing to add by hand: the app's zone holds the A and AAAA records (dns.tf). For comparing only."
   value       = google_cloud_run_domain_mapping.app.status[0].resource_records
 }
