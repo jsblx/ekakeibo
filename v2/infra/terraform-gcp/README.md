@@ -39,7 +39,7 @@ The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not m
 | --- | --- |
 | `project_id`, `region`, `workload_identity_provider`, `deploy_service_account`, `registry_url`, `registry_host`, `service_name`, `job_names`, `public_origin` | The deploy workflow: variables, not secrets, of the GitHub environment `production` |
 | `dump_bucket`, `secret_names`, `service_url`, `job_names`, `public_origin` | The owner's steps for setting up and deploying, kept outside the repository |
-| `name_servers` | The name servers of the app's zone: what the owner adds by hand, once, as one NS record in the zone of the domain itself |
+| `name_servers` | The name servers of the app's zone: what goes, once, into one NS record in the zone of the domain itself, by a pull request in the owner's repository `cloud-foundations` |
 | `dns_zone`, `dns_service_account` | The app's zone, and the account that may change it and no other |
 | `domain_mapping_records` | What Cloud Run says the name must point at. For comparing with `dns.tf` only; nothing to add by hand |
 
@@ -93,25 +93,41 @@ terraform init -backend-config=backend.hcl
 
 DNS has two levels, by the owner's decision of 1 January 2027.
 
-- **The domain itself** (`example.com`): a Cloud DNS zone that the owner makes and changes by hand, outside every app repository. Nothing here reads it, and nothing automated holds a right on it. The domain is registered at Squarespace, which only points at that zone's name servers.
+- **The domain itself** (`example.com`): a Cloud DNS zone that the owner's separate private repository `cloud-foundations` manages, with Terraform and a pipeline, by the owner's decision of 2 January 2027: "Yes, pipeline may hold the key to change dns. We will save secrets in the CI/CD so that changes still require a PR." So a record of the domain changes by a pull request there, not by hand in a console, and that pipeline's account holds the right to change the zone. Nothing here reads or changes that zone. The domain is registered at Squarespace, which only points at that zone's name servers.
 - **The app's own name** (`domain_name`, such as `money.example.com`) and everything under it: the zone `ekakeibo-app`, made here. Terraform puts in it what the domain mapping needs, and the `extra_names`.
 
-`terraform apply` makes the zone and asks Cloud Run to serve the app under `domain_name`. Two things are the owner's, by hand, each once:
+`terraform apply` makes the zone and asks Cloud Run to serve the app under `domain_name`. Two things are the owner's, each once:
 
-1. Before the apply: verify the domain as yours at Google (Search Console), with the account that runs `terraform`. Without it the mapping is refused.
-2. After the apply: hand the app's name down to its zone. In the zone of the domain itself, add one NS record for `domain_name` that holds the four servers of the output `name_servers`. From then on every name at or under `domain_name` is answered by the app's zone, and no later change needs the owner's hands. Cloud Run then gets the certificate itself, which can take from minutes to a day.
+1. Before the apply, by hand: verify the domain as yours at Google (Search Console), with the account that runs `terraform`. Without it the mapping is refused.
+2. After the apply, by a pull request in `cloud-foundations`: hand the app's name down to its zone. In its file of DNS records, `gcp/foundation/dns_records.tf`, add one NS record for the first part of `domain_name` that holds the four servers of the output `name_servers`, each ending in a dot:
+
+   ```hcl
+   "money-NS" = {
+     name    = "money"
+     type    = "NS"
+     ttl     = 3600
+     rrdatas = [
+       "ns-cloud-x1.googledomains.com.",
+       "ns-cloud-x2.googledomains.com.",
+       "ns-cloud-x3.googledomains.com.",
+       "ns-cloud-x4.googledomains.com.",
+     ]
+   }
+   ```
+
+   The pull request shows the plan and the merge applies it. Do not add the record in the console: the pipeline's apply would then fail, because the record already exists. From then on every name at or under `domain_name` is answered by the app's zone, and no later change needs `cloud-foundations`. Cloud Run then gets the certificate itself, which can take from minutes to a day.
 
 The step-by-step way for both is in the owner's steps for setting up and deploying, which the owner keeps outside the repository.
 
 **The records in the app's zone.** The name of the app is the top of its zone, where DNS allows no CNAME. So it gets four A and four AAAA records with the addresses of Google's front end for domain mappings, which are written in `dns.tf`, not the CNAME to `ghs.googlehosted.com` that Cloud Run names for a subdomain. A name from `extra_names` is not the top and may be a CNAME.
 
-**Who may change DNS.** Whoever runs `terraform apply` makes the zone, and needs the right to make zones in the project for that: the owner, with their own account. For anything automated there is the service account `ekakeibo-dns` (output `dns_service_account`). It has exactly one right: the role `roles/dns.admin` on the managed zone `ekakeibo-app`, given with `google_dns_managed_zone_iam_member`. No DNS role is given on the project, to any account. So it can read and change the records of this zone, and the zone itself, and cannot list, make or change another zone. It has no key, and nobody may act as it until the owner says who.
+**Who may change DNS.** Whoever runs `terraform apply` makes the zone, and needs the right to make zones in the project for that: the owner, with their own account. For anything automated there is the service account `ekakeibo-dns` (output `dns_service_account`). It has exactly one right: the role `roles/dns.admin` on the managed zone `ekakeibo-app`, given with `google_dns_managed_zone_iam_member`. This Terraform gives no DNS role on the project, to any account. So it can read and change the records of this zone, and the zone itself, and cannot list, make or change another zone. It has no key, and nobody may act as it until the owner says who. The account that changes the domain's zone is another one: the pipeline's in `cloud-foundations`, which holds `roles/dns.admin` on its own project. If the app is put in that same project, that account can change the app's zone too.
 
 ## Not tried
 
 - `terraform plan` and `terraform apply`, and so everything on GCP: that the names, roles and rights are accepted, and that the first apply goes through in one pass (APIs that were just switched on can take a minute; apply again if one is "not enabled" yet).
 - **Domain mapping** is a Preview feature of Cloud Run: that it is offered in the region, that the certificate arrives, and what exactly `domain_mapping_records` lists.
-- **The app's zone:** that a name handed down from the domain's zone answers, that Cloud Run accepts a subdomain that points at it with A and AAAA records in place of the CNAME, and that the eight addresses in `dns.tf` are still the ones Google lists.
+- **The app's zone:** that the NS record goes in through the pipeline of `cloud-foundations`, that a name handed down from the domain's zone answers, that Cloud Run accepts a subdomain that points at it with A and AAAA records in place of the CNAME, and that the eight addresses in `dns.tf` are still the ones Google lists.
 - **The one right of `ekakeibo-dns`:** that `roles/dns.admin` on the one zone is enough for Terraform or `gcloud` to change its records, and that it reaches no other zone.
 - **The price of Cloud DNS:** a zone is billed each month (0.20 USD as far as known, not checked against the current price list); there is no free allowance.
 - **Cloud Scheduler's free allowance** (three jobs per billing account, as far as known): not checked against the current price list. This uses one.

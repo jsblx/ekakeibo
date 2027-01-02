@@ -1,8 +1,10 @@
-# DNS, the lower of two levels. The zone of the domain itself (example.com) is the owner's, made
-# by hand in Cloud DNS outside every app repository: nothing here reads or changes it. This is
-# the app's own zone: the name of the app (var.domain_name) and everything under it. It answers
-# only once the owner has added its name servers (output "name_servers") as one NS record in the
-# domain's zone, once.
+# DNS, the lower of two levels. The zone of the domain itself (example.com) is in Cloud DNS and is
+# managed by the owner's separate private repository cloud-foundations, with Terraform and a
+# pipeline: a record there changes by pull request. Nothing here reads or changes that zone. This
+# is the app's own zone: the name of the app (var.domain_name) and everything under it. It answers
+# only once its name servers (output "name_servers") are one NS record for the app's name in the
+# domain's zone: added once, after the first apply here, by a pull request in cloud-foundations
+# (its file gcp/foundation/dns_records.tf), not in a console.
 resource "google_dns_managed_zone" "app" {
   name        = "${local.name}-app"
   dns_name    = "${var.domain_name}."
@@ -58,6 +60,8 @@ resource "google_dns_record_set" "extra" {
 # has no key and nobody may act as it until the owner says who. Its one right: roles/dns.admin on
 # this one managed zone, not on the project. So it can read and change the records of this zone
 # (and the zone itself), and cannot see, make or change any other zone, least of all the domain's.
+# The domain's zone has its own automated account, the pipeline of cloud-foundations; it is not
+# made here and gets no right here.
 resource "google_service_account" "dns" {
   account_id   = "${local.name}-dns"
   display_name = "ekakeibo: changes the app's own DNS zone"
