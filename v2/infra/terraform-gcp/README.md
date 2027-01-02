@@ -38,7 +38,7 @@ The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not m
 | Name | For |
 | --- | --- |
 | `project_id`, `region`, `workload_identity_provider`, `deploy_service_account`, `registry_url`, `registry_host`, `service_name`, `job_names`, `public_origin` | The deploy workflow: variables, not secrets, of the GitHub environment `production` |
-| `dump_bucket`, `secret_names`, `service_url`, `job_names`, `public_origin` | The runbook |
+| `dump_bucket`, `secret_names`, `service_url`, `job_names`, `public_origin` | The owner's steps for setting up and deploying, kept outside the repository |
 | `name_servers` | The name servers of the app's zone: what the owner adds by hand, once, as one NS record in the zone of the domain itself |
 | `dns_zone`, `dns_service_account` | The app's zone, and the account that may change it and no other |
 | `domain_mapping_records` | What Cloud Run says the name must point at. For comparing with `dns.tf` only; nothing to add by hand |
@@ -101,7 +101,7 @@ DNS has two levels, by the owner's decision of 1 January 2027.
 1. Before the apply: verify the domain as yours at Google (Search Console), with the account that runs `terraform`. Without it the mapping is refused.
 2. After the apply: hand the app's name down to its zone. In the zone of the domain itself, add one NS record for `domain_name` that holds the four servers of the output `name_servers`. From then on every name at or under `domain_name` is answered by the app's zone, and no later change needs the owner's hands. Cloud Run then gets the certificate itself, which can take from minutes to a day.
 
-The runbook has both, step by step ([`../../docs/gcp-runbook.md`](../../docs/gcp-runbook.md), part H).
+The step-by-step way for both is in the owner's steps for setting up and deploying, which the owner keeps outside the repository.
 
 **The records in the app's zone.** The name of the app is the top of its zone, where DNS allows no CNAME. So it gets four A and four AAAA records with the addresses of Google's front end for domain mappings, which are written in `dns.tf`, not the CNAME to `ghs.googlehosted.com` that Cloud Run names for a subdomain. A name from `extra_names` is not the top and may be a CNAME.
 
