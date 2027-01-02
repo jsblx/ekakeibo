@@ -15,8 +15,18 @@ variable "github_repository" {
 }
 
 variable "domain_name" {
-  description = "The name the app is reached at, without https://: a subdomain such as money.example.com, or the bare domain."
+  description = "The name the app is reached at, without https:// and without a dot at the end: a subdomain such as money.example.com, never the bare domain. The app gets a DNS zone of its own for this name and everything under it."
   type        = string
+}
+
+variable "extra_names" {
+  description = "More names under domain_name, by their first part: preview makes preview.DOMAIN_NAME. Each with the type of the record and what it holds, as Cloud DNS writes it (a name ends in a dot)."
+  type = map(object({
+    type    = string
+    rrdatas = list(string)
+    ttl     = optional(number, 300)
+  }))
+  default = {}
 }
 
 variable "image_tag" {

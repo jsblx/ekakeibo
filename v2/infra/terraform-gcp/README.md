@@ -1,6 +1,6 @@
 # Terraform: v2 in production on GCP, with the database at Supabase
 
-The v2 container as a Cloud Run service (no instance while nobody uses it, never more than one), the operational scripts as Cloud Run jobs from the same image, a nightly dump into a Cloud Storage bucket, images in Artifact Registry, settings in Secret Manager, and a keyless sign-in for the deploy workflow: option J of the host comparison. The database is PostgreSQL at Supabase and is not in Terraform; only its addresses arrive, as secrets. The owner runs `terraform`. Every value in this folder is a placeholder: the repository is public.
+The v2 container as a Cloud Run service (no instance while nobody uses it, never more than one), the operational scripts as Cloud Run jobs from the same image, a nightly dump into a Cloud Storage bucket, images in Artifact Registry, settings in Secret Manager, a Cloud DNS zone for the app's own name, and a keyless sign-in for the deploy workflow: option J of the host comparison. The database is PostgreSQL at Supabase and is not in Terraform; only its addresses arrive, as secrets. The owner runs `terraform`. Every value in this folder is a placeholder: the repository is public.
 
 The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not meet.
 
@@ -15,6 +15,7 @@ The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not m
 | `storage.tf` | The dump bucket and the image repository |
 | `secrets.tf` | The names in Secret Manager |
 | `service.tf` | The Cloud Run service, its account, that it is public, and the domain mapping |
+| `dns.tf` | The Cloud DNS zone of the app's own name, the records in it, and the account that may change this one zone |
 | `jobs.tf` | The Cloud Run jobs, their account, and the scheduler of the nightly backup |
 | `github.tf` | The workload identity pool and provider for GitHub, and the deploy account with its rights |
 | `outputs.tf` | The outputs below |
@@ -28,7 +29,8 @@ The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not m
 | `project_id` | none | The id of the GCP project |
 | `region` | `us-west1` | Region of everything: Oregon, as the database at Supabase. The free allowances of Cloud Run and Cloud Storage count in `us-west1`, `us-central1` and `us-east1` only |
 | `github_repository` | none | `OWNER/NAME`: the only repository that may sign in as the deploy account |
-| `domain_name` | none | The name of the app: a subdomain such as `money.example.com`, or the bare domain |
+| `domain_name` | none | The name of the app: a subdomain such as `money.example.com`, never the bare domain. The app gets a DNS zone for this name and everything under it |
+| `extra_names` | empty | More names under `domain_name`, by their first part, each with `type`, `rrdatas` and, if wanted, `ttl` (300): `preview = { type = "CNAME", rrdatas = ["ghs.googlehosted.com."] }` makes `preview.money.example.com` |
 | `image_tag` | empty | Tag of the image the service and jobs are created with. Empty: Google's sample container, until the deploy workflow puts the first real image in. Terraform never changes the image afterwards |
 
 ## Outputs
@@ -37,7 +39,9 @@ The AWS shape in [`../terraform`](../terraform) stays as it is; the two do not m
 | --- | --- |
 | `project_id`, `region`, `workload_identity_provider`, `deploy_service_account`, `registry_url`, `registry_host`, `service_name`, `job_names`, `public_origin` | The deploy workflow: variables, not secrets, of the GitHub environment `production` |
 | `dump_bucket`, `secret_names`, `service_url`, `job_names`, `public_origin` | The runbook |
-| `dns_records` | The records the owner adds by hand at Route 53: one CNAME for a subdomain, A and AAAA records for the bare domain |
+| `name_servers` | The name servers of the app's zone: what the owner adds by hand, once, as one NS record in the zone of the domain itself |
+| `dns_zone`, `dns_service_account` | The app's zone, and the account that may change it and no other |
+| `domain_mapping_records` | What Cloud Run says the name must point at. For comparing with `dns.tf` only; nothing to add by hand |
 
 ## State
 
@@ -85,17 +89,31 @@ terraform init -backend-config=backend.hcl
 
 - The deploy workflow puts each new image into the service and the jobs; Terraform ignores the image from then on.
 
-## The domain
+## The domain and its DNS
 
-`terraform apply` asks Cloud Run to serve the app under `domain_name`. Two things are the owner's, by hand:
+DNS has two levels, by the owner's decision of 1 January 2027.
+
+- **The domain itself** (`example.com`): a Cloud DNS zone that the owner makes and changes by hand, outside every app repository. Nothing here reads it, and nothing automated holds a right on it. The domain is registered at Squarespace, which only points at that zone's name servers.
+- **The app's own name** (`domain_name`, such as `money.example.com`) and everything under it: the zone `ekakeibo-app`, made here. Terraform puts in it what the domain mapping needs, and the `extra_names`.
+
+`terraform apply` makes the zone and asks Cloud Run to serve the app under `domain_name`. Two things are the owner's, by hand, each once:
 
 1. Before the apply: verify the domain as yours at Google (Search Console), with the account that runs `terraform`. Without it the mapping is refused.
-2. After the apply: enter the records of the output `dns_records` at Route 53. Cloud Run then gets the certificate itself, which can take from minutes to a day.
+2. After the apply: hand the app's name down to its zone. In the zone of the domain itself, add one NS record for `domain_name` that holds the four servers of the output `name_servers`. From then on every name at or under `domain_name` is answered by the app's zone, and no later change needs the owner's hands. Cloud Run then gets the certificate itself, which can take from minutes to a day.
+
+The runbook has both, step by step ([`../../docs/gcp-runbook.md`](../../docs/gcp-runbook.md), part H).
+
+**The records in the app's zone.** The name of the app is the top of its zone, where DNS allows no CNAME. So it gets four A and four AAAA records with the addresses of Google's front end for domain mappings, which are written in `dns.tf`, not the CNAME to `ghs.googlehosted.com` that Cloud Run names for a subdomain. A name from `extra_names` is not the top and may be a CNAME.
+
+**Who may change DNS.** Whoever runs `terraform apply` makes the zone, and needs the right to make zones in the project for that: the owner, with their own account. For anything automated there is the service account `ekakeibo-dns` (output `dns_service_account`). It has exactly one right: the role `roles/dns.admin` on the managed zone `ekakeibo-app`, given with `google_dns_managed_zone_iam_member`. No DNS role is given on the project, to any account. So it can read and change the records of this zone, and the zone itself, and cannot list, make or change another zone. It has no key, and nobody may act as it until the owner says who.
 
 ## Not tried
 
 - `terraform plan` and `terraform apply`, and so everything on GCP: that the names, roles and rights are accepted, and that the first apply goes through in one pass (APIs that were just switched on can take a minute; apply again if one is "not enabled" yet).
-- **Domain mapping** is a Preview feature of Cloud Run: that it is offered in the region, that the certificate arrives, and what exactly `dns_records` lists.
+- **Domain mapping** is a Preview feature of Cloud Run: that it is offered in the region, that the certificate arrives, and what exactly `domain_mapping_records` lists.
+- **The app's zone:** that a name handed down from the domain's zone answers, that Cloud Run accepts a subdomain that points at it with A and AAAA records in place of the CNAME, and that the eight addresses in `dns.tf` are still the ones Google lists.
+- **The one right of `ekakeibo-dns`:** that `roles/dns.admin` on the one zone is enough for Terraform or `gcloud` to change its records, and that it reaches no other zone.
+- **The price of Cloud DNS:** a zone is billed each month (0.20 USD as far as known, not checked against the current price list); there is no free allowance.
 - **Cloud Scheduler's free allowance** (three jobs per billing account, as far as known): not checked against the current price list. This uses one.
 - **The bucket as a folder in the jobs** (Cloud Storage FUSE): that the mount works with the options `uid=1000` and `gid=1000`, that the image's user `node` can write a dump there and list the folder, and that the jobs' memory (1 GiB, 2 GiB for the rehearsal) is enough, since a container's own files count as memory.
 - That the deploy account's rights are enough for the workflow, and no more than it needs: `roles/run.developer` on the service and each job, `roles/run.viewer` on the project to read executions and operations, `roles/artifactregistry.writer` on the repository, and acting as the two runtime accounts. The workflow was never run.
