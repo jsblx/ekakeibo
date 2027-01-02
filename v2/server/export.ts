@@ -44,7 +44,8 @@ async function readSheets({ personId, query }: PersonScope, currency: string, to
   const codes = new Map(categories.map(({ id, code }) => [id, code]))
   const codeOf = (categoryId: string | null) => (categoryId ? (codes.get(categoryId) ?? '') : '')
 
-  const budgets = await readBudgetLines(query, personId, today)
+  // Own accounts only, unlike the Budgets page: see above.
+  const budgets = await readBudgetLines(query, personId, today, { ownOnly: true })
 
   // Oldest first, as rows are added to a sheet.
   const { rows: transactions } = await query<{

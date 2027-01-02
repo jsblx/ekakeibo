@@ -88,8 +88,11 @@ test('on More, renaming and signing out finish without an error, and the person 
   await done(source.change)
   expect(source.change).toHaveBeenCalledWith({ method: 'PATCH', path: 'me', body: { name: 'Somebody Else' } }, expect.anything())
 
+  // The Anthropic key is kept for the browser, not for the person: signing out takes it away.
+  localStorage.setItem('ekakeibo.anthropic-key', 'made-up-key')
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   await done(source.signOut)
+  await waitFor(() => expect(localStorage.getItem('ekakeibo.anthropic-key')).toBeNull())
   expect(tableRow('Sample Person')).toContain('sample.person@example.com')
 })
 

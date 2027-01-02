@@ -166,6 +166,27 @@ describe('the export', () => {
     for (const rows of Object.values(theirs)) expect(rows).toHaveLength(1)
   })
 
+  test('counts in "Used" only what is on own accounts, not what is on an account shared with the person', async () => {
+    const member = await t.person('budgeting-member')
+    const group = await me.make('POST', 'groups', { name: 'Household' })
+    await join(me, group, member)
+    await me.make('PUT', `accounts/${cad}/shares/${group}/${member.id}`)
+    await add('2030-06-10', '-45.67', cad, food, 'On the shared account')
+
+    const own = await member.make('POST', 'accounts', { name: 'Own', currency: 'CAD' })
+    // The same code as the owner's category, so the Budgets page counts the shared account under it.
+    const theirFood = await member.make('POST', 'categories', { code: 'Outflow:Food', item: 'Food', category: 'Living', kind: 'spending' })
+    await member.make('POST', 'budgets', { categoryId: theirFood, currency: 'CAD', amount: '300.00', period: 'monthly' })
+    await member.make('POST', 'transactions', { accountId: own, categoryId: theirFood, date: '2030-06-11', amount: '-5.50', description: 'Shop' })
+
+    const shown = (await member.get<BudgetList>(`budgets?today=${TODAY}`)).lines[0]!
+    expect(shown.used).toBe('51.17')
+    expect((await download(member, 'CAD')).book.BudgetItemized).toEqual([
+      HEADERS.BudgetItemized,
+      ['Outflow:Food', 'Living', '300.00', 'Monthly', '300.00', '5.50', '294.50', '1.8'],
+    ])
+  })
+
   test('refuses a currency that is not offered and a day that is none', async () => {
     for (const [query, error] of [
       ['today=2030-06-15', 'invalid_currency'],
