@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useRef } from 'react'
 import { api, isUnanswered } from './api.ts'
+import { removeKey } from './ask.ts'
 import { useSource } from './queries.ts'
 import { forgetTries, keepTry, nextTry, noRetries, type Retries } from './retries.ts'
 import type { Person, SessionInfo } from './sharing-types.ts'
@@ -75,13 +76,19 @@ export function useChange(onSaved?: () => void | Promise<void>, retries?: Retrie
   })
 }
 
-/** Ends this session, or all of them. The data is not read again: nobody is there to see it. */
+/**
+ * Ends this session, or all of them. The data is not read again: nobody is there to see it. The
+ * Anthropic key goes too: it is kept for the browser, and the next person here must not ask with it.
+ */
 export function useSignOut() {
   const source = useSource()
   const { refresh } = usePerson()
   return useMutation({
     networkMode: 'always',
     mutationFn: (path: 'sign-out' | 'sign-out-everywhere') => source.signOut(path),
-    onSuccess: refresh,
+    onSuccess: () => {
+      removeKey()
+      return refresh()
+    },
   })
 }

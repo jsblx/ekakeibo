@@ -119,12 +119,15 @@ const toOtherSide = ({ amount, currency, ...side }: { date: string; accountName:
   money: { amount, currency },
 })
 
-/** The budgets of the person $1 with their figures as of `today`, sorted by category. */
+/**
+ * The budgets of the person $1 with their figures as of `today`, sorted by category. With `ownOnly`,
+ * "used" leaves out what is on accounts shared with the person.
+ */
 export async function readBudgetLines(
   query: Query,
   personId: string,
   today: string,
-  { search = '', categoryIds = [] }: { search?: string; categoryIds?: string[] } = {},
+  { search = '', categoryIds = [], ownOnly = false }: { search?: string; categoryIds?: string[]; ownOnly?: boolean } = {},
 ): Promise<BudgetLine[]> {
   const [month, year] = [budgetPeriod('monthly', today), budgetPeriod('yearly', today)]
   const { rows } = await query<Omit<BudgetLine, 'accrued' | 'budgetToDate' | 'remaining'>>(
@@ -137,7 +140,7 @@ export async function readBudgetLines(
           left join ekakeibo.categories tc on tc.id = t.category_id
         where t.transfer_id is null
           and ((t.owner_id = $1 and t.category_id = b.category_id)
-            or (t.owner_id <> $1 and lower(tc.code) = lower(c.code)
+            or (not $7::boolean and t.owner_id <> $1 and lower(tc.code) = lower(c.code)
               and t.account_id in (select s.account_id from ekakeibo.account_shares s where s.person_id = $1)))
           and t.date >= case b.period when 'monthly' then $4::date else $5::date end
           and t.date < $6::date)::text as used
@@ -146,7 +149,7 @@ export async function readBudgetLines(
        and ($2 = '' or position(lower($2) in lower(c.item)) > 0)
        and (cardinality($3::uuid[]) = 0 or c.id = any ($3::uuid[]))
      order by lower(c.category), c.category, lower(c.item), b.currency, b.id`,
-    [personId, search, categoryIds, month.from, year.from, month.to],
+    [personId, search, categoryIds, month.from, year.from, month.to, ownOnly],
   )
   return rows.map((line): BudgetLine => ({
     ...line,
