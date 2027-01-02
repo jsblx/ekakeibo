@@ -154,18 +154,18 @@ What runs in the end:
   terminal:
 
   ```bash
-  export REGION=us-east1
+  export REGION=us-west1
   gcloud config set project YOUR-PROJECT-ID
   ```
 
   Prints: `Updated property
   [core/project].`
 
-  Keep `us-east1` (South Carolina):
-  it is near the database, and the
-  free allowances of Cloud Run and
-  Cloud Storage count only there and
-  in `us-central1` and `us-west1`.
+  Keep `us-west1` (Oregon): it is
+  near the database, and the free
+  allowances of Cloud Run and Cloud
+  Storage count only there and in
+  `us-central1` and `us-east1`.
 
 - [ ] **7. Two switches for
   Terraform.** (not tried) Terraform
@@ -218,11 +218,12 @@ What runs in the end:
     unless it gives letters and digits
     only. This is ADMIN_PASSWORD, the
     password of the user `postgres`.
-  - Region: **East US (North
-    Virginia)**, `us-east-1`. It is
-    near Cloud Run's `us-east1` (South
-    Carolina). How fast it is from
-    Cloud Run: not measured.
+  - Region: **West US (Oregon)**,
+    `us-west-2`. It is near Cloud
+    Run's `us-west1`, also in Oregon.
+    It cannot be changed afterwards.
+    How fast it is from Cloud Run: not
+    measured.
 
   Create. It takes a minute or two.
 
@@ -254,7 +255,7 @@ What runs in the end:
     the project page.
   - POOLER-HOST: what stands between
     `@` and `:5432`, such as
-    `aws-0-us-east-1.pooler.supabase.com`.
+    `aws-0-us-west-2.pooler.supabase.com`.
 
   The port must be `5432`. Port `6543`
   is the transaction pooler: not that
@@ -1343,7 +1344,7 @@ Free, each month:
 - Cloud Run, the jobs: 240,000
   CPU-seconds. A nightly dump uses
   under 1%.
-- The bucket: 5 GB, in `us-east1`.
+- The bucket: 5 GB, in `us-west1`.
 - Supabase Free: a database of 500 MB
   (about 440,000 transactions, an
   estimate), 5 GB of traffic.
@@ -1365,8 +1366,8 @@ What would cost money:
   0.40 USD for a million requests and
   0.000024 USD for a CPU-second.
 - **Another region** than
-  `us-east1`, `us-central1` or
-  `us-west1`: the free amounts do not
+  `us-west1`, `us-central1` or
+  `us-east1`: the free amounts do not
   count there.
 - **A minimum of one instance**, so
   that the first answer is not slow:
