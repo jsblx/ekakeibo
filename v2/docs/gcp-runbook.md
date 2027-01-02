@@ -21,6 +21,81 @@ The real values stay on your computer,
 at Google and at Supabase, never in git
 or a chat: this repository is public.
 
+## Where each step is done
+
+Every step begins with **Where:** and
+names one of these places. A step that
+names none of its own is done where the
+steps it points to are done.
+
+- **Terminal.** The app Terminal on your
+  Mac: press Cmd+Space, type `Terminal`,
+  press Enter. A grey block marked as
+  commands is typed there: copy it, put
+  the real value in place of each word
+  in CAPITALS, paste it at the prompt,
+  press Enter. **Prints:** below a block
+  says what the terminal should answer
+  when it worked. `command not found` or
+  a line with `ERROR` means it did not.
+- **The Google Cloud console.**
+  https://console.cloud.google.com in
+  the browser, signed in with your
+  Google account. The bar at the top
+  shows the name of the project: from
+  step 3 on it must be yours. A page is
+  found with the search box in that bar:
+  type its name, such as `Billing`, and
+  click the result.
+- **Search Console.**
+  https://search.google.com/search-console
+  in the browser. It is another site of
+  Google's, with the same Google
+  account. Only step 24 uses it.
+- **The Supabase dashboard.**
+  https://supabase.com/dashboard in the
+  browser, signed in, with the project
+  opened by a click on its name.
+  **Project Settings** is the cogwheel
+  in the bar on the left.
+- **The Squarespace domains page.**
+  https://account.squarespace.com/domains
+  in the browser, signed in to
+  Squarespace. The DNS records of the
+  domain are there (step 23).
+- **GitHub.** The page of this
+  repository at https://github.com in
+  the browser, signed in. The steps use
+  its tabs **Actions** and **Settings**.
+- **The app.** `https://YOUR-DOMAIN` in
+  the browser, or the installed app on a
+  phone.
+
+**The folder of the terminal.** Steps 1
+to 13 work in any folder. Step 14 goes
+into `v2/infra/terraform-gcp` of the
+repository. Stay there: every later
+command works from that folder, except
+step 45a, which says so.
+
+**A new terminal window** has forgotten
+the folder, the region, and the helpers.
+Before anything else, type in it:
+
+```bash
+cd PATH/TO/ekakeibo/v2/infra/terraform-gcp
+export REGION=us-west1
+gcloud config set project YOUR-PROJECT-ID
+```
+
+Prints: `Updated property
+[core/project].` PATH/TO/ekakeibo is
+where the repository is on your Mac.
+Then, when the step needs them: the two
+helpers of part I (`job`, `said`), the
+two of step 19 (`secret`, `put`), and
+the line `BUCKET=…` of step 38.
+
 What is built, and where:
 
 - Terraform: `v2/infra/terraform-gcp`
@@ -55,6 +130,7 @@ What runs in the end:
 ## A. On your computer
 
 - [ ] **1. Tools.** (not tried)
+  **Where:** Terminal, in any folder.
   Terraform 1.11 or later, Google's
   `gcloud`, GitHub's `gh`, and `jq`.
 
@@ -69,7 +145,23 @@ What runs in the end:
   `Google Cloud SDK` with a number, and
   two more version lines.
 
-- [ ] **2. Have at hand.**
+  If one answers `command not found`,
+  that tool is missing. Install it as
+  its own page says, then open a new
+  terminal window and type the four
+  lines again:
+
+  - Terraform:
+    https://developer.hashicorp.com/terraform/install
+  - `gcloud`:
+    https://cloud.google.com/sdk/docs/install
+  - `gh`: https://cli.github.com
+  - `jq`: https://jqlang.org/download/
+
+- [ ] **2. Have at hand.** **Where:**
+  nowhere yet. These are things to have
+  ready before you start; nothing is
+  typed or clicked.
 
   - A Google account, for GCP and for
     the sign-in client. A payment card:
@@ -84,28 +176,37 @@ What runs in the end:
     bare domain `example.com`. Below it
     is YOUR-DOMAIN, and `example.com`
     is the domain it belongs to.
-  - Your sign-in to the AWS console,
-    for Route 53, where the DNS of the
-    domain is.
+  - Your sign-in to Squarespace, where
+    the domain and its DNS are.
   - The two Google addresses that may
     sign in to the app.
 
 ## B. GCP: account, project, billing
 
 - [ ] **3. The account and the
-  project.** (not tried) Open
-  https://console.cloud.google.com and
-  sign in. Accept the terms and start
-  the free trial: Google asks for the
-  card here. Then, in the project
+  project.** (not tried) **Where:** the
+  Google Cloud console, in the browser.
+  Open https://console.cloud.google.com
+  and sign in. Accept the terms and
+  start the free trial: Google asks for
+  the card here. Then, in the project
   picker at the top: **New project**.
   Give it a name. Under the name the
   page shows the **project ID**, which
   you may edit now and never again.
   Write it down: YOUR-PROJECT-ID.
 
+  Click **Create**. After some seconds a
+  notice at the top right says the
+  project is made: click **Select
+  project** in it. It worked when the
+  bar at the top shows the name of your
+  project.
+
 - [ ] **4. Upgrade billing, on day
-  one.** (not tried) In the console:
+  one.** (not tried) **Where:** the
+  Google Cloud console, page
+  **Billing**. In the console:
   **Billing**, then the button
   **Upgrade** (or **Activate full
   account**) at the top.
@@ -118,9 +219,18 @@ What runs in the end:
   the same for an upgraded account, and
   the credit stays until day 90.
 
-- [ ] **5. A budget alert.** (not
-  tried) **Billing**, **Budgets &
-  alerts**, **Create budget**.
+  To get there: type `Billing` into the
+  search box at the top and click the
+  result. It worked when the page no
+  longer offers the button and no longer
+  says "Free trial" as the status of the
+  account.
+
+- [ ] **5. A budget alert.** (not tried)
+  **Where:** the Google Cloud console,
+  page **Billing**. **Billing**,
+  **Budgets & alerts**, **Create
+  budget**.
 
   - Name: `ekakeibo`.
   - Scope: the project of step 3.
@@ -134,18 +244,29 @@ What runs in the end:
     is you, at the address of your
     Google account.
 
-  Save. The alert only sends mail. It
-  stops nothing.
+  **Budgets & alerts** is in the menu on
+  the left of the page **Billing**.
+  Click **Finish** (or **Save**) at the
+  end. It worked when the list under
+  **Budgets & alerts** shows `ekakeibo`
+  with the amount. The alert only sends
+  mail. It stops nothing.
 
 - [ ] **6. Sign the tools in.** (not
-  tried) Twice: once for `gcloud`, once
-  for Terraform. Each opens the
-  browser.
+  tried) **Where:** Terminal, in any
+  folder. Twice: once for `gcloud`, once
+  for Terraform. Each opens the browser.
 
   ```bash
   gcloud auth login
   gcloud auth application-default login
   ```
+
+  Type the first line and press Enter.
+  The browser opens: choose your Google
+  account, click **Allow**, and come
+  back to the terminal. Then the second
+  line, the same way.
 
   Prints: `You are now logged in as …`
   and `Credentials saved to file: …`.
@@ -167,13 +288,14 @@ What runs in the end:
   Storage count only there and in
   `us-central1` and `us-east1`.
 
-- [ ] **7. Two switches for
-  Terraform.** (not tried) Terraform
-  switches on the services it needs.
-  To be allowed to, it needs these two
-  first. A new project may have them
-  on already; the command does no harm
-  then.
+- [ ] **7. Two switches for Terraform.**
+  (not tried) **Where:** Terminal, in
+  any folder, after the two lines of
+  step 6. Terraform switches on the
+  services it needs. To be allowed to,
+  it needs these two first. A new
+  project may have them on already; the
+  command does no harm then.
 
   ```bash
   gcloud services enable \
@@ -185,9 +307,13 @@ What runs in the end:
   successfully.`
 
 - [ ] **8. The state bucket.** (not
-  tried) Terraform does not make its
-  own. Choose a name nobody else has
-  at Google.
+  tried) **Where:** Terminal, in any
+  folder. Terraform does not make its
+  own. Choose a name nobody else has at
+  Google, such as
+  `YOUR-PROJECT-ID-terraform-state`, and
+  write it down for step 14:
+  YOUR-STATE-BUCKET.
 
   ```bash
   gcloud storage buckets create \
@@ -205,7 +331,8 @@ What runs in the end:
 ## C. Supabase: the database
 
 - [ ] **9. The project.** (not tried)
-  Create an account at
+  **Where:** the Supabase dashboard, in
+  the browser. Create an account at
   https://supabase.com. Then **New
   project**:
 
@@ -225,22 +352,29 @@ What runs in the end:
     How fast it is from Cloud Run: not
     measured.
 
-  Create. It takes a minute or two.
+  Click **Create new project**. It takes
+  a minute or two. It worked when the
+  page of the project opens and no
+  longer says that it is being set up.
 
-  The version: **Project Settings**,
-  **Infrastructure** shows the
-  PostgreSQL version. It must be 17 or
+  The version: **Project Settings**
+  (the cogwheel on the left), then
+  **Infrastructure** in its menu, shows
+  the PostgreSQL version. It must be 17 or
   lower, for the migration rehearsal.
   A new project is expected to get 17
   (not verified).
 
 - [ ] **10. The pooler address, in
-  session mode.** (not tried) Cloud Run
-  reaches Supabase only through its
-  pooler: the direct address has no
-  IPv4. In the project, the button
-  **Connect** at the top, then
-  **Connection string**, then the
+  session mode.** (not tried) **Where:**
+  the Supabase dashboard, on the page of
+  the project. Nothing is typed: you
+  read two things off the page and write
+  them down. Cloud Run reaches Supabase
+  only through its pooler: the direct
+  address has no IPv4. In the project,
+  the button **Connect** at the top,
+  then **Connection string**, then the
   method **Session pooler**. It shows:
 
   ```
@@ -261,6 +395,10 @@ What runs in the end:
   is the transaction pooler: not that
   one.
 
+  Write both down for step 19. Neither
+  is a secret. The password is not shown
+  on this page and is not needed here.
+
   **The user name through the pooler
   is ROLE.PROJECTREF**: the role, a
   dot, the project. So `postgres`
@@ -277,44 +415,65 @@ What runs in the end:
   again for `ADMIN_DATABASE_URL`.
 
 - [ ] **11. The CA certificate.** (not
-  tried) **Project Settings**,
-  **Database**, **SSL Configuration**,
-  **Download certificate**. It is a
-  file such as `prod-ca-2021.crt`. It
-  is no secret, but keep it outside the
-  repository, such as in
-  `~/ekakeibo-production/`. The app
-  checks the pooler against it
+  tried) **Where:** the Supabase
+  dashboard, then Finder on your Mac.
+  **Project Settings**, **Database**,
+  **SSL Configuration**, **Download
+  certificate**. The browser saves a
+  file such as `prod-ca-2021.crt` into
+  your folder Downloads. It is no
+  secret, but keep it outside the
+  repository: in Finder, make a folder
+  such as `ekakeibo-production` in your
+  home folder and drag the file into it.
+  It worked when the file is there; step
+  19 asks for its place. The app checks
+  the pooler against it
   (`sslmode=verify-full`).
 
 - [ ] **12. Switch the Data API off.**
-  (not tried) **Project Settings**,
-  **Data API**: turn it off. The app
-  does not use it, and the books are in
-  a schema it does not serve anyway
+  (not tried) **Where:** the Supabase
+  dashboard. **Project Settings**,
+  **Data API**: set the switch **Enable
+  Data API** to off and click **Save**.
+  It worked when the switch is still off
+  after the page is loaded again. The
+  app does not use it, and the books are
+  in a schema it does not serve anyway
   ([production-roles.md](production-roles.md),
   "On Supabase").
 
 ## D. The Google sign-in client
 
 - [ ] **13. The OAuth client, for the
-  real address.** (not tried) Follow
+  real address.** (not tried) **Where:**
+  the Google Cloud console, pages **APIs
+  & Services**, **OAuth consent screen**
+  and **Credentials**. Follow
   [google-sign-in.md](google-sign-in.md),
   steps 1 to 3. The project of step 3
   here can be used: then its step 1 is
   done. The redirect URI is
   `https://YOUR-DOMAIN/api/sign-in/google/callback`,
   letter for letter. Keep the client ID
-  and the client secret in your
-  password manager until step 19.
+  and the client secret in your password
+  manager until step 19.
+
+  It worked when the page
+  **Credentials** lists the client under
+  **OAuth 2.0 Client IDs**.
 
 ## E. Terraform
 
-All of part E runs in
-`v2/infra/terraform-gcp`.
+All of part E runs in the terminal, in
+`v2/infra/terraform-gcp`, except step
+16.
 
 - [ ] **14. Fill in the two files.**
-  (not tried)
+  (not tried) **Where:** Terminal,
+  starting in the folder of the
+  repository, and the text editor of
+  your Mac.
 
   ```bash
   cd v2/infra/terraform-gcp
@@ -322,7 +481,20 @@ All of part E runs in
   cp terraform.tfvars.example terraform.tfvars
   ```
 
-  Prints: nothing. Then edit both:
+  Prints: nothing. The first line
+  assumes that the terminal is in the
+  folder of the repository; if it is
+  not, `cd PATH/TO/ekakeibo` first. Then
+  open both in TextEdit:
+
+  ```bash
+  open -e backend.hcl terraform.tfvars
+  ```
+
+  Two windows open. In each, put the
+  real value between the double quotes
+  in place of the placeholder, and save
+  with Cmd+S:
 
   - `backend.hcl`: the bucket of
     step 8.
@@ -332,7 +504,8 @@ All of part E runs in
     without `https://`). Leave `region`
     and `image_tag` as they are.
 
-  Check that git ignores both:
+  Back in the terminal, check that git
+  ignores both:
 
   ```bash
   git status --short .
@@ -340,8 +513,9 @@ All of part E runs in
 
   Prints: nothing.
 
-- [ ] **15. Init.** (not tried with
-  the bucket; tried without it)
+- [ ] **15. Init.** (not tried with the
+  bucket; tried without it) **Where:**
+  Terminal, in `v2/infra/terraform-gcp`.
 
   ```bash
   terraform init -backend-config=backend.hcl
@@ -351,11 +525,16 @@ All of part E runs in
   successfully initialized!`
 
 - [ ] **16. Prove the domain first.**
-  Do step 24 of part H now, then come
-  back. Without it the apply is refused
-  at the domain mapping.
+  **Where:** the browser: Search Console
+  and the Squarespace domains page. Do
+  step 24
+  of part H now, then come back. Without
+  it the apply is refused at the domain
+  mapping.
 
 - [ ] **17. Plan.** (not tried)
+  **Where:** Terminal, in
+  `v2/infra/terraform-gcp`.
 
   ```bash
   terraform plan
@@ -368,12 +547,17 @@ All of part E runs in
   the first time.
 
 - [ ] **18. Apply.** (not tried)
+  **Where:** Terminal, in
+  `v2/infra/terraform-gcp`.
 
   ```bash
   terraform apply
   ```
 
-  Type `yes`. Prints at the end:
+  It shows the plan again and asks
+  `Enter a value:`. Type `yes` and
+  press Enter. It takes some minutes.
+  Prints at the end:
   `Apply complete!` and the outputs.
 
   - **If a service is "not enabled"
@@ -403,10 +587,13 @@ screen, and the shell history keeps
 only `"$V"`. Never put a value into
 git, a task or a chat.
 
-- [ ] **19. Set the nine.** (on GCP:
-  not tried. The prompt and the
-  addresses: tried in zsh and bash
-  with a stand-in for `gcloud`.)
+- [ ] **19. Set the nine.** (on GCP: not
+  tried. The prompt and the addresses:
+  tried in zsh and bash with a stand-in
+  for `gcloud`.) **Where:** Terminal,
+  all of it in one window: the two
+  helpers are gone when the window is
+  closed.
 
   First the two helpers:
 
@@ -418,8 +605,12 @@ git, a task or a chat.
 
   Prints: nothing.
 
-  Google, from step 13. Paste at each
-  prompt, then Enter:
+  Google, from step 13. Type the lines
+  one pair at a time. After a `secret`
+  line the terminal shows the name and
+  waits: copy the value in your
+  password manager, paste it with
+  Cmd+V (nothing shows), then Enter:
 
   ```bash
   secret GOOGLE_CLIENT_ID
@@ -444,7 +635,8 @@ git, a task or a chat.
 
   The three database addresses. First
   the two parts of step 10, which are
-  no passwords:
+  no passwords. Type them with the
+  real values after the `=`:
 
   ```bash
   REF=PROJECTREF
@@ -475,7 +667,9 @@ git, a task or a chat.
   times.
 
   The certificate of step 11, as the
-  file it is:
+  file it is. PATH/TO is the folder
+  you put it in, such as
+  `~/ekakeibo-production`:
 
   ```bash
   gcloud secrets versions add SUPABASE_CA_CERTIFICATE \
@@ -486,7 +680,8 @@ git, a task or a chat.
   secret [SUPABASE_CA_CERTIFICATE].`
 
 - [ ] **20. Check the names, not the
-  values.** (not tried)
+  values.** (not tried) **Where:**
+  Terminal.
 
   ```bash
   for n in $(gcloud secrets list --format='value(name)'); do
@@ -507,13 +702,23 @@ git, a task or a chat.
 ## G. GitHub
 
 - [ ] **21. The environment.** (not
-  tried) In the repository on GitHub:
-  Settings, Environments, New
+  tried) **Where:** GitHub, in the
+  browser: the page of the repository,
+  tab **Settings**. In the repository on
+  GitHub: Settings, Environments, New
   environment.
 
-  - Name: `production`, exactly.
-  - Required reviewers: on, and add
-    yourself. Save.
+  - Name: `production`, exactly. Click
+    **Configure environment**.
+  - Tick **Required reviewers**, type
+    your GitHub name into the box and
+    click it in the list. Click **Save
+    protection rules**.
+
+  **Environments** is in the menu on the
+  left of the tab **Settings**. It
+  worked when that page lists
+  `production` with "1 protection rule".
 
   Google lets the deploy sign in only
   from this environment of this
@@ -521,8 +726,10 @@ git, a task or a chat.
   GitHub.
 
 - [ ] **22. Its nine variables.** (not
-  tried) They are names, not secrets.
-  In `v2/infra/terraform-gcp`:
+  tried) **Where:** Terminal, in
+  `v2/infra/terraform-gcp`. They are
+  names, not secrets. In
+  `v2/infra/terraform-gcp`:
 
   ```bash
   for n in project_id region \
@@ -539,12 +746,15 @@ git, a task or a chat.
 
   Prints: nine lines,
   `✓ Created variable PROJECT_ID for …`
-  and so on.
+  and so on. They also show on GitHub:
+  **Settings**, **Environments**,
+  `production`, under **Environment
+  variables**.
 
 ## H. The domain
 
-The DNS of your domain is at AWS, in
-Route 53, and stays there. Nothing
+The DNS of your domain is at
+Squarespace and stays there. Nothing
 moves to Google. Two things happen, in
 this order:
 
@@ -562,7 +772,7 @@ this order:
    YOUR-DOMAIN: this is the "domain
    mapping". It answers with the
    records to add. You add them by
-   hand in Route 53.
+   hand at Squarespace.
    - For a subdomain such as
      `app.example.com`: **one CNAME**
      record, to `ghs.googlehosted.com`.
@@ -573,10 +783,8 @@ this order:
      records** that Google lists,
      which are plain addresses. DNS
      does not allow a CNAME at the top
-     of a zone, so Route 53 cannot put
-     one there. Its "Alias" switch
-     does not help: it points only at
-     things inside AWS.
+     of a domain, so Squarespace
+     cannot put one there.
 
 After that Google gets the certificate
 for `https` by itself and renews it by
@@ -591,58 +799,133 @@ of the host comparison). If it
 disappoints, the other ways are named
 in that comparison.
 
-- [ ] **23. Find the zone in Route
-  53.** (not tried) AWS console,
-  **Route 53**, **Hosted zones**, click
-  `example.com`. Every record below is
-  made there with **Create record**.
+- [ ] **23. Find the DNS settings at
+  Squarespace.** (not tried) **Where:**
+  the Squarespace domains page, in the
+  browser. Open
+  https://account.squarespace.com/domains
+  and sign in. Click the name
+  `example.com` in the list. In the
+  menu on the left click **DNS**, then
+  **DNS Settings**. The page that opens
+  lists the records of the domain.
+  Scroll down to the part **Custom
+  records**: every record below is made
+  there with the button **Add record**.
+  Keep the tab open.
+
+  If the page says that the domain uses
+  other nameservers and shows no
+  records, the DNS is not at
+  Squarespace: stop and ask, the
+  records then go where the nameservers
+  are.
 
 - [ ] **24. The proof.** (not tried)
-  Before step 17.
+  **Where:** the browser, in two tabs:
+  Google's Search Console and the
+  Squarespace domains page. Nothing is typed in the
+  terminal. Before step 17.
 
-  Open
-  https://search.google.com/search-console
+  **a. Start it, at Google.** Open
+  https://search.google.com/search-console,
   signed in with **the same Google
-  account as in step 6**. **Add
-  property**, the box **Domain**, type
-  `example.com` (the bare domain, also
-  when the app gets a subdomain),
-  Continue. It shows a line that
-  begins with
-  `google-site-verification=`. Copy
-  it.
+  account as in step 6**. The round
+  picture at the top right shows which
+  account it is.
 
-  In Route 53 (step 23), **Create
-  record**:
+  - The first time, the page says
+    "Welcome to Google Search Console"
+    and shows two boxes.
+  - If you used it before: click the
+    name of the property at the top
+    left, then **Add property**. The
+    same two boxes open.
 
-  - Record name: leave empty.
-  - Record type: **TXT**.
-  - Value: the line, in double quotes.
-  - TTL: `300`. Routing: simple.
+  In the left box, **Domain**, type
+  `example.com`: the bare domain,
+  without `https://` and without `www`,
+  also when the app gets a subdomain.
+  Click **Continue**.
 
-  **Create records.** If the zone
-  already has a TXT record with an
-  empty name (for mail, for example),
-  do not make a second one: edit that
-  record and add the line as one more
-  line of its value.
+  **b. Where the record comes from.** A
+  window opens: "Verify domain ownership
+  via DNS record". Under **Select record
+  type** leave **TXT**. Below it stands
+  one line that begins with
+  `google-site-verification=`, with a
+  button **Copy** beside it. Click
+  **Copy**. That line is the value of
+  the record you add. It is no secret.
+  Leave this tab open.
 
-  Wait a minute, then back at Google:
-  **Verify**. It says **Ownership
-  verified**. If not, wait some
-  minutes and try again. Leave the TXT
-  record in place.
+  **c. Add it at Squarespace.** In the
+  other tab, on the page **DNS
+  Settings** of `example.com` (step
+  23), under **Custom records**, click
+  **Add record**. A new row opens. Fill
+  in:
 
-  Check:
+  - Host: `@`. That sign means the
+    domain itself.
+  - Type: **TXT**.
+  - Priority: leave empty.
+  - TTL: leave as it is.
+  - Data: the line pasted, as it is,
+    without quotes:
+    `google-site-verification=…`
 
-  ```bash
-  gcloud domains list-user-verified
-  ```
+  Click **Save**. It worked when the
+  list under **Custom records** shows a
+  row with the host `@`, the type `TXT`
+  and your line as its data.
 
-  Prints: `example.com`.
+  If there is already a row with the
+  host `@` and the type `TXT` (for
+  mail, for example), leave it as it
+  is and add yours as one more row.
 
-- [ ] **25. The records for the
-  app.** (not tried) After step 18. In
+  **d. Confirm that it took.** Wait a
+  minute. Back in the tab of Search
+  Console, click **Verify**. It worked
+  when the window shows a green tick and
+  **Ownership verified**.
+
+  If it says that the verification
+  failed or that the record was not
+  found, the record has not arrived at
+  Google yet: wait some minutes and
+  click **Verify** again. If you closed
+  the window meanwhile, add the property
+  again as in **a**: Google shows the
+  same line, and **Verify** is there
+  again.
+
+  To see without Google's verdict
+  whether the record is out: open
+  https://toolbox.googleapps.com/apps/dig/
+  in the browser, type `example.com`
+  into the box and click **TXT**. The
+  answer must show your line.
+
+  Leave the TXT record in place
+  afterwards. Google looks for it again
+  from time to time.
+
+  **e. See it once more.** In Search
+  Console, click **Settings** at the
+  bottom of the menu on the left, then
+  **Ownership verification**. It says
+  "You are a verified owner". This is
+  the check to rely on.
+
+  Then back to step 17.
+
+- [ ] **25. The records for the app.**
+  (not tried) **Where:** Terminal, in
+  `v2/infra/terraform-gcp`. Then the
+  Squarespace domains page. After step
+  18. In
   `v2/infra/terraform-gcp`:
 
   ```bash
@@ -654,36 +937,56 @@ in that comparison.
 
   **A subdomain:** one line, type
   `CNAME`, `rrdata` =
-  `ghs.googlehosted.com.` In Route 53,
-  **Create record**:
+  `ghs.googlehosted.com.` At
+  Squarespace, on the page **DNS
+  Settings** (step 23), under **Custom
+  records**, **Add record**:
 
-  - Record name: the first part only,
-    such as `app`.
-  - Record type: **CNAME**.
-  - Alias: off.
-  - Value: `ghs.googlehosted.com`
-  - TTL: `300`. Routing: simple.
+  - Host: the first part only, such as
+    `app`.
+  - Type: **CNAME**.
+  - TTL: leave as it is.
+  - Data: `ghs.googlehosted.com`
 
-  **Create records.**
+  **Save.** It worked when the list
+  shows a row with the host `app` and
+  the type `CNAME`.
 
   **The bare domain:** several lines
   of type `A` and several of type
-  `AAAA` (four each are expected). In
-  Route 53, **Create record**:
+  `AAAA` (four each are expected). At
+  Squarespace a record holds one
+  address, so each line becomes a row
+  of its own. On the page **DNS
+  Settings** (step 23), under **Custom
+  records**, **Add record**:
 
-  - Record name: leave empty.
-  - Record type: **A**.
-  - Alias: off.
-  - Value: every `rrdata` of the `A`
-    lines, one to a line.
-  - TTL: `300`. Routing: simple.
+  - Host: `@`.
+  - Type: **A**.
+  - TTL: leave as it is.
+  - Data: the `rrdata` of the first
+    `A` line.
 
-  **Add another record**, the same
-  with type **AAAA** and the `rrdata`
-  of the `AAAA` lines. **Create
-  records.**
+  **Save.** Do the same for every other
+  `A` line, then for every `AAAA` line
+  with the type **AAAA**. It worked
+  when the list shows one row with the
+  host `@` for each line of the output
+  (eight are expected).
 
-  Check that the name answers:
+  If the page has, above the custom
+  records, a block of Squarespace's own
+  records for the host `@` (named
+  **Squarespace Defaults** or similar),
+  delete that block with the bin beside
+  it: those records point the bare
+  domain at a Squarespace site, and the
+  app would be reached only some of the
+  time. Leave records for mail (type
+  `MX`) alone.
+
+  Back in the terminal, check that the
+  name answers:
 
   ```bash
   dig +short YOUR-DOMAIN
@@ -693,13 +996,15 @@ in that comparison.
   an address, or the addresses you
   entered.
 
-- [ ] **26. Wait for the
-  certificate.** (not tried) Google
-  issues it by itself once the records
-  answer. Mostly within 15 minutes to
-  an hour; it can take up to a day.
-  Until then `https://YOUR-DOMAIN`
-  fails in the browser. Check:
+- [ ] **26. Wait for the certificate.**
+  (not tried) **Where:** Terminal.
+  Nothing to do but wait and look.
+  Google issues it by itself once the
+  records answer. Mostly within 15
+  minutes to an hour; it can take up to
+  a day. Until then
+  `https://YOUR-DOMAIN` fails in the
+  browser. Check:
 
   ```bash
   gcloud beta run domain-mappings describe \
@@ -720,6 +1025,13 @@ in that comparison.
   Prints: `HTTP/2 200`. It is still
   Google's sample page.
 
+  The same can be seen in the Google
+  Cloud console: type `Cloud Run` into
+  the search box, click the result, then
+  **Domain mappings**. The row of
+  YOUR-DOMAIN shows a green tick when it
+  is done.
+
   You need not wait here: go on with
   part I up to step 32. The first
   deploy (step 33) needs the
@@ -729,11 +1041,12 @@ in that comparison.
 
 There is no machine and no shell. You
 run the scripts as Cloud Run jobs, from
-your computer. A job does not print
-into your terminal: what it said is
-read from the log. Two helpers, in
-every new terminal (with `REGION` of
-step 6):
+the terminal on your Mac. A job does
+not print into your terminal: what it
+said is read from the log. Two
+helpers: paste them into the terminal
+once, and again in every new terminal
+window (with `REGION` of step 6):
 
 ```bash
 job() { local j=$1; shift; gcloud run jobs execute "ekakeibo-$j" \
@@ -754,10 +1067,11 @@ with a stand-in for `gcloud`; on GCP
 not tried.)
 
 - [ ] **27. Build and push the first
-  image.** (not tried) The workflow
-  file must be on `main`. The image is
-  built on GitHub, not on your
-  computer.
+  image.** (not tried) **Where:**
+  Terminal, in `v2/infra/terraform-gcp`.
+  The workflow file must be on `main`.
+  The image is built on GitHub, not on
+  your computer.
 
   ```bash
   gh workflow run v2-deploy-gcp.yml \
@@ -768,23 +1082,31 @@ not tried.)
   event for v2-deploy-gcp.yml at main`.
 
 - [ ] **28. Approve it.** (not tried)
-  GitHub, Actions, the run
-  `v2-deploy-gcp`, Review deployments,
-  tick `production`, Approve and
-  deploy. Works on a phone. The step
-  "Build and push the image" ends with
-  `Pushed the image HASH.`, and the
-  next one puts the image into the
-  four jobs.
+  **Where:** GitHub, in the browser: the
+  page of the repository, tab
+  **Actions**. Click the run
+  `v2-deploy-gcp` at the top of the
+  list; it says "Waiting". Click
+  **Review deployments**, tick
+  `production`, click **Approve and
+  deploy**. Works on a phone. The run
+  then shows its steps: click the job to
+  read them. It worked when the run gets
+  a green tick. The step "Build and push
+  the image" ends with `Pushed the image
+  HASH.`, and the next one puts the
+  image into the four jobs.
 
   HASH is the commit of `main`, all 40
-  characters:
+  characters. In the terminal:
 
   ```bash
   git rev-parse origin/main
   ```
 
 - [ ] **29. The roles.** (not tried)
+  **Where:** Terminal, with the helpers
+  `job` and `said` from above.
 
   ```bash
   job owner --args=scripts/job.ts,roles
@@ -805,8 +1127,8 @@ not tried.)
   verifies, that `postgres` may make
   and grant what the script asks for.
 
-- [ ] **30. The first migration.**
-  (not tried)
+- [ ] **30. The first migration.** (not
+  tried) **Where:** Terminal.
 
   ```bash
   job migrate
@@ -819,17 +1141,21 @@ not tried.)
   `ekakeibo_owner.PROJECTREF` through
   the pooler.
 
-- [ ] **31. Allow the two people.**
-  (not tried) Their Google addresses:
+- [ ] **31. Allow the two people.** (not
+  tried) **Where:** Terminal. Their
+  Google addresses:
 
   ```bash
   job owner --args=scripts/job.ts,people,allow,PERSON-ONE@example.com
   job owner --args=scripts/job.ts,people,allow,PERSON-TWO@example.com
   ```
 
-- [ ] **32. See the list.** (not
-  tried) Without `--args` the job runs
-  `people list`:
+  Prints: `Execution […] has
+  successfully completed.` after each.
+
+- [ ] **32. See the list.** (not tried)
+  **Where:** Terminal. Without `--args`
+  the job runs `people list`:
 
   ```bash
   job owner
@@ -842,10 +1168,14 @@ not tried.)
   `(0 open sessions)`.
 
 - [ ] **33. The first deploy.** (not
-  tried) Before you start:
+  tried) **Where:** GitHub, tab
+  **Actions**, to look; then Terminal,
+  in `v2/infra/terraform-gcp`. Before
+  you start:
 
   - The three suites are green on HASH
-    in the Actions tab: `V2 Lint, Types
+    on GitHub, in the tab **Actions**
+    (a green tick beside each): `V2 Lint, Types
     & Unit Tests`, `V2 Database Tests`,
     `V2 Playwright Tests`. The workflow
     checks this itself and refuses
@@ -857,7 +1187,10 @@ not tried.)
     --ref main -f action=deploy
   ```
 
-  Approve as in step 28. In order it:
+  Prints: `✓ Created workflow_dispatch
+  event for v2-deploy-gcp.yml at main`.
+  Approve as in step 28, on GitHub. In
+  order it:
   checks the suites, builds the image,
   runs the backup job, rehearses the
   pending migrations on that dump in a
@@ -865,12 +1198,14 @@ not tried.)
   container, migrates, starts the
   image, asks the health URL. It stops
   at the first failure, and a failed
-  job names the page of its log. The
-  last step prints:
+  job names the page of its log. All
+  of this is read on GitHub, on the
+  page of the run. The last step
+  prints:
   `Healthy: commit HASH, migration 0497.`
 
 - [ ] **34. Check it yourself.** (not
-  tried)
+  tried) **Where:** Terminal.
 
   ```bash
   curl -s https://YOUR-DOMAIN/api/health
@@ -889,15 +1224,21 @@ not tried.)
 
   Prints: `401`.
 
-- [ ] **35. Sign in with Google**,
-  both of you, in the browser and in
-  the installed app on a phone. Then
-  try an address that is not on the
-  list: it lands on the sign-in screen
-  again. (not tried: the real Google
-  was never used. See "Not tested yet"
-  in
+- [ ] **35. Sign in with Google**, both
+  of you. **Where:** the app, at
+  `https://YOUR-DOMAIN` in the browser
+  and in the installed app on a phone;
+  then Terminal. Click the button to
+  sign in with Google and choose your
+  account. It worked when the app opens
+  with your name. Then try an address
+  that is not on the list: it lands on
+  the sign-in screen again. (not tried:
+  the real Google was never used. See
+  "Not tested yet" in
   [google-sign-in.md](google-sign-in.md).)
+
+  Then, in the terminal:
 
   ```bash
   job owner --args=scripts/job.ts,people,log
@@ -921,16 +1262,18 @@ done, not read. It is the dress
 rehearsal of [go-live.md](go-live.md),
 step 13. All of part J: (not tried).
 
-- [ ] **36. Made-up books.** Signed in
-  to the app: add an account and a few
-  transactions, or import
+- [ ] **36. Made-up books.** **Where:**
+  the app, at `https://YOUR-DOMAIN` in
+  the browser. Signed in to the app: add
+  an account and a few transactions, or
+  import
   `v2/tests/samples/made-up-one-amount.csv`.
   Share one account with the other
   person. Note how many accounts and
   transactions there are.
 
 - [ ] **37. The nightly backup, by
-  hand.**
+  hand.** **Where:** Terminal.
 
   ```bash
   job backup
@@ -958,7 +1301,8 @@ step 13. All of part J: (not tried).
   scheduler, each marked as succeeded.
 
 - [ ] **38. Find the dump in the
-  bucket.** In
+  bucket.** **Where:** Terminal, in
+  `v2/infra/terraform-gcp`. In
   `v2/infra/terraform-gcp`:
 
   ```bash
@@ -972,8 +1316,8 @@ step 13. All of part J: (not tried).
   Take the newest as FILE: the name
   only, without `gs://` and `dumps/`.
 
-- [ ] **39. One migration
-  rehearsal.**
+- [ ] **39. One migration rehearsal.**
+  **Where:** Terminal.
 
   ```bash
   job rehearse
@@ -986,7 +1330,9 @@ step 13. All of part J: (not tried).
   counts, and `SUCCESS`. It touches
   neither Supabase nor the bucket.
 
-- [ ] **40. Empty the database.** A
+- [ ] **40. Empty the database.**
+  **Where:** the Supabase dashboard,
+  page **SQL Editor**; then Terminal. A
   restore goes into an empty database
   only, and the free plan has one
   database. So the made-up books go
@@ -994,8 +1340,14 @@ step 13. All of part J: (not tried).
   rehearsal: they must come back from
   the dump.
 
-  At Supabase: **SQL Editor**, a new
-  query, paste, **Run**:
+  In the Supabase dashboard, click
+  **SQL Editor** in the bar on the
+  left. In the empty query that opens
+  (or after **+**, **Create a new
+  snippet**), paste the three lines
+  and click **Run**. If it asks
+  whether you mean to run a
+  destructive query, confirm:
 
   ```sql
   grant ekakeibo_owner to postgres;
@@ -1003,11 +1355,13 @@ step 13. All of part J: (not tried).
   drop table public.schema_migrations;
   ```
 
-  Prints: `Success. No rows returned`.
-  The first line lets the admin user
+  Shows, under the query: `Success. No
+  rows returned`. The first line lets the admin user
   drop what the owner role owns; that
   Supabase's `postgres` may say it:
   not verified.
+
+  Then, in the terminal:
 
   ```bash
   curl -s https://YOUR-DOMAIN/api/health
@@ -1017,6 +1371,7 @@ step 13. All of part J: (not tried).
   error. The books are gone.
 
 - [ ] **41. Restore from the dump.**
+  **Where:** Terminal.
 
   ```bash
   job owner --args=scripts/job.ts,restore,FILE
@@ -1029,7 +1384,8 @@ step 13. All of part J: (not tried).
   everything.`
 
 - [ ] **42. Check that the books are
-  back.**
+  back.** **Where:** Terminal, and the
+  app in the browser.
 
   ```bash
   curl -s https://YOUR-DOMAIN/api/health
@@ -1038,12 +1394,13 @@ step 13. All of part J: (not tried).
   Prints: `"database":"ok"` and
   `"migration":"0497"`.
 
-  Open the app, both of you. The
-  accounts and transactions of step 36
+  Open the app in the browser, both of
+  you. The accounts and transactions of
+  step 36
   are there, as many as you noted, and
   the shared account is still shared.
   If the app asks you to sign in
-  again, do.
+  again, do. Then, in the terminal:
 
   ```bash
   job owner
@@ -1052,16 +1409,19 @@ step 13. All of part J: (not tried).
 
   Prints: the two addresses.
 
-- [ ] **43. One way back tried.** Part
-  M with the HASH that runs: the same
-  image again. Then step 34.
+- [ ] **43. One way back tried.**
+  **Where:** as in steps 48, 49 and 34.
+  Part M with the HASH that runs: the
+  same image again. Then step 34.
 
-- [ ] **44. Empty the database
-  again**, for the real books. Step 40
-  once more (the `grant` line does no
-  harm the second time). Then the
-  tables, and the people, since the
-  list is emptied too:
+- [ ] **44. Empty the database again**,
+  for the real books. **Where:** the
+  Supabase dashboard, page **SQL
+  Editor**; then Terminal. Step 40 once
+  more (the `grant` line does no harm
+  the second time). Then, in the
+  terminal, the tables, and the people,
+  since the list is emptied too:
 
   ```bash
   job migrate
@@ -1069,7 +1429,10 @@ step 13. All of part J: (not tried).
   job owner --args=scripts/job.ts,people,allow,PERSON-TWO@example.com
   ```
 
-  Then step 34, and sign in once each:
+  Prints: `Execution […] has
+  successfully completed.` three
+  times. Then step 34, and sign in to
+  the app once each:
   loading the books needs you to be in
   the database.
 
@@ -1088,10 +1451,12 @@ through. Two ways; take one. Both are
 in [go-live.md](go-live.md), steps 15
 and 15b.
 
-- [ ] **45a. From the Google Sheet,
-  with the loader.** (not tried
-  against Supabase) Stop editing the
-  sheet, export it, and follow
+- [ ] **45a. From the Google Sheet, with
+  the loader.** (not tried against
+  Supabase) **Where:** Terminal, in the
+  folder `v2` of the repository, not in
+  `v2/infra/terraform-gcp`. Stop editing
+  the sheet, export it, and follow
   [load-from-sheet.md](load-from-sheet.md)
   from start to end. On this host:
 
@@ -1125,27 +1490,34 @@ and 15b.
   take a backup (`job backup`), and
   delete the snapshot.
 
-- [ ] **45b. Or from another
-  eKakeibo, as one file.** (not tried
-  on GCP) When the books are already
-  in an eKakeibo, for example a local
-  one that the sheet was loaded into.
-  Everything happens in the browser.
+- [ ] **45b. Or from another eKakeibo,
+  as one file.** (not tried on GCP)
+  **Where:** the browser: the other
+  eKakeibo, then the app at
+  `https://YOUR-DOMAIN`. When the books
+  are already in an eKakeibo, for
+  example a local one that the sheet was
+  loaded into. Everything happens in the
+  browser.
 
-  1. There, each of you: More, Import
+  1. In the other eKakeibo, each of
+     you: More, Import
      and export, "Download
      everything". The file is readable
      by anybody who has it: keep it
      out of the repository.
-  2. Here, signed in: More, Import and
+  2. In the app at
+     `https://YOUR-DOMAIN`, signed in:
+     More, Import and
      export, choose the file, read
      what it holds, Confirm. Every
      line of the table afterwards must
      say "Matches".
   3. The second person does the same
      with their own file.
-  4. Take a backup (`job backup`),
-     then delete the files.
+  4. In the terminal, take a backup
+     (`job backup`), then delete the
+     files from your Mac.
 
 ## L. Restore from a dump
 
@@ -1161,10 +1533,11 @@ dump are not in it. All of part L:
 and 41 are the same as in the
 rehearsal.
 
-- [ ] **46. Pick the dump.** Step 38.
-  A dump that was deleted or
-  overwritten by mistake is still
-  there as an old version:
+- [ ] **46. Pick the dump.** **Where:**
+  Terminal, in `v2/infra/terraform-gcp`.
+  Step 38. A dump that was deleted or
+  overwritten by mistake is still there
+  as an old version:
 
   ```bash
   gcloud storage ls -a gs://$BUCKET/dumps/
@@ -1176,26 +1549,30 @@ rehearsal.
   `gcloud storage cp 'gs://…#NUMBER' gs://$BUCKET/dumps/ekakeibo-restored.sql`.
 
 - [ ] **47a. Into the same project.**
-  If the database still answers, take
-  one more dump of what is there first
-  (`job backup`). Then step 40 (empty
-  it), step 41 (restore FILE), step
-  42.
+  **Where:** as in the steps it names:
+  Terminal, and the Supabase dashboard
+  for step 40. If the database still
+  answers, take one more dump of what is
+  there first (`job backup`). Then step
+  40 (empty it), step 41 (restore FILE),
+  step 42.
 
 - [ ] **47b. Into a new Supabase
   project**, when the old one is lost.
+  **Where:** the Supabase dashboard for
+  steps 9 to 12, Terminal for the rest.
   Steps 9 to 12 for the new project.
-  Then step 19 again, only the part
-  with the three database addresses,
-  with the new PROJECTREF, POOLER-HOST
-  and ADMIN_PASSWORD and the **same**
-  OWNER_PASSWORD and SERVER_PASSWORD.
-  If the certificate file differs,
-  that line too. Then step 41: the
-  restore makes the roles itself.
-  Then start the app again so that it
-  takes the new address: part M with
-  the HASH that runs. Then step 42.
+  Then step 19 again, only the part with
+  the three database addresses, with the
+  new PROJECTREF, POOLER-HOST and
+  ADMIN_PASSWORD and the **same**
+  OWNER_PASSWORD and SERVER_PASSWORD. If
+  the certificate file differs, that
+  line too. Then step 41: the restore
+  makes the roles itself. Then start the
+  app again so that it takes the new
+  address: part M with the HASH that
+  runs. Then step 42.
 
 ## M. Rollback
 
@@ -1209,7 +1586,9 @@ with the tables as they are. All of
 part M: (not tried).
 
 - [ ] **48. Which images there are.**
-  In `v2/infra/terraform-gcp`:
+  **Where:** Terminal, in
+  `v2/infra/terraform-gcp`. In
+  `v2/infra/terraform-gcp`:
 
   ```bash
   gcloud artifacts docker images list \
@@ -1223,17 +1602,25 @@ part M: (not tried).
   the commit.
 
 - [ ] **49. Start the earlier one:**
+  **Where:** Terminal, in
+  `v2/infra/terraform-gcp`. Then GitHub,
+  tab **Actions**.
 
   ```bash
   gh workflow run v2-deploy-gcp.yml --ref main \
     -f action=rollback -f image_tag=EARLIER-HASH
   ```
 
-  Approve as in step 28. It takes a
-  backup first. The last step prints:
+  Prints: `✓ Created workflow_dispatch
+  event for v2-deploy-gcp.yml at main`.
+  Approve as in step 28, on GitHub. It
+  takes a backup first. The last step,
+  on the page of the run, prints:
   `Healthy: commit EARLIER-HASH.`
 
 - [ ] **50. If GitHub is down:**
+  **Where:** Terminal, in
+  `v2/infra/terraform-gcp`.
 
   ```bash
   gcloud run services update ekakeibo \
@@ -1264,12 +1651,14 @@ answers `"database":"unreachable"`,
 the nightly backup fails, and Supabase
 sends a mail.
 
-- [ ] **51. Bring it back.** At
-  Supabase, open the project: the page
-  says it is paused and has a button
-  **Restore project** (or **Resume**).
-  Click it and wait some minutes. The
-  data, the roles and the addresses
+- [ ] **51. Bring it back.** **Where:**
+  the Supabase dashboard. At Supabase,
+  open the project: the page says it is
+  paused and has a button **Restore
+  project** (or **Resume**). Click it
+  and wait some minutes, until the page
+  shows the project as running again.
+  The data, the roles and the addresses
   are kept. Then step 34.
 
   For how long a paused project can be
@@ -1287,8 +1676,8 @@ container image. Two ways to take the
 books along. Both: (not tried from
 here).
 
-- **Export and import, in the app.**
-  Each of you: More, Import and
+- **Export and import, in the app**,
+  in the browser. Each of you: More, Import and
   export, "Download everything". On
   the new host, with a migrated, blank
   database and both addresses allowed:
@@ -1300,7 +1689,9 @@ here).
   [task-172-import-export.md](../../docs/changes/task-172-import-export.md).
 - **The plain dump.** It holds
   everything, also the list of who may
-  sign in, in plain text:
+  sign in, in plain text. In the
+  terminal, with `BUCKET` of step 38
+  and FILE the name of a dump:
 
   ```bash
   gcloud storage cp gs://$BUCKET/dumps/FILE \
@@ -1319,11 +1710,16 @@ repository for that case
 ([aws-runbook.md](aws-runbook.md)).
 
 To take everything down at Google:
-`terraform destroy` in
-`v2/infra/terraform-gcp` (not tried),
-after the last dump is copied away,
-then delete the Supabase project and
-the DNS records of part H.
+in the terminal, `terraform destroy`
+in `v2/infra/terraform-gcp` (not
+tried), after the last dump is copied
+away. Then delete the Supabase project
+(Supabase dashboard, **Project
+Settings**, **General**, **Delete
+project**) and the DNS records of part
+H (Squarespace domains page, **DNS
+Settings**, **Custom records**: the
+bin beside each record).
 
 ## P. The monthly cost
 
@@ -1382,10 +1778,9 @@ What would cost money:
   nothing is deleted: Supabase warns,
   and may then set the project
   read-only.
-- **Route 53** bills as before: the
-  zone, 0.50 USD a month, and the
-  domain name. That is at AWS, not
-  new.
+- **Squarespace** bills the domain
+  name as before, once a year. That is
+  not new.
 - **Not upgrading billing** (step 4)
   costs no money but the project:
   stopped after 90 days.
