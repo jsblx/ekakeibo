@@ -126,8 +126,8 @@ resource "google_cloud_run_v2_service_iam_member" "public" {
 }
 
 # The app's own name. Cloud Run gets the certificate itself, once the name answers with the
-# records of the app's own zone (dns.tf), which needs the owner's one NS record in the domain's
-# zone. The domain must first be verified as the owner's at Google (Search Console), for the
+# records of the app's own zone (dns.tf), which needs the one NS record in the domain's zone
+# (added by pull request in the owner's repository cloud-foundations). The domain must first be verified as the owner's at Google (Search Console), for the
 # account that runs terraform. Domain mapping is a Preview feature of Cloud Run.
 resource "google_cloud_run_domain_mapping" "app" {
   name     = var.domain_name

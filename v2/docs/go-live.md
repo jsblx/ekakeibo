@@ -142,7 +142,7 @@ A Cloud Run service and four Cloud Run jobs from one image, and PostgreSQL on Su
 - **Step 14, emptying:** in Supabase's SQL Editor, then the migrate job and the people again.
 - **Step 15, the sheet loader:** on your computer, which reaches Supabase's pooler; the scratch database is the local one. **Step 15b:** in the browser.
 - **A backup** runs every night at 09:00 UTC and before every deploy.
-- **The domain:** its own zone is the owner's, by hand, in Cloud DNS; the app's name is handed down once to a zone that the app's Terraform makes.
+- **The domain:** its own zone is in Cloud DNS, managed by the owner's repository `cloud-foundations` with Terraform and a pipeline; the app's name is handed down once, by one NS record added there by pull request, to a zone that the app's Terraform makes.
 - **Cost:** 0 USD a month expected but for DNS (about 0.50 USD), partly **not verified**.
 
 ## On AWS

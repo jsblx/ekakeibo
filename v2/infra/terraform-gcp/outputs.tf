@@ -64,7 +64,7 @@ output "dns_zone" {
 }
 
 output "name_servers" {
-  description = "The name servers of the app's zone. The owner adds them by hand, once, as one NS record for the app's name in the zone of the domain itself."
+  description = "The name servers of the app's zone. They go, once, into one NS record for the app's name in the zone of the domain itself: by a pull request in the owner's repository cloud-foundations (gcp/foundation/dns_records.tf), not in a console."
   value       = google_dns_managed_zone.app.name_servers
 }
 
